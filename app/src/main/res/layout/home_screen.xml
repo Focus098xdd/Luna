@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/home_page"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#4E4E4E"
+    android:clipChildren="false"
+    android:clipToPadding="false">
+
+    <ViewFlipper
+        android:id="@+id/home_pages"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:animateFirstView="false" />
+
+    <LinearLayout
+        android:id="@+id/page_dots"
+        android:layout_width="wrap_content"
+        android:layout_height="12dp"
+        android:layout_gravity="center_horizontal|bottom"
+        android:layout_marginBottom="145dp"
+        android:gravity="center"
+        android:orientation="horizontal" />
+
+    <TextClock
+        android:id="@+id/time"
+        android:layout_width="56dp"
+        android:layout_height="24dp"
+        android:layout_gravity="top|end"
+        android:layout_marginTop="24dp"
+        android:format12Hour="h:mm"
+        android:format24Hour="HH:mm"
+        android:gravity="center"
+        android:includeFontPadding="false"
+        android:textColor="@color/white"
+        android:textSize="16sp"
+        android:typeface="normal" />
+
+    <LinearLayout
+        android:id="@+id/app_dock"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center_horizontal|bottom"
+        android:layout_marginStart="18dp"
+        android:layout_marginEnd="18dp"
+        android:layout_marginBottom="20dp"
+        android:background="@drawable/glass_dock"
+        android:gravity="center"
+        android:orientation="horizontal"
+        android:paddingStart="10dp"
+        android:paddingTop="10dp"
+        android:paddingEnd="10dp"
+        android:paddingBottom="10dp" />
+
+
+    <io.github.focus098xdd.luna.BatteryWifiView
+        android:id="@+id/battery_wifi"
+        android:layout_width="56dp"
+        android:layout_height="62dp"
+        android:layout_gravity="top|end"
+        android:layout_marginTop="60dp"
+        android:layout_marginEnd="20dp" />
+
+</FrameLayout>

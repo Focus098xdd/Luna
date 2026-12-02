@@ -16,4 +16,8 @@
   </p>
 </div>
 
-<h2>📸 Screenshot</h2>
+<h2>📸 Features</h2>
+  <p>[🟢 Worked] Home Screen<p>
+  <p>[⚠️ Not Fully] Status Bar<p>
+  <p>[⚠️ Not Fully] Dock<p>
+  <p>[🟡 Planned] LaunchPad<p>
