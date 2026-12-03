@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Home-screen measurements from the Figma frame (1200 x 720 design canvas).
+     HomeScreenController scales these so 1200dp spans the screen width. -->
+<resources>
+    <dimen name="home_grid_row_height">130dp</dimen>
+    <dimen name="home_dock_icon_gap">20dp</dimen>
+    <dimen name="home_dock_divider_width">3dp</dimen>
+    <dimen name="home_dock_divider_height">80dp</dimen>
+</resources>

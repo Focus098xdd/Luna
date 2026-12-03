@@ -1,7 +1,9 @@
 package io.github.focus098xdd.luna;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.os.Bundle;
+import android.view.GestureDetector;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.Window;
@@ -11,6 +13,9 @@ import java.util.List;
 
 public class MainActivity extends Activity {
     private HomeScreenController homeScreen;
+    private LaunchpadController launchpad;
+    private WallpaperController wallpaper;
+    private GestureDetector longPressDetector;
     private float touchStartX;
     private float touchStartY;
 
@@ -20,9 +25,32 @@ public class MainActivity extends Activity {
 
         LauncherAppRepository appRepository = new LauncherAppRepository(this);
         LauncherIconPreferences iconPreferences = new LauncherIconPreferences(this);
+        DesignScale scale = new DesignScale(this);
+        AppIconFactory icons = new AppIconFactory(this, appRepository, iconPreferences, scale);
         List<LauncherApp> apps = appRepository.getLaunchableApps();
-        homeScreen = new HomeScreenController(this, appRepository, iconPreferences, apps);
-        setContentView(homeScreen.createView());
+
+        homeScreen = new HomeScreenController(this, icons, scale, apps, () -> launchpad.open());
+        View root = homeScreen.createView();
+        launchpad = new LaunchpadController(this, root.findViewById(R.id.launchpad), icons, scale, apps);
+        wallpaper = new WallpaperController(this, root, scale);
+        wallpaper.loadSaved();
+        setContentView(root);
+
+        // GestureDetector only reports a long press if the finger stays put, so swipes never trigger it.
+        longPressDetector = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
+            @Override public void onLongPress(MotionEvent event) {
+                if (!launchpad.isOpen() && homeScreen.isEmptyAt(event.getRawX(), event.getRawY())) {
+                    wallpaper.showMenu(event.getRawX(), event.getRawY());
+                }
+            }
+        });
+    }
+
+    @SuppressWarnings("deprecation") // Plain Activity has no ActivityResult API.
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (wallpaper == null || !wallpaper.onActivityResult(requestCode, resultCode, data)) {
+            super.onActivityResult(requestCode, resultCode, data);
+        }
     }
 
     @Override protected void onResume() {
@@ -30,8 +58,28 @@ public class MainActivity extends Activity {
         if (homeScreen != null) homeScreen.refreshBatteryWifi();
     }
 
+    /** Pressing Home while Luna is in front closes the launchpad. */
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        if (launchpad != null) launchpad.close();
+    }
+
+    /** API 33+ uses the launchpad's OnBackInvokedCallback instead. */
+    @SuppressWarnings("deprecation")
+    @Override public void onBackPressed() {
+        if (launchpad != null && launchpad.isOpen()) {
+            launchpad.close();
+        } else {
+            super.onBackPressed();
+        }
+    }
+
     @Override public boolean dispatchTouchEvent(MotionEvent event) {
-        if (homeScreen != null) handleHomeSwipe(event);
+        // The launchpad handles its own swipes while it is open.
+        if (homeScreen != null && (launchpad == null || !launchpad.isOpen())) {
+            handleHomeSwipe(event);
+            longPressDetector.onTouchEvent(event);
+        }
         return super.dispatchTouchEvent(event);
     }
 

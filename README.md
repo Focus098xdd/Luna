@@ -18,6 +18,8 @@
 
 <h2>📸 Features</h2>
   <p>[🟢 Worked] Home Screen<p>
-  <p>[⚠️ Not Fully] Status Bar<p>
+  <p>[🟢 Worked] Wallpaper<p>
+  <p>[🟢 Worked] StatusBar<p>
+  <p>[🟢 Worked] LaunchPad<p>
   <p>[⚠️ Not Fully] Dock<p>
-  <p>[🟡 Planned] LaunchPad<p>
+  <p>[🟡 Planned] ControlCenter<p>

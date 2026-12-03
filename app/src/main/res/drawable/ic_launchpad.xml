@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dock launchpad button: 3 x 3 grid of rounded tiles on a grey gradient.
+     AppIconView applies the user's icon mask, so the square background gets the same shape. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="70dp"
+    android:height="70dp"
+    android:viewportWidth="70"
+    android:viewportHeight="70">
+    <path android:pathData="M0,0h70v70h-70z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endColor="#FF5C5C5C"
+                android:endX="35"
+                android:endY="70"
+                android:startColor="#FF8E8E8E"
+                android:startX="35"
+                android:startY="0"
+                android:type="linear" />
+        </aapt:attr>
+    </path>
+    <!-- Tiles: 12 x 12, radius 3, 6 apart, starting at 11. -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M14,11h6a3,3 0,0 1,3 3v6a3,3 0,0 1,-3 3h-6a3,3 0,0 1,-3 -3v-6a3,3 0,0 1,3 -3z
+            M32,11h6a3,3 0,0 1,3 3v6a3,3 0,0 1,-3 3h-6a3,3 0,0 1,-3 -3v-6a3,3 0,0 1,3 -3z
+            M50,11h6a3,3 0,0 1,3 3v6a3,3 0,0 1,-3 3h-6a3,3 0,0 1,-3 -3v-6a3,3 0,0 1,3 -3z
+            M14,29h6a3,3 0,0 1,3 3v6a3,3 0,0 1,-3 3h-6a3,3 0,0 1,-3 -3v-6a3,3 0,0 1,3 -3z
+            M32,29h6a3,3 0,0 1,3 3v6a3,3 0,0 1,-3 3h-6a3,3 0,0 1,-3 -3v-6a3,3 0,0 1,3 -3z
+            M50,29h6a3,3 0,0 1,3 3v6a3,3 0,0 1,-3 3h-6a3,3 0,0 1,-3 -3v-6a3,3 0,0 1,3 -3z
+            M14,47h6a3,3 0,0 1,3 3v6a3,3 0,0 1,-3 3h-6a3,3 0,0 1,-3 -3v-6a3,3 0,0 1,3 -3z
+            M32,47h6a3,3 0,0 1,3 3v6a3,3 0,0 1,-3 3h-6a3,3 0,0 1,-3 -3v-6a3,3 0,0 1,3 -3z
+            M50,47h6a3,3 0,0 1,3 3v6a3,3 0,0 1,-3 3h-6a3,3 0,0 1,-3 -3v-6a3,3 0,0 1,3 -3z" />
+</vector>

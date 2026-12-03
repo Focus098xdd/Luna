@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Launchpad overlay from the Figma frame (1200 x 720 canvas, Figma px written as dp;
+     scaled to the screen together with home_screen.xml, which includes this file).
+     Hidden until opened from the dock's launchpad button; swipe down to close. -->
+<io.github.focus098xdd.luna.LaunchpadLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/launchpad"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/home_background"
+    android:focusable="true"
+    android:focusableInTouchMode="true"
+    android:visibility="gone"
+    tools:visibility="visible">
+
+    <!-- Same wallpaper as the home screen, blurred (Android 12+) and dimmed by WallpaperController.
+         Gone when there is no wallpaper, leaving the flat background colour. -->
+    <ImageView
+        android:id="@+id/launchpad_wallpaper"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="centerCrop"
+        android:visibility="gone" />
+
+    <View
+        android:id="@+id/launchpad_wallpaper_scrim"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/launchpad_wallpaper_scrim"
+        android:visibility="gone" />
+
+    <!-- App grid: 6 columns, each 170 wide from x=90, so 70px icons land at
+         x = 140, 310 ... 990 (centred). Rows are 130 tall from y=130. -->
+    <ViewFlipper
+        android:id="@+id/launchpad_pages"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:animateFirstView="false"
+        android:paddingStart="90dp"
+        android:paddingTop="130dp"
+        android:paddingEnd="90dp" />
+
+    <TextView
+        android:id="@+id/launchpad_empty"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:fontFamily="@font/inter"
+        android:text="@string/launchpad_no_results"
+        android:textColor="@color/home_launchpad_hint"
+        android:textSize="16sp"
+        android:visibility="gone" />
+
+    <!-- Search pill: 350 x 40 at y=50, centred; "search" placeholder in white 50%. -->
+    <EditText
+        android:id="@+id/launchpad_search"
+        android:layout_width="350dp"
+        android:layout_height="40dp"
+        android:layout_gravity="top|center_horizontal"
+        android:layout_marginTop="50dp"
+        android:background="@drawable/search_pill"
+        android:fontFamily="@font/inter"
+        android:gravity="center"
+        android:hint="@string/launchpad_search_hint"
+        android:imeOptions="actionSearch|flagNoExtractUi|flagNoFullscreen"
+        android:importantForAutofill="no"
+        android:includeFontPadding="false"
+        android:inputType="text|textNoSuggestions"
+        android:maxLines="1"
+        android:paddingStart="20dp"
+        android:paddingEnd="20dp"
+        android:textColor="@color/white"
+        android:textColorHint="@color/home_launchpad_hint"
+        android:textCursorDrawable="@null"
+        android:textSize="14sp" />
+
+    <!-- Page indicator, centred in the space below the last row (y=590) -->
+    <LinearLayout
+        android:id="@+id/launchpad_page_dots"
+        android:layout_width="wrap_content"
+        android:layout_height="12dp"
+        android:layout_gravity="center_horizontal|bottom"
+        android:layout_marginBottom="59dp"
+        android:gravity="center"
+        android:orientation="horizontal" />
+
+</io.github.focus098xdd.luna.LaunchpadLayout>

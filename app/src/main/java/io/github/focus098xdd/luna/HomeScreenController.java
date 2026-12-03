@@ -1,55 +1,48 @@
 package io.github.focus098xdd.luna;
 
 import android.app.Activity;
-import android.graphics.Color;
-import android.view.Gravity;
 import android.view.View;
-import android.view.animation.AccelerateInterpolator;
-import android.view.animation.AlphaAnimation;
-import android.view.animation.Animation;
-import android.view.animation.AnimationSet;
-import android.view.animation.DecelerateInterpolator;
-import android.view.animation.TranslateAnimation;
-import android.widget.FrameLayout;
+import android.view.ViewGroup;
 import android.widget.LinearLayout;
-import android.widget.TextClock;
 import android.widget.ViewFlipper;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
-/** Builds the paged home grid, dock, page indicator, and status widget. */
+/** Builds the paged home grid, dock (with the launchpad button), and status widget. */
 public final class HomeScreenController {
-    private static final int PAGE_SIZE = 24;
-    private static final int COLUMN_COUNT = 6;
-    private static final int ROW_COUNT = 4;
+    private static final int DOCK_APP_COUNT = 7;
 
     private final Activity activity;
-    private final LauncherAppRepository appRepository;
-    private final LauncherIconPreferences iconPreferences;
+    private final AppIconFactory icons;
+    private final DesignScale scale;
     private final List<LauncherApp> apps;
+    private final Runnable openLaunchpad;
 
     private View root;
-    private ViewFlipper pages;
-    private LinearLayout pageDots;
+    private AppGridPager pager;
     private BatteryWifiView batteryWifi;
 
-    public HomeScreenController(Activity activity, LauncherAppRepository appRepository,
-                                LauncherIconPreferences iconPreferences, List<LauncherApp> apps) {
+    public HomeScreenController(Activity activity, AppIconFactory icons, DesignScale scale,
+                                List<LauncherApp> apps, Runnable openLaunchpad) {
         this.activity = activity;
-        this.appRepository = appRepository;
-        this.iconPreferences = iconPreferences;
+        this.icons = icons;
+        this.scale = scale;
         this.apps = new ArrayList<>(apps);
+        this.openLaunchpad = openLaunchpad;
     }
 
+    /** Inflates home_screen.xml (which includes the launchpad overlay) scaled to this screen. */
     public View createView() {
         root = activity.getLayoutInflater().inflate(R.layout.home_screen, null, false);
-        pages = root.findViewById(R.id.home_pages);
-        pageDots = root.findViewById(R.id.page_dots);
+        scale.scaleInflatedTree(root);
         batteryWifi = root.findViewById(R.id.battery_wifi);
-        configureLayout();
-        rebuildPages();
-        populateDock(root.findViewById(R.id.app_dock));
+        ViewFlipper pages = root.findViewById(R.id.home_pages);
+        LinearLayout pageDots = root.findViewById(R.id.page_dots);
+        pager = new AppGridPager(activity, pages, pageDots, scale, icons,
+                app -> icons.createAppIcon(app, null));
+        refreshIcons();
         return root;
     }
 
@@ -58,127 +51,60 @@ public final class HomeScreenController {
     }
 
     public void refreshIcons() {
-        if (pages == null || root == null) return;
-        rebuildPages();
+        if (root == null) return;
+        pager.setApps(apps);
         populateDock(root.findViewById(R.id.app_dock));
     }
 
     public void changePage(boolean forward) {
-        int nextPage = pages.getDisplayedChild() + (forward ? 1 : -1);
-        if (nextPage < 0 || nextPage >= pages.getChildCount()) return;
-
-        pages.setInAnimation(createPageAnimation(forward ? 1f : -1f, 0f, true));
-        pages.setOutAnimation(createPageAnimation(0f, forward ? -1f : 1f, false));
-        pages.setDisplayedChild(nextPage);
-        updatePageDots(nextPage);
+        if (pager != null) pager.changePage(forward);
     }
 
-    private void configureLayout() {
-        float scale = designScale();
-        pages.setPadding(designPx(80), designPx(60), designPx(100), 0);
-
-        FrameLayout.LayoutParams dotsParams = (FrameLayout.LayoutParams) pageDots.getLayoutParams();
-        dotsParams.bottomMargin = designPx(145);
-        pageDots.setLayoutParams(dotsParams);
-
-        LinearLayout dock = root.findViewById(R.id.app_dock);
-        FrameLayout.LayoutParams dockParams = new FrameLayout.LayoutParams(
-                designPx(740), designPx(100), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-        dockParams.bottomMargin = designPx(20);
-        dock.setLayoutParams(dockParams);
-        int dockPadding = designPx(10);
-        dock.setPadding(dockPadding, dockPadding, dockPadding, dockPadding);
-
-        batteryWifi.setDesignScale(scale);
-        FrameLayout.LayoutParams statusParams = new FrameLayout.LayoutParams(
-                designPx(70), designPx(70), Gravity.TOP | Gravity.END);
-        statusParams.topMargin = designPx(55);
-        statusParams.rightMargin = designPx(15);
-        batteryWifi.setLayoutParams(statusParams);
-
-        TextClock clock = root.findViewById(R.id.time);
-        FrameLayout.LayoutParams clockParams = (FrameLayout.LayoutParams) clock.getLayoutParams();
-        clockParams.gravity = Gravity.TOP | Gravity.END;
-        clockParams.width = dp(56);
-        clockParams.height = dp(24);
-        clockParams.topMargin = designPx(24);
-        clockParams.rightMargin = statusParams.rightMargin + (statusParams.width - clockParams.width) / 2;
-        clock.setLayoutParams(clockParams);
+    /** True if a screen point is on bare home background (not an icon, the dock or the status column). */
+    public boolean isEmptyAt(float rawX, float rawY) {
+        return root != null && !hitsContent(root, rawX, rawY);
     }
 
-    private void rebuildPages() {
-        pages.removeAllViews();
-        int pageCount = Math.max(1, (apps.size() + PAGE_SIZE - 1) / PAGE_SIZE);
-        for (int pageIndex = 0; pageIndex < pageCount; pageIndex++) {
-            LinearLayout page = new LinearLayout(activity);
-            page.setOrientation(LinearLayout.VERTICAL);
-            int firstApp = pageIndex * PAGE_SIZE;
-            int endApp = Math.min(firstApp + PAGE_SIZE, apps.size());
-
-            for (int rowIndex = 0; rowIndex < ROW_COUNT; rowIndex++) {
-                LinearLayout row = new LinearLayout(activity);
-                row.setGravity(Gravity.TOP);
-                int firstInRow = firstApp + rowIndex * COLUMN_COUNT;
-                for (int column = 0; column < COLUMN_COUNT; column++) {
-                    int appIndex = firstInRow + column;
-                    View cell = appIndex < endApp ? createAppIcon(apps.get(appIndex)) : new View(activity);
-                    row.addView(cell, new LinearLayout.LayoutParams(0, iconSizePx(), 1));
-                }
-                page.addView(row, new LinearLayout.LayoutParams(-1, designPx(130)));
+    private static boolean hitsContent(View view, float rawX, float rawY) {
+        if (view.getVisibility() != View.VISIBLE) return false;
+        int[] location = new int[2];
+        view.getLocationOnScreen(location);
+        if (rawX < location[0] || rawY < location[1]
+                || rawX >= location[0] + view.getWidth() || rawY >= location[1] + view.getHeight()) {
+            return false;
+        }
+        int id = view.getId();
+        if (id == R.id.app_dock || id == R.id.status_column) return true;
+        if (view.isClickable() || view.isLongClickable()) return true;
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int index = 0; index < group.getChildCount(); index++) {
+                if (hitsContent(group.getChildAt(index), rawX, rawY)) return true;
             }
-            pages.addView(page, new ViewFlipper.LayoutParams(-1, -1));
         }
-        createPageDots(pageCount);
+        return false;
     }
 
-    private AppIconView createAppIcon(LauncherApp app) {
-        AppIconView icon = new AppIconView(activity);
-        icon.setIconDrawable(appRepository.loadIcon(app));
-        icon.setRenderedIconSizePx(iconSizePx());
-        icon.setMaskShape(iconPreferences.getMaskShape(),
-                designPx(iconPreferences.getCornerRadiusDesignPx()));
-        icon.setContentDescription(app.label);
-        icon.setOnClickListener(view -> appRepository.launch(activity, app));
-        return icon;
-    }
-
-    private void createPageDots(int count) {
-        pageDots.removeAllViews();
-        pageDots.setVisibility(count > 1 ? View.VISIBLE : View.GONE);
-        for (int index = 0; index < count; index++) {
-            View dot = new View(activity);
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                    dp(index == 0 ? 13 : 5), dp(5));
-            params.leftMargin = dp(3);
-            params.rightMargin = dp(3);
-            dot.setBackgroundColor(index == 0 ? Color.WHITE : 0x66FFFFFF);
-            pageDots.addView(dot, params);
-        }
-    }
-
-    private void updatePageDots(int selectedPage) {
-        for (int index = 0; index < pageDots.getChildCount(); index++) {
-            View dot = pageDots.getChildAt(index);
-            LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) dot.getLayoutParams();
-            params.width = dp(index == selectedPage ? 13 : 5);
-            dot.setLayoutParams(params);
-            dot.setBackgroundColor(index == selectedPage ? Color.WHITE : 0x66FFFFFF);
-        }
-    }
-
+    /** Up to 7 apps, a divider, then the launchpad button in the right-most slot. */
     private void populateDock(LinearLayout dock) {
         dock.removeAllViews();
+        int iconSize = icons.iconSizePx();
+        int gap = scale.dimen(R.dimen.home_dock_icon_gap);
         List<LauncherApp> choices = getDockApps();
-        int count = Math.min(choices.size(), 8);
-        for (int index = 0; index < count; index++) {
-            if (index == 7 && count == 8) addDockDivider(dock);
-            LauncherApp app = choices.get(index);
-            AppIconView icon = createAppIcon(app);
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(iconSizePx(), iconSizePx());
-            params.leftMargin = designPx(index == 7 && count == 8 ? 0 : 10);
-            params.rightMargin = designPx(index == 6 && count == 8 ? 0 : 10);
-            dock.addView(icon, params);
+        for (int index = 0; index < choices.size(); index++) {
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(iconSize, iconSize);
+            params.leftMargin = gap / 2;
+            // The divider fills the whole gap before the launchpad button, as in the design.
+            params.rightMargin = index == choices.size() - 1 ? 0 : gap - gap / 2;
+            dock.addView(icons.createAppIcon(choices.get(index), null), params);
         }
+
+        if (!choices.isEmpty()) addDockDivider(dock, gap);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(iconSize, iconSize);
+        params.leftMargin = choices.isEmpty() ? gap / 2 : 0;
+        params.rightMargin = gap - gap / 2;
+        dock.addView(icons.createButton(R.drawable.ic_launchpad,
+                activity.getString(R.string.launchpad), openLaunchpad), params);
     }
 
     private List<LauncherApp> getDockApps() {
@@ -188,19 +114,19 @@ public final class HomeScreenController {
         addPreferred(choices, "chrome", "browser", "internet");
         addPreferred(choices, "camera");
         for (LauncherApp app : apps) {
-            if (choices.size() >= 8) break;
+            if (choices.size() >= DOCK_APP_COUNT) break;
             if (!choices.contains(app) && !app.packageName.equals(activity.getPackageName())) {
                 choices.add(app);
             }
         }
-        return choices;
+        return choices.size() > DOCK_APP_COUNT ? choices.subList(0, DOCK_APP_COUNT) : choices;
     }
 
     private void addPreferred(List<LauncherApp> choices, String... terms) {
         for (String term : terms) {
             for (LauncherApp app : apps) {
                 if (choices.contains(app) || app.packageName.equals(activity.getPackageName())) continue;
-                String searchable = (app.label + " " + app.packageName).toLowerCase(java.util.Locale.ROOT);
+                String searchable = (app.label + " " + app.packageName).toLowerCase(Locale.ROOT);
                 if (searchable.contains(term)) {
                     choices.add(app);
                     break;
@@ -209,39 +135,14 @@ public final class HomeScreenController {
         }
     }
 
-    private void addDockDivider(LinearLayout dock) {
+    private void addDockDivider(LinearLayout dock, int gap) {
         View divider = new View(activity);
-        divider.setBackgroundColor(0x66FFFFFF);
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(designPx(3), designPx(80));
-        params.setMargins(designPx(8), 0, designPx(8), 0);
+        divider.setBackgroundColor(activity.getColor(R.color.home_dock_divider));
+        int width = Math.max(1, scale.dimen(R.dimen.home_dock_divider_width));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                width, scale.dimen(R.dimen.home_dock_divider_height));
+        int leftMargin = (gap - width) / 2;
+        params.setMargins(leftMargin, 0, gap - width - leftMargin, 0);
         dock.addView(divider, params);
-    }
-
-    private Animation createPageAnimation(float fromX, float toX, boolean entering) {
-        AnimationSet animation = new AnimationSet(true);
-        animation.setDuration(240);
-        animation.setFillAfter(false);
-        animation.setInterpolator(entering ? new DecelerateInterpolator() : new AccelerateInterpolator());
-        animation.addAnimation(new TranslateAnimation(Animation.RELATIVE_TO_PARENT, fromX,
-                Animation.RELATIVE_TO_PARENT, toX, Animation.RELATIVE_TO_PARENT, 0f,
-                Animation.RELATIVE_TO_PARENT, 0f));
-        animation.addAnimation(entering ? new AlphaAnimation(0f, 1f) : new AlphaAnimation(1f, 0f));
-        return animation;
-    }
-
-    private int iconSizePx() {
-        return designPx(iconPreferences.getSizeDesignPx());
-    }
-
-    private float designScale() {
-        return activity.getResources().getDisplayMetrics().widthPixels / 1200f;
-    }
-
-    private int designPx(float value) {
-        return Math.round(value * designScale());
-    }
-
-    private int dp(float value) {
-        return Math.round(value * activity.getResources().getDisplayMetrics().density);
     }
 }
