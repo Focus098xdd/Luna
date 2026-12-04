@@ -1,38 +1,40 @@
 package io.github.focus098xdd.luna;
 
 import android.content.Context;
+import android.graphics.Rect;
 import android.util.AttributeSet;
 import android.view.MotionEvent;
-import android.view.VelocityTracker;
+import android.view.View;
 import android.view.ViewConfiguration;
+import android.view.ViewGroup;
 import android.widget.FrameLayout;
 
 /**
- * Root of the launchpad overlay. Detects a downward drag (to dismiss) and horizontal swipes
- * (to change page) anywhere on it, including over icons, and reports them to a {@link Listener}.
+ * Root of the launchpad overlay. Detects horizontal swipes (to change page) anywhere on it,
+ * including over icons, and taps on blank space (to close), and reports them to a
+ * {@link Listener}. Only an icon's visible tile counts as content, so the gaps between
+ * icons are blank space too.
  */
 public class LaunchpadLayout extends FrameLayout {
     public interface Listener {
         void onPageSwipe(boolean forward);
-        /** Finger has dragged {@code distance} px down since the gesture started. */
-        void onDismissDrag(float distance);
-        void onDismissRelease(boolean dismiss);
+        /** A tap that landed on no icon tile, search field or other clickable view. */
+        void onBlankTap();
     }
 
     private static final int MODE_NONE = 0;
-    private static final int MODE_DISMISS = 1;
-    private static final int MODE_PAGE = 2;
-    /** Fraction of the height, or fling speed in dp/s, that commits a dismiss. */
-    private static final float DISMISS_DISTANCE = 0.2f;
-    private static final float DISMISS_VELOCITY_DP = 900f;
+    private static final int MODE_PAGE = 1;
     private static final float PAGE_SWIPE_DP = 48f;
 
     private final int touchSlop;
+    private final Rect tile = new Rect();
+    private final int[] location = new int[2];
     private Listener listener;
-    private VelocityTracker velocityTracker;
     private float downX;
     private float downY;
     private int mode = MODE_NONE;
+    /** The current gesture started on blank space, so this view handles it, not a child. */
+    private boolean downOnBlank;
 
     public LaunchpadLayout(Context context) {
         this(context, null);
@@ -49,7 +51,7 @@ public class LaunchpadLayout extends FrameLayout {
 
     @Override public boolean onInterceptTouchEvent(MotionEvent event) {
         handleTouch(event);
-        return mode != MODE_NONE;
+        return mode != MODE_NONE || downOnBlank;
     }
 
     @Override public boolean onTouchEvent(MotionEvent event) {
@@ -57,9 +59,8 @@ public class LaunchpadLayout extends FrameLayout {
         return true; // Swallow touches so nothing reaches the home screen underneath.
     }
 
-    /** Raw coordinates are used because this view moves while it is dragged. */
+    /** Raw coordinates, so hit tests can compare against getLocationOnScreen. */
     private void handleTouch(MotionEvent event) {
-        trackVelocity(event);
         float dx = event.getRawX() - downX;
         float dy = event.getRawY() - downY;
         switch (event.getActionMasked()) {
@@ -67,33 +68,26 @@ public class LaunchpadLayout extends FrameLayout {
                 downX = event.getRawX();
                 downY = event.getRawY();
                 mode = MODE_NONE;
+                downOnBlank = !hitsContent(this, downX, downY);
                 break;
             case MotionEvent.ACTION_MOVE:
-                if (mode == MODE_NONE) {
-                    if (dy > touchSlop && dy > Math.abs(dx)) {
-                        mode = MODE_DISMISS;
-                        getParent().requestDisallowInterceptTouchEvent(true);
-                    } else if (Math.abs(dx) > touchSlop && Math.abs(dx) > Math.abs(dy)) {
-                        mode = MODE_PAGE;
-                    }
+                if (mode == MODE_NONE && Math.abs(dx) > touchSlop && Math.abs(dx) > Math.abs(dy)) {
+                    mode = MODE_PAGE;
                 }
-                if (mode == MODE_DISMISS && listener != null) listener.onDismissDrag(Math.max(0f, dy));
                 break;
             case MotionEvent.ACTION_UP:
-                if (mode == MODE_DISMISS && listener != null) {
-                    velocityTracker.computeCurrentVelocity(1000);
-                    float flingSpeed = DISMISS_VELOCITY_DP * getResources().getDisplayMetrics().density;
-                    boolean dismiss = dy > getHeight() * DISMISS_DISTANCE
-                            || (dy > 0 && velocityTracker.getYVelocity() > flingSpeed);
-                    listener.onDismissRelease(dismiss);
-                } else if (mode == MODE_PAGE && listener != null
-                        && Math.abs(dx) > PAGE_SWIPE_DP * getResources().getDisplayMetrics().density) {
-                    listener.onPageSwipe(dx < 0);
+                if (listener != null) {
+                    if (mode == MODE_PAGE
+                            && Math.abs(dx) > PAGE_SWIPE_DP * getResources().getDisplayMetrics().density) {
+                        listener.onPageSwipe(dx < 0);
+                    } else if (mode == MODE_NONE && downOnBlank
+                            && Math.abs(dx) <= touchSlop && Math.abs(dy) <= touchSlop) {
+                        listener.onBlankTap();
+                    }
                 }
                 resetGesture();
                 break;
             case MotionEvent.ACTION_CANCEL:
-                if (mode == MODE_DISMISS && listener != null) listener.onDismissRelease(false);
                 resetGesture();
                 break;
             default:
@@ -101,22 +95,27 @@ public class LaunchpadLayout extends FrameLayout {
         }
     }
 
-    private void trackVelocity(MotionEvent event) {
-        if (event.getActionMasked() == MotionEvent.ACTION_DOWN && velocityTracker != null) {
-            velocityTracker.clear();
+    private boolean hitsContent(View view, float rawX, float rawY) {
+        if (view.getVisibility() != View.VISIBLE) return false;
+        view.getLocationOnScreen(location);
+        int x = (int) rawX - location[0];
+        int y = (int) rawY - location[1];
+        if (x < 0 || y < 0 || x >= view.getWidth() || y >= view.getHeight()) return false;
+        if (view instanceof AppIconView) {
+            return ((AppIconView) view).computeTileBounds(tile) && tile.contains(x, y);
         }
-        if (velocityTracker == null) velocityTracker = VelocityTracker.obtain();
-        MotionEvent screenEvent = MotionEvent.obtain(event);
-        screenEvent.setLocation(event.getRawX(), event.getRawY());
-        velocityTracker.addMovement(screenEvent);
-        screenEvent.recycle();
+        if (view != this && (view.isClickable() || view.isLongClickable())) return true;
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int index = 0; index < group.getChildCount(); index++) {
+                if (hitsContent(group.getChildAt(index), rawX, rawY)) return true;
+            }
+        }
+        return false;
     }
 
     private void resetGesture() {
         mode = MODE_NONE;
-        if (velocityTracker != null) {
-            velocityTracker.recycle();
-            velocityTracker = null;
-        }
+        downOnBlank = false;
     }
 }

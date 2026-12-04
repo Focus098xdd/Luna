@@ -22,11 +22,11 @@ import java.util.Locale;
 
 /**
  * Full-screen app launcher overlay (launchpad.xml): every app in 6 x 4 pages with live search.
- * Opens from the dock button; closes on a downward swipe, back, home, or after launching an app.
+ * Opens from the dock button; closes on a tap on blank space, back, home, or after launching an app.
  */
 final class LaunchpadController implements LaunchpadLayout.Listener {
-    private static final long OPEN_DURATION_MS = 220;
-    private static final long CLOSE_DURATION_MS = 180;
+    /** Open and close share a duration so closing is the opening played backwards. */
+    private static final long ANIMATION_DURATION_MS = 220;
     /** Launchpad zooms from/to this scale, like content settling into place. */
     private static final float ZOOM_SCALE = 1.06f;
 
@@ -87,28 +87,28 @@ final class LaunchpadController implements LaunchpadLayout.Listener {
         root.animate().cancel();
         root.setVisibility(View.VISIBLE);
         root.setAlpha(0f);
-        root.setTranslationY(0f);
         root.setScaleX(ZOOM_SCALE);
         root.setScaleY(ZOOM_SCALE);
         root.requestFocus();
         root.animate().alpha(1f).scaleX(1f).scaleY(1f)
-                .setDuration(OPEN_DURATION_MS)
+                .setDuration(ANIMATION_DURATION_MS)
                 .setInterpolator(new DecelerateInterpolator())
                 .start();
     }
 
-    /** Animated close. If the user dragged it down, it continues sliding off the bottom. */
+    /**
+     * Animated close: the opening played backwards (fade out while zooming back to
+     * {@link #ZOOM_SCALE}). Accelerate is the time-reverse of the opening's decelerate.
+     */
     void close() {
         if (!open) return;
         markClosed();
-        boolean dragged = root.getTranslationY() > 0f;
         root.animate().cancel();
         root.animate()
                 .alpha(0f)
-                .translationY(dragged ? root.getHeight() : 0f)
-                .scaleX(dragged ? 1f : ZOOM_SCALE)
-                .scaleY(dragged ? 1f : ZOOM_SCALE)
-                .setDuration(CLOSE_DURATION_MS)
+                .scaleX(ZOOM_SCALE)
+                .scaleY(ZOOM_SCALE)
+                .setDuration(ANIMATION_DURATION_MS)
                 .setInterpolator(new AccelerateInterpolator())
                 .withEndAction(this::resetHidden)
                 .start();
@@ -126,25 +126,8 @@ final class LaunchpadController implements LaunchpadLayout.Listener {
         pager.changePage(forward);
     }
 
-    @Override public void onDismissDrag(float distance) {
-        if (!open) return;
-        root.animate().cancel();
-        if (search.hasFocus()) hideKeyboard();
-        float progress = Math.min(1f, distance / Math.max(1, root.getHeight()));
-        root.setTranslationY(distance);
-        root.setAlpha(1f - progress * 0.7f);
-    }
-
-    @Override public void onDismissRelease(boolean dismiss) {
-        if (!open) return;
-        if (dismiss) {
-            close();
-        } else {
-            root.animate().translationY(0f).alpha(1f)
-                    .setDuration(OPEN_DURATION_MS)
-                    .setInterpolator(new DecelerateInterpolator())
-                    .start();
-        }
+    @Override public void onBlankTap() {
+        close();
     }
 
     private void showApps(String query) {
@@ -169,7 +152,6 @@ final class LaunchpadController implements LaunchpadLayout.Listener {
     private void resetHidden() {
         root.setVisibility(View.GONE);
         root.setAlpha(1f);
-        root.setTranslationY(0f);
         root.setScaleX(1f);
         root.setScaleY(1f);
         if (search.length() > 0) search.setText(null); // Also restores the full app list.

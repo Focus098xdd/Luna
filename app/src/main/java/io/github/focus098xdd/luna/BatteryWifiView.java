@@ -21,7 +21,9 @@ import android.widget.TextView;
 
 /**
  * Battery + Wi-Fi status widget. Draws a radial battery ring behind its children (Wi-Fi icon
- * and percentage text, declared in home_screen.xml) and keeps all three current.
+ * and percentage text, declared in home_screen.xml) and keeps all three current: battery via
+ * ACTION_BATTERY_CHANGED, Wi-Fi via a default-network callback (connect / disconnect) plus
+ * RSSI_CHANGED_ACTION (signal bars), all while attached to a window.
  */
 public class BatteryWifiView extends FrameLayout {
     // Ring geometry as fractions of the widget size (design: 90 box, radius 30, stroke 4).
@@ -35,10 +37,16 @@ public class BatteryWifiView extends FrameLayout {
     private ImageView wifiIcon;
     private TextView batteryText;
     private int batteryLevel = -1;
-    private boolean batteryReceiverRegistered;
-    private final BroadcastReceiver batteryReceiver = new BroadcastReceiver() {
+    private int wifiIconRes;
+    private boolean receiverRegistered;
+    private ConnectivityManager.NetworkCallback networkCallback;
+    private final BroadcastReceiver statusReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
-            updateBattery(intent);
+            if (Intent.ACTION_BATTERY_CHANGED.equals(intent.getAction())) {
+                updateBattery(intent);
+            } else {
+                updateWifi();
+            }
         }
     };
 
@@ -84,7 +92,14 @@ public class BatteryWifiView extends FrameLayout {
 
     public void refresh() {
         updateBattery(getContext().registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED)));
-        if (wifiIcon != null) wifiIcon.setImageResource(currentWifiIcon());
+        updateWifi();
+    }
+
+    private void updateWifi() {
+        int res = currentWifiIcon();
+        if (res == wifiIconRes || wifiIcon == null) return;
+        wifiIconRes = res;
+        wifiIcon.setImageResource(res);
     }
 
     private int currentWifiIcon() {
@@ -107,25 +122,65 @@ public class BatteryWifiView extends FrameLayout {
 
     @Override protected void onAttachedToWindow() {
         super.onAttachedToWindow();
-        if (batteryReceiverRegistered) return;
+        if (receiverRegistered) return;
 
         IntentFilter filter = new IntentFilter(Intent.ACTION_BATTERY_CHANGED);
+        filter.addAction(WifiManager.RSSI_CHANGED_ACTION);
+        filter.addAction(WifiManager.WIFI_STATE_CHANGED_ACTION);
         Intent sticky;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            sticky = getContext().registerReceiver(batteryReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+            sticky = getContext().registerReceiver(statusReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
         } else {
-            sticky = getContext().registerReceiver(batteryReceiver, filter);
+            sticky = getContext().registerReceiver(statusReceiver, filter);
         }
-        batteryReceiverRegistered = true;
-        updateBattery(sticky);
+        receiverRegistered = true;
+        if (sticky != null && Intent.ACTION_BATTERY_CHANGED.equals(sticky.getAction())) {
+            updateBattery(sticky);
+        }
+        registerNetworkCallback();
+        updateWifi();
     }
 
     @Override protected void onDetachedFromWindow() {
-        if (batteryReceiverRegistered) {
-            getContext().unregisterReceiver(batteryReceiver);
-            batteryReceiverRegistered = false;
+        if (receiverRegistered) {
+            getContext().unregisterReceiver(statusReceiver);
+            receiverRegistered = false;
         }
+        unregisterNetworkCallback();
         super.onDetachedFromWindow();
+    }
+
+    /** Connect, disconnect and capability changes arrive on a binder thread; re-read on main. */
+    private void registerNetworkCallback() {
+        ConnectivityManager cm = (ConnectivityManager) getContext().getSystemService(Context.CONNECTIVITY_SERVICE);
+        if (cm == null || networkCallback != null) return;
+        networkCallback = new ConnectivityManager.NetworkCallback() {
+            @Override public void onAvailable(Network network) {
+                post(BatteryWifiView.this::updateWifi);
+            }
+
+            @Override public void onLost(Network network) {
+                post(BatteryWifiView.this::updateWifi);
+            }
+
+            @Override public void onCapabilitiesChanged(Network network, NetworkCapabilities caps) {
+                post(BatteryWifiView.this::updateWifi);
+            }
+        };
+        try {
+            cm.registerDefaultNetworkCallback(networkCallback);
+        } catch (RuntimeException e) {
+            networkCallback = null; // e.g. too many callbacks; onResume refresh still works
+        }
+    }
+
+    private void unregisterNetworkCallback() {
+        if (networkCallback == null) return;
+        ConnectivityManager cm = (ConnectivityManager) getContext().getSystemService(Context.CONNECTIVITY_SERVICE);
+        try {
+            if (cm != null) cm.unregisterNetworkCallback(networkCallback);
+        } catch (IllegalArgumentException ignored) { }
+        networkCallback = null;
     }
 
     private void updateBattery(Intent battery) {

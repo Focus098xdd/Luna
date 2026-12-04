@@ -1,5 +1,6 @@
 package io.github.focus098xdd.luna;
 
+import android.app.ActivityOptions;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
@@ -7,7 +8,9 @@ import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.content.res.Resources;
+import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
+import android.os.Bundle;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -59,9 +62,28 @@ public final class LauncherAppRepository {
     }
 
     public void launch(Context context, LauncherApp app) {
+        launch(context, app, null);
+    }
+
+    /**
+     * Opens {@code app}. With a {@code source} icon, the app window zooms out of the icon's
+     * tile (like iOS) instead of using the system's default launch animation.
+     */
+    public void launch(Context context, LauncherApp app, AppIconView source) {
         try {
             Intent intent = packageManager.getLaunchIntentForPackage(app.packageName);
-            if (intent != null) context.startActivity(intent);
+            if (intent == null) return;
+            Bundle options = null;
+            Rect tile = new Rect();
+            if (source != null && source.isAttachedToWindow() && source.computeTileBounds(tile)) {
+                int[] onScreen = new int[2];
+                source.getLocationOnScreen(onScreen);
+                intent.setSourceBounds(new Rect(tile.left + onScreen[0], tile.top + onScreen[1],
+                        tile.right + onScreen[0], tile.bottom + onScreen[1]));
+                options = ActivityOptions.makeScaleUpAnimation(source,
+                        tile.left, tile.top, tile.width(), tile.height()).toBundle();
+            }
+            context.startActivity(intent, options);
         } catch (ActivityNotFoundException ignored) { }
     }
 }

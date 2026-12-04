@@ -2,6 +2,7 @@ package io.github.focus098xdd.luna;
 
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.Rect;
 import android.graphics.RectF;
@@ -15,6 +16,9 @@ import android.view.View;
 public class AppIconView extends View {
     public enum MaskShape { ROUNDED_SQUARE, CIRCLE, SQUARE }
 
+    /** Darkens the icon while it is pressed, like iOS. */
+    private static final int PRESSED_SHADE = 0x59000000;
+
     private Drawable icon;
     private MaskShape maskShape = MaskShape.ROUNDED_SQUARE;
     private float cornerRadiusPx;
@@ -22,17 +26,21 @@ public class AppIconView extends View {
     private final Rect iconBounds = new Rect();
     private final RectF maskBounds = new RectF();
     private final Path maskPath = new Path();
+    private final Rect tileBounds = new Rect();
+    private final Paint pressedPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     public AppIconView(Context context) {
         super(context);
         setWillNotDraw(false);
         cornerRadiusPx = 15f * getResources().getDisplayMetrics().density;
+        pressedPaint.setColor(PRESSED_SHADE);
     }
 
     public AppIconView(Context context, AttributeSet attrs) {
         super(context, attrs);
         setWillNotDraw(false);
         cornerRadiusPx = 15f * getResources().getDisplayMetrics().density;
+        pressedPaint.setColor(PRESSED_SHADE);
     }
 
     public void setIconDrawable(Drawable drawable) {
@@ -62,18 +70,11 @@ public class AppIconView extends View {
         super.onDraw(canvas);
         if (icon == null) return;
 
-        int contentLeft = getPaddingLeft();
-        int contentTop = getPaddingTop();
-        int contentWidth = getWidth() - contentLeft - getPaddingRight();
-        int contentHeight = getHeight() - contentTop - getPaddingBottom();
-        if (contentWidth <= 0 || contentHeight <= 0) return;
-
-        int size = Math.min(contentWidth, contentHeight);
-        if (renderedIconSizePx > 0) size = Math.min(size, renderedIconSizePx);
-        int left = contentLeft + (contentWidth - size) / 2;
-        int top = contentTop + (contentHeight - size) / 2;
-        int width = size;
-        int height = size;
+        if (!computeTileBounds(tileBounds)) return;
+        int left = tileBounds.left;
+        int top = tileBounds.top;
+        int width = tileBounds.width();
+        int height = tileBounds.height();
 
         maskBounds.set(left, top, left + width, top + height);
         maskPath.reset();
@@ -98,7 +99,27 @@ public class AppIconView extends View {
         } else {
             drawLegacyIcon(canvas, icon, left, top, width, height);
         }
+        if (isPressed()) canvas.drawPath(maskPath, pressedPaint);
         canvas.restoreToCount(save);
+    }
+
+    /**
+     * The drawn icon tile (without padding) in this view's coordinates. Used as the
+     * starting rectangle of the app-open zoom. Returns false if the view has no room.
+     */
+    public boolean computeTileBounds(Rect out) {
+        int contentLeft = getPaddingLeft();
+        int contentTop = getPaddingTop();
+        int contentWidth = getWidth() - contentLeft - getPaddingRight();
+        int contentHeight = getHeight() - contentTop - getPaddingBottom();
+        if (contentWidth <= 0 || contentHeight <= 0) return false;
+
+        int size = Math.min(contentWidth, contentHeight);
+        if (renderedIconSizePx > 0) size = Math.min(size, renderedIconSizePx);
+        int left = contentLeft + (contentWidth - size) / 2;
+        int top = contentTop + (contentHeight - size) / 2;
+        out.set(left, top, left + size, top + size);
+        return true;
     }
 
     private void drawAdaptiveIcon(Canvas canvas, AdaptiveIconDrawable adaptive,
@@ -141,6 +162,7 @@ public class AppIconView extends View {
     @Override protected void drawableStateChanged() {
         super.drawableStateChanged();
         if (icon != null && icon.isStateful()) icon.setState(getDrawableState());
+        invalidate(); // pressed shade
     }
 
     @Override protected boolean verifyDrawable(Drawable who) {

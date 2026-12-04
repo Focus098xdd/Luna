@@ -34,7 +34,7 @@ final class AppIconFactory {
     AppIconView createAppIcon(LauncherApp app, Runnable afterLaunch) {
         AppIconView icon = createIcon(loadIcon(app), app.label);
         icon.setOnClickListener(view -> {
-            appRepository.launch(activity, app);
+            appRepository.launch(activity, app, icon);
             if (afterLaunch != null) afterLaunch.run();
         });
         return icon;
