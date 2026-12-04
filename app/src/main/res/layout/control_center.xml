@@ -1,0 +1,268 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Control center overlay from the Figma frame (1200 x 720 canvas, Figma px written as dp;
+     scaled with home_screen.xml, which includes this file). Hidden until opened by a downward
+     swipe on the right half of the home screen or a tap on the clock / battery widget.
+     A tap on blank space, a swipe up, back or home closes it.
+     Module containers are clickable so taps on them never count as blank space. -->
+<io.github.focus098xdd.luna.ControlCenterLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/control_center"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:visibility="gone"
+    tools:visibility="visible">
+
+    <!-- Backdrop: a light dim over the home screen, which ControlCenterController blurs
+         (Android 12+) underneath. Faded in and out with the blur. -->
+    <View
+        android:id="@+id/control_backdrop"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/control_backdrop" />
+
+    <!-- Wi-Fi: 200 x 80 pill at (760, 40). Toggle circle 60 at (10, 10), 24px icon inside;
+         title at (82, 20), network status at (82, 47). -->
+    <FrameLayout
+        android:id="@+id/control_wifi"
+        android:layout_width="200dp"
+        android:layout_height="80dp"
+        android:layout_marginStart="760dp"
+        android:layout_marginTop="40dp"
+        android:background="@drawable/control_module_pill"
+        android:clickable="true"
+        android:focusable="true">
+
+        <ImageView
+            android:id="@+id/control_wifi_toggle"
+            android:layout_width="60dp"
+            android:layout_height="60dp"
+            android:layout_marginStart="10dp"
+            android:layout_marginTop="10dp"
+            android:background="@drawable/control_toggle_on"
+            android:contentDescription="@string/control_wifi"
+            android:padding="18dp"
+            android:src="@drawable/wifi_4" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="24dp"
+            android:layout_marginStart="82dp"
+            android:layout_marginTop="20dp"
+            android:fontFamily="@font/inter"
+            android:gravity="center_vertical"
+            android:includeFontPadding="false"
+            android:text="@string/control_wifi"
+            android:textColor="@color/white"
+            android:textFontWeight="700"
+            android:textSize="16sp"
+            android:textStyle="bold"
+            tools:targetApi="p" />
+
+        <TextView
+            android:id="@+id/control_wifi_status"
+            android:layout_width="108dp"
+            android:layout_height="14dp"
+            android:layout_marginStart="82dp"
+            android:layout_marginTop="47dp"
+            android:ellipsize="end"
+            android:fontFamily="@font/inter"
+            android:gravity="center_vertical"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:textColor="@color/control_secondary_text"
+            android:textSize="10sp"
+            tools:text="Focus_5G" />
+    </FrameLayout>
+
+    <!-- Bluetooth: same pill at (760, 140). -->
+    <FrameLayout
+        android:id="@+id/control_bluetooth"
+        android:layout_width="200dp"
+        android:layout_height="80dp"
+        android:layout_marginStart="760dp"
+        android:layout_marginTop="140dp"
+        android:background="@drawable/control_module_pill"
+        android:clickable="true"
+        android:focusable="true">
+
+        <ImageView
+            android:id="@+id/control_bluetooth_toggle"
+            android:layout_width="60dp"
+            android:layout_height="60dp"
+            android:layout_marginStart="10dp"
+            android:layout_marginTop="10dp"
+            android:background="@drawable/control_toggle_off"
+            android:contentDescription="@string/control_bluetooth"
+            android:padding="18dp"
+            android:src="@drawable/ic_bluetooth_off" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="24dp"
+            android:layout_marginStart="82dp"
+            android:layout_marginTop="20dp"
+            android:fontFamily="@font/inter"
+            android:gravity="center_vertical"
+            android:includeFontPadding="false"
+            android:text="@string/control_bluetooth"
+            android:textColor="@color/white"
+            android:textFontWeight="700"
+            android:textSize="16sp"
+            android:textStyle="bold"
+            tools:targetApi="p" />
+
+        <TextView
+            android:id="@+id/control_bluetooth_status"
+            android:layout_width="108dp"
+            android:layout_height="14dp"
+            android:layout_marginStart="82dp"
+            android:layout_marginTop="47dp"
+            android:ellipsize="end"
+            android:fontFamily="@font/inter"
+            android:gravity="center_vertical"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:textColor="@color/control_secondary_text"
+            android:textSize="10sp"
+            tools:text="Off" />
+    </FrameLayout>
+
+    <!-- Media: 180 x 180 card at (980, 40). Cover art 60 at (20, 20), song title at (20, 90),
+         player app name at (20, 113).
+         Buttons are 48 touch targets centred on the 24px icons at x = 24 / 78 / 132, y = 129. -->
+    <FrameLayout
+        android:id="@+id/control_media"
+        android:layout_width="180dp"
+        android:layout_height="180dp"
+        android:layout_marginStart="980dp"
+        android:layout_marginTop="40dp"
+        android:background="@drawable/control_module_card"
+        android:clickable="true"
+        android:focusable="true">
+
+        <!-- Cover art (song / video thumbnail); clipped to the rounded background. -->
+        <ImageView
+            android:id="@+id/control_media_artwork"
+            android:layout_width="60dp"
+            android:layout_height="60dp"
+            android:layout_marginStart="20dp"
+            android:layout_marginTop="20dp"
+            android:background="@drawable/control_artwork"
+            android:importantForAccessibility="no"
+            android:scaleType="centerCrop" />
+
+        <TextView
+            android:id="@+id/control_media_title"
+            android:layout_width="140dp"
+            android:layout_height="24dp"
+            android:layout_marginStart="20dp"
+            android:layout_marginTop="90dp"
+            android:ellipsize="end"
+            android:fontFamily="@font/inter"
+            android:gravity="center_vertical"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:text="@string/control_not_playing"
+            android:textColor="@color/white"
+            android:textFontWeight="700"
+            android:textSize="16sp"
+            android:textStyle="bold"
+            tools:targetApi="p" />
+
+        <TextView
+            android:id="@+id/control_media_player"
+            android:layout_width="140dp"
+            android:layout_height="14dp"
+            android:layout_marginStart="20dp"
+            android:layout_marginTop="113dp"
+            android:ellipsize="end"
+            android:fontFamily="@font/inter"
+            android:gravity="center_vertical"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:textColor="@color/control_secondary_text"
+            android:textSize="10sp"
+            tools:text="YouTube" />
+
+        <ImageView
+            android:id="@+id/control_media_previous"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginStart="12dp"
+            android:layout_marginTop="117dp"
+            android:alpha="0.75"
+            android:background="@null"
+            android:clickable="true"
+            android:contentDescription="@string/control_previous"
+            android:focusable="true"
+            android:padding="12dp"
+            android:src="@drawable/ic_track_previous" />
+
+        <ImageView
+            android:id="@+id/control_media_play"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginStart="66dp"
+            android:layout_marginTop="117dp"
+            android:alpha="0.75"
+            android:background="@null"
+            android:clickable="true"
+            android:contentDescription="@string/control_play_pause"
+            android:focusable="true"
+            android:padding="12dp"
+            android:src="@drawable/ic_track_play" />
+
+        <ImageView
+            android:id="@+id/control_media_next"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginStart="120dp"
+            android:layout_marginTop="117dp"
+            android:alpha="0.75"
+            android:background="@null"
+            android:clickable="true"
+            android:contentDescription="@string/control_next"
+            android:focusable="true"
+            android:padding="12dp"
+            android:src="@drawable/ic_track_next" />
+    </FrameLayout>
+
+    <!-- Brightness: 400 x 80 pill at (760, 240) holding a 380 x 60 slider at (10, 10). -->
+    <FrameLayout
+        android:id="@+id/control_brightness_module"
+        android:layout_width="400dp"
+        android:layout_height="80dp"
+        android:layout_marginStart="760dp"
+        android:layout_marginTop="240dp"
+        android:background="@drawable/control_module_pill"
+        android:clickable="true">
+
+        <io.github.focus098xdd.luna.ControlSliderView
+            android:id="@+id/control_brightness"
+            android:layout_width="380dp"
+            android:layout_height="60dp"
+            android:layout_marginStart="10dp"
+            android:layout_marginTop="10dp"
+            android:contentDescription="@string/control_brightness" />
+    </FrameLayout>
+
+    <!-- Volume: same at (760, 340). -->
+    <FrameLayout
+        android:id="@+id/control_volume_module"
+        android:layout_width="400dp"
+        android:layout_height="80dp"
+        android:layout_marginStart="760dp"
+        android:layout_marginTop="340dp"
+        android:background="@drawable/control_module_pill"
+        android:clickable="true">
+
+        <io.github.focus098xdd.luna.ControlSliderView
+            android:id="@+id/control_volume"
+            android:layout_width="380dp"
+            android:layout_height="60dp"
+            android:layout_marginStart="10dp"
+            android:layout_marginTop="10dp"
+            android:contentDescription="@string/control_volume" />
+    </FrameLayout>
+
+</io.github.focus098xdd.luna.ControlCenterLayout>

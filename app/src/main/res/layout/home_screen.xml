@@ -9,121 +9,131 @@
     android:layout_height="match_parent"
     android:background="@color/home_background">
 
-    <!-- Luna's own wallpaper (long-press empty space to change it). Gone until one is set,
-         so the flat background colour shows instead. The scrim keeps white text readable. -->
-    <ImageView
-        android:id="@+id/home_wallpaper"
+    <!-- Everything on the home screen itself. The control center blurs this container
+         (Android 12+) so the home screen shows through, blurred, behind its modules. -->
+    <FrameLayout
+        android:id="@+id/home_content"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:importantForAccessibility="no"
-        android:scaleType="centerCrop"
-        android:visibility="gone" />
+        android:layout_height="match_parent">
 
-    <View
-        android:id="@+id/home_wallpaper_scrim"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:background="@color/home_wallpaper_scrim"
-        android:visibility="gone" />
+        <!-- Luna's own wallpaper (long-press empty space to change it). Gone until one is set,
+             so the flat background colour shows instead. The scrim keeps white text readable. -->
+        <ImageView
+            android:id="@+id/home_wallpaper"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:importantForAccessibility="no"
+            android:scaleType="centerCrop"
+            android:visibility="gone" />
 
-    <!-- App grid: 6 columns, each 170 wide starting at x=80, so the 70px icons land at
-         x = 130, 300 ... 980. Rows (home_grid_row_height = 130) start at y=60.
-         Pages, rows and icons are added by HomeScreenController. -->
-    <ViewFlipper
-        android:id="@+id/home_pages"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:animateFirstView="false"
-        android:paddingStart="80dp"
-        android:paddingTop="60dp"
-        android:paddingEnd="100dp" />
+        <View
+            android:id="@+id/home_wallpaper_scrim"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@color/home_wallpaper_scrim"
+            android:visibility="gone" />
 
-    <!-- Page indicator, centred in the gap between the last grid row (y=520) and the dock (y=600). -->
-    <LinearLayout
-        android:id="@+id/page_dots"
-        android:layout_width="wrap_content"
-        android:layout_height="12dp"
-        android:layout_gravity="center_horizontal|bottom"
-        android:layout_marginBottom="154dp"
-        android:gravity="center"
-        android:orientation="horizontal" />
+        <!-- App grid: 6 columns, each 170 wide starting at x=80, so the 70px icons land at
+             x = 130, 300 ... 980. Rows (home_grid_row_height = 130) start at y=60.
+             Pages, rows and icons are added by HomeScreenController. -->
+        <ViewFlipper
+            android:id="@+id/home_pages"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:animateFirstView="false"
+            android:paddingStart="80dp"
+            android:paddingTop="60dp"
+            android:paddingEnd="100dp" />
 
-    <!-- Dock: 740 x 100 at y=600 with 8 icons. Padding 10 + icon margin 10 puts the first
-         icon 20 from the edge; icons are 20 apart. Height follows the icon-size setting. -->
-    <LinearLayout
-        android:id="@+id/app_dock"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="center_horizontal|bottom"
-        android:layout_marginBottom="20dp"
-        android:background="@drawable/glass_dock"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingStart="10dp"
-        android:paddingTop="15dp"
-        android:paddingEnd="10dp"
-        android:paddingBottom="15dp" />
-
-    <!-- Status column, x 1080..1170: clock at y=60, battery/Wi-Fi widget at y=84. -->
-    <LinearLayout
-        android:id="@+id/status_column"
-        android:layout_width="90dp"
-        android:layout_height="wrap_content"
-        android:layout_gravity="top|end"
-        android:layout_marginTop="60dp"
-        android:layout_marginEnd="30dp"
-        android:gravity="center_horizontal"
-        android:orientation="vertical">
-
-        <TextClock
-            android:id="@+id/time"
+        <!-- Page indicator, centred in the gap between the last grid row (y=520) and the dock (y=600). -->
+        <LinearLayout
+            android:id="@+id/page_dots"
             android:layout_width="wrap_content"
-            android:layout_height="24dp"
-            android:fontFamily="@font/inter"
-            android:format12Hour="hh:mm"
-            android:format24Hour="HH:mm"
+            android:layout_height="12dp"
+            android:layout_gravity="center_horizontal|bottom"
+            android:layout_marginBottom="154dp"
             android:gravity="center"
-            android:includeFontPadding="false"
-            android:textColor="@color/white"
-            android:textFontWeight="700"
-            android:textSize="18sp"
-            android:textStyle="bold"
-            tools:targetApi="p" />
+            android:orientation="horizontal" />
 
-        <!-- Draws the radial battery ring (270° arc, open at the bottom) behind its children:
-             Wi-Fi icon in the centre, battery % in the ring's bottom gap. -->
-        <io.github.focus098xdd.luna.BatteryWifiView
-            android:id="@+id/battery_wifi"
+        <!-- Dock: 740 x 100 at y=600 with 8 icons. Padding 10 + icon margin 10 puts the first
+             icon 20 from the edge; icons are 20 apart. Height follows the icon-size setting. -->
+        <LinearLayout
+            android:id="@+id/app_dock"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_horizontal|bottom"
+            android:layout_marginBottom="20dp"
+            android:background="@drawable/glass_dock"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="10dp"
+            android:paddingTop="15dp"
+            android:paddingEnd="10dp"
+            android:paddingBottom="15dp" />
+
+        <!-- Status column, x 1080..1170: clock at y=60, battery/Wi-Fi widget at y=84. -->
+        <LinearLayout
+            android:id="@+id/status_column"
             android:layout_width="90dp"
-            android:layout_height="90dp">
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|end"
+            android:layout_marginTop="60dp"
+            android:layout_marginEnd="30dp"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_horizontal"
+            android:orientation="vertical">
 
-            <ImageView
-                android:id="@+id/wifi_icon"
-                android:layout_width="24dp"
-                android:layout_height="24dp"
-                android:layout_gravity="top|center_horizontal"
-                android:layout_marginTop="33dp"
-                android:importantForAccessibility="no"
-                android:src="@drawable/wifi_4" />
-
-            <TextView
-                android:id="@+id/battery_level"
+            <TextClock
+                android:id="@+id/time"
                 android:layout_width="wrap_content"
-                android:layout_height="15dp"
-                android:layout_gravity="top|center_horizontal"
-                android:layout_marginTop="60dp"
+                android:layout_height="24dp"
                 android:fontFamily="@font/inter"
+                android:format12Hour="hh:mm"
+                android:format24Hour="HH:mm"
                 android:gravity="center"
-                android:importantForAccessibility="no"
                 android:includeFontPadding="false"
                 android:textColor="@color/white"
                 android:textFontWeight="700"
-                android:textSize="14sp"
+                android:textSize="18sp"
                 android:textStyle="bold"
-                tools:targetApi="p"
-                tools:text="50" />
-        </io.github.focus098xdd.luna.BatteryWifiView>
-    </LinearLayout>
+                tools:targetApi="p" />
+
+            <!-- Draws the radial battery ring (270° arc, open at the bottom) behind its children:
+                 Wi-Fi icon in the centre, battery % in the ring's bottom gap. -->
+            <io.github.focus098xdd.luna.BatteryWifiView
+                android:id="@+id/battery_wifi"
+                android:layout_width="90dp"
+                android:layout_height="90dp">
+
+                <ImageView
+                    android:id="@+id/wifi_icon"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:layout_gravity="top|center_horizontal"
+                    android:layout_marginTop="33dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/wifi_4" />
+
+                <TextView
+                    android:id="@+id/battery_level"
+                    android:layout_width="wrap_content"
+                    android:layout_height="15dp"
+                    android:layout_gravity="top|center_horizontal"
+                    android:layout_marginTop="60dp"
+                    android:fontFamily="@font/inter"
+                    android:gravity="center"
+                    android:importantForAccessibility="no"
+                    android:includeFontPadding="false"
+                    android:textColor="@color/white"
+                    android:textFontWeight="700"
+                    android:textSize="14sp"
+                    android:textStyle="bold"
+                    tools:targetApi="p"
+                    tools:text="50" />
+            </io.github.focus098xdd.luna.BatteryWifiView>
+        </LinearLayout>
+    </FrameLayout>
 
     <!-- Invisible point the wallpaper menu pops up from; moved to the long-press position. -->
     <View
@@ -133,5 +143,8 @@
 
     <!-- Full-screen launchpad overlay, hidden until the dock's launchpad button is tapped. -->
     <include layout="@layout/launchpad" />
+
+    <!-- Control center overlay, hidden until opened (see ControlCenterController). -->
+    <include layout="@layout/control_center" />
 
 </FrameLayout>

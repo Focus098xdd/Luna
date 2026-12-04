@@ -20,4 +20,10 @@
     <color name="home_launchpad_hint">#80FFFFFF</color>
     <color name="home_wallpaper_scrim">#1A000000</color>
     <color name="launchpad_wallpaper_scrim">#59000000</color>
+    <!-- Dim over the blurred home screen; darker where there is no blur (Android 11 and older). -->
+    <color name="control_backdrop">#33000000</color>
+    <color name="control_backdrop_no_blur">#99000000</color>
+    <color name="control_secondary_text">#BFFFFFFF</color>
+    <!-- Icon colour inside an "on" toggle circle. -->
+    <color name="control_accent">#FF0095FF</color>
 </resources>

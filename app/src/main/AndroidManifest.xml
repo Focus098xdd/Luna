@@ -1,7 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <!-- Control center: reading Bluetooth on/off needs this only up to Android 11. -->
+    <uses-permission
+        android:name="android.permission.BLUETOOTH"
+        android:maxSdkVersion="30" />
+    <!-- Control center brightness slider. Granted by the user in
+         "Modify system settings"; Luna opens that screen on first use. -->
+    <uses-permission
+        android:name="android.permission.WRITE_SETTINGS"
+        tools:ignore="ProtectedPermissions" />
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />
@@ -33,5 +43,31 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+
+        <!-- AssistiveTouch floating button over every app (see AssistiveTouchService). -->
+        <service
+            android:name=".AssistiveTouchService"
+            android:exported="true"
+            android:label="@string/assistive_touch"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/assistive_touch_service" />
+        </service>
+
+        <!-- Lets the control center read media sessions (title, player, cover art) and
+             control them. Never reads notifications (see MediaListenerService). -->
+        <service
+            android:name=".MediaListenerService"
+            android:exported="true"
+            android:label="@string/media_listener"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>

@@ -12,6 +12,8 @@ import android.os.ext.SdkExtensions;
 import android.provider.MediaStore;
 import android.util.DisplayMetrics;
 import android.view.HapticFeedbackConstants;
+import android.view.Menu;
+import android.view.MenuItem;
 import android.view.View;
 import android.widget.ImageView;
 import android.widget.PopupMenu;
@@ -25,6 +27,13 @@ final class WallpaperController {
     private static final int REQUEST_PICK_WALLPAPER = 4101;
     private static final int MENU_CHANGE = 1;
     private static final int MENU_REMOVE = 2;
+
+    /** Lets the home screen add its own items under the wallpaper ones. */
+    interface MenuExtension {
+        void addItems(Menu menu);
+        /** Returns true if the item was the extension's. */
+        boolean onItemClick(MenuItem item);
+    }
     /** Launchpad blur radius in design units (Android 12+ only). */
     private static final float LAUNCHPAD_BLUR = 40f;
 
@@ -57,7 +66,7 @@ final class WallpaperController {
     }
 
     /** Opens the wallpaper menu at a screen position (from a long-press on empty space). */
-    void showMenu(float rawX, float rawY) {
+    void showMenu(float rawX, float rawY, MenuExtension extension) {
         View parent = (View) menuAnchor.getParent();
         int[] origin = new int[2];
         parent.getLocationOnScreen(origin);
@@ -68,7 +77,9 @@ final class WallpaperController {
         PopupMenu menu = new PopupMenu(activity, menuAnchor);
         menu.getMenu().add(0, MENU_CHANGE, 0, R.string.wallpaper_change);
         if (store.hasWallpaper()) menu.getMenu().add(0, MENU_REMOVE, 1, R.string.wallpaper_remove);
+        if (extension != null) extension.addItems(menu.getMenu());
         menu.setOnMenuItemClickListener(item -> {
+            if (extension != null && extension.onItemClick(item)) return true;
             if (item.getItemId() == MENU_CHANGE) {
                 pickImage();
             } else {

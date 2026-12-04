@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AssistiveTouch menu icon: Notifications. 2px white strokes, round caps (same style as the Tabler-like source SVGs). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:pathData="M10 5C10 3.9 10.9 3 12 3C13.1 3 14 3.9 14 5C16.4 6.1 18 8.4 18 11V14C18 15.3 18.7 16.4 20 17H4C5.3 16.4 6 15.3 6 14V11C6 8.4 7.6 6.1 10 5" android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M9 17V18C9 19.66 10.34 21 12 21C13.66 21 15 19.66 15 18V17" android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" />
+</vector>
