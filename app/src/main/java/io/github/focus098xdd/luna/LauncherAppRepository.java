@@ -2,6 +2,7 @@ package io.github.focus098xdd.luna;
 
 import android.app.ActivityOptions;
 import android.content.ActivityNotFoundException;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
@@ -34,6 +35,9 @@ public final class LauncherAppRepository {
         for (ResolveInfo match : matches) {
             ActivityInfo activity = match.activityInfo;
             if (activity == null) continue;
+            // Luna's home screen isn't an app to open from itself (Luna Settings still is).
+            if (activity.packageName.equals(appContext.getPackageName())
+                    && activity.name.equals(MainActivity.class.getName())) continue;
             CharSequence label = match.loadLabel(packageManager);
             apps.add(new LauncherApp(label == null ? activity.name : label.toString(), activity));
         }
@@ -71,8 +75,12 @@ public final class LauncherAppRepository {
      */
     public void launch(Context context, LauncherApp app, AppIconView source) {
         try {
-            Intent intent = packageManager.getLaunchIntentForPackage(app.packageName);
-            if (intent == null) return;
+            // The exact launcher activity, not "the package's default": apps (and Luna, with
+            // Luna Settings) can have more than one icon.
+            Intent intent = new Intent(Intent.ACTION_MAIN)
+                    .addCategory(Intent.CATEGORY_LAUNCHER)
+                    .setComponent(new ComponentName(app.packageName, app.activityInfo.name))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
             Bundle options = null;
             Rect tile = new Rect();
             if (source != null && source.isAttachedToWindow() && source.computeTileBounds(tile)) {
@@ -84,6 +92,6 @@ public final class LauncherAppRepository {
                         tile.left, tile.top, tile.width(), tile.height()).toBundle();
             }
             context.startActivity(intent, options);
-        } catch (ActivityNotFoundException ignored) { }
+        } catch (ActivityNotFoundException | SecurityException ignored) { }
     }
 }

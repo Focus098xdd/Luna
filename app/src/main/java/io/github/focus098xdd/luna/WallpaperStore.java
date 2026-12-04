@@ -15,16 +15,24 @@ import android.util.Log;
 import android.util.Size;
 
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
  * Luna's own wallpaper: imports a picked image, downscales it to cover the screen, and keeps it
- * as a JPEG in the app's files dir (so no URI permission is needed later). All decoding and
- * file IO runs on a background thread; callbacks arrive on the main thread.
+ * as a JPEG in the app's files dir (so no URI permission is needed later). Every wallpaper set
+ * is also kept in a "recent" list (newest first, at most {@link #MAX_RECENT}) so Luna Settings
+ * can switch back to it. All decoding and file IO runs on a background thread; callbacks
+ * arrive on the main thread.
  */
 final class WallpaperStore {
     interface Callback {
@@ -32,18 +40,42 @@ final class WallpaperStore {
         void onResult(Bitmap wallpaper);
     }
 
+    /** A recently used wallpaper: its saved file, a small thumbnail, and whether it is shown now. */
+    static final class Recent {
+        final File file;
+        final Bitmap thumbnail;
+        final boolean current;
+
+        Recent(File file, Bitmap thumbnail, boolean current) {
+            this.file = file;
+            this.thumbnail = thumbnail;
+            this.current = current;
+        }
+    }
+
+    interface RecentsCallback {
+        void onResult(List<Recent> recents);
+    }
+
     private static final String TAG = "WallpaperStore";
     private static final String FILE_NAME = "wallpaper.jpg";
     private static final int JPEG_QUALITY = 92;
+    private static final String RECENT_DIR = "wallpaper_recent";
+    private static final int MAX_RECENT = 8;
+    private static final int THUMBNAIL_SAMPLE = 8;
+    private static final String PREFS = "wallpaper_store";
+    private static final String KEY_CURRENT = "current_recent";
 
     private final Context appContext;
     private final File file;
+    private final File recentDir;
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private final Handler mainThread = new Handler(Looper.getMainLooper());
 
     WallpaperStore(Context context) {
         appContext = context.getApplicationContext();
         file = new File(appContext.getFilesDir(), FILE_NAME);
+        recentDir = new File(appContext.getFilesDir(), RECENT_DIR);
     }
 
     boolean hasWallpaper() {
@@ -71,6 +103,7 @@ final class WallpaperStore {
                         ? decode(uri, width, height)
                         : decodeLegacy(uri, width, height);
                 save(wallpaper);
+                addCurrentToRecent();
             } catch (IOException | RuntimeException | OutOfMemoryError error) {
                 Log.w(TAG, "Wallpaper import failed for " + uri, error);
                 wallpaper = null;
@@ -79,9 +112,99 @@ final class WallpaperStore {
         });
     }
 
+    /** Removes the wallpaper (its copy in the recent list stays). */
     void clear() {
         //noinspection ResultOfMethodCallIgnored
         file.delete();
+        setCurrentRecent(null);
+    }
+
+    /** Recent wallpapers with thumbnails, newest first. Seeds the list with the current one. */
+    void loadRecents(RecentsCallback callback) {
+        executor.execute(() -> {
+            if (file.exists() && listRecentFiles().isEmpty()) {
+                try {
+                    addCurrentToRecent();
+                } catch (IOException e) {
+                    Log.w(TAG, "Could not keep the current wallpaper as recent", e);
+                }
+            }
+            String current = file.exists() ? currentRecent() : null;
+            List<Recent> recents = new ArrayList<>();
+            BitmapFactory.Options options = new BitmapFactory.Options();
+            options.inSampleSize = THUMBNAIL_SAMPLE;
+            for (File recent : listRecentFiles()) {
+                Bitmap thumbnail = BitmapFactory.decodeFile(recent.getPath(), options);
+                if (thumbnail != null) {
+                    recents.add(new Recent(recent, thumbnail, recent.getName().equals(current)));
+                }
+            }
+            mainThread.post(() -> callback.onResult(recents));
+        });
+    }
+
+    /** Makes a recent wallpaper the current one again (and the newest recent); then runs {@code done}. */
+    void useRecent(File recent, Runnable done) {
+        executor.execute(() -> {
+            try {
+                File temp = new File(file.getParentFile(), FILE_NAME + ".tmp");
+                copy(recent, temp);
+                if (!temp.renameTo(file)) throw new IOException("Could not save wallpaper");
+                File newest = new File(recentDir, System.currentTimeMillis() + ".jpg");
+                if (recent.renameTo(newest)) setCurrentRecent(newest.getName());
+            } catch (IOException e) {
+                Log.w(TAG, "Could not switch to " + recent, e);
+            }
+            mainThread.post(done);
+        });
+    }
+
+    /** Takes a wallpaper out of the recent list (the current wallpaper itself stays). */
+    void removeRecent(File recent, Runnable done) {
+        executor.execute(() -> {
+            //noinspection ResultOfMethodCallIgnored
+            recent.delete();
+            if (recent.getName().equals(currentRecent())) setCurrentRecent(null);
+            mainThread.post(done);
+        });
+    }
+
+    /** Copies the saved wallpaper into the recent list as its newest entry, then trims it. */
+    private void addCurrentToRecent() throws IOException {
+        if (!recentDir.exists() && !recentDir.mkdirs()) throw new IOException("No recent folder");
+        File recent = new File(recentDir, System.currentTimeMillis() + ".jpg");
+        copy(file, recent);
+        setCurrentRecent(recent.getName());
+        List<File> recents = listRecentFiles();
+        for (int index = MAX_RECENT; index < recents.size(); index++) {
+            //noinspection ResultOfMethodCallIgnored
+            recents.get(index).delete();
+        }
+    }
+
+    /** Newest first (files are named by the time they were added). */
+    private List<File> listRecentFiles() {
+        List<File> recents = new ArrayList<>();
+        File[] files = recentDir.listFiles((dir, name) -> name.endsWith(".jpg"));
+        if (files != null) recents.addAll(Arrays.asList(files));
+        Collections.sort(recents, (left, right) -> right.getName().compareTo(left.getName()));
+        return recents;
+    }
+
+    private String currentRecent() {
+        return appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_CURRENT, null);
+    }
+
+    private void setCurrentRecent(String name) {
+        appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_CURRENT, name).apply();
+    }
+
+    private static void copy(File from, File to) throws IOException {
+        try (InputStream in = new FileInputStream(from); OutputStream out = new FileOutputStream(to)) {
+            byte[] buffer = new byte[64 * 1024];
+            int read;
+            while ((read = in.read(buffer)) > 0) out.write(buffer, 0, read);
+        }
     }
 
     private Bitmap decode(Uri uri, int width, int height) throws IOException {

@@ -47,6 +47,11 @@ final class AppIconFactory {
         return icon;
     }
 
+    /** Forget cached icons (an app was installed, updated or removed). */
+    void clearIconCache() {
+        iconCache.clear();
+    }
+
     void launch(LauncherApp app) {
         appRepository.launch(activity, app);
     }

@@ -13,6 +13,7 @@ import android.view.animation.TranslateAnimation;
 import android.widget.LinearLayout;
 import android.widget.ViewFlipper;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -24,9 +25,9 @@ final class AppGridPager {
         View create(LauncherApp app);
     }
 
-    private static final int COLUMN_COUNT = 6;
+    static final int COLUMN_COUNT = 6;
     private static final int ROW_COUNT = 4;
-    private static final int PAGE_SIZE = COLUMN_COUNT * ROW_COUNT;
+    static final int PAGE_SIZE = COLUMN_COUNT * ROW_COUNT;
     private static final int DOT_INACTIVE = 0x66FFFFFF;
 
     private final Context context;
@@ -35,6 +36,9 @@ final class AppGridPager {
     private final DesignScale scale;
     private final AppIconFactory icons;
     private final IconCreator iconCreator;
+    /** Every grid cell in slot order (slot = page * 24 + row * 6 + column), placeholders included. */
+    private final List<View> cells = new ArrayList<>();
+    private final int[] location = new int[2];
 
     AppGridPager(Context context, ViewFlipper pages, LinearLayout pageDots, DesignScale scale,
                  AppIconFactory icons, IconCreator iconCreator) {
@@ -46,33 +50,46 @@ final class AppGridPager {
         this.iconCreator = iconCreator;
     }
 
-    /** Rebuilds every page for {@code apps} and shows the first page. */
+    /**
+     * Rebuilds every page for {@code apps} and shows the first page. A {@code null} entry is
+     * an empty slot (the home grid allows gaps); every page gets all 4 rows of cells.
+     */
     void setApps(List<LauncherApp> apps) {
         pages.removeAllViews();
-        int iconSize = icons.iconSizePx();
-        int rowHeight = scale.dimen(R.dimen.home_grid_row_height);
+        cells.clear();
         int pageCount = Math.max(1, (apps.size() + PAGE_SIZE - 1) / PAGE_SIZE);
         for (int pageIndex = 0; pageIndex < pageCount; pageIndex++) {
-            LinearLayout page = new LinearLayout(context);
-            page.setOrientation(LinearLayout.VERTICAL);
-            int firstApp = pageIndex * PAGE_SIZE;
-            int endApp = Math.min(firstApp + PAGE_SIZE, apps.size());
-
-            for (int rowIndex = 0; rowIndex < ROW_COUNT; rowIndex++) {
-                int firstInRow = firstApp + rowIndex * COLUMN_COUNT;
-                if (firstInRow >= endApp) break;
-                LinearLayout row = new LinearLayout(context);
-                row.setGravity(Gravity.TOP);
-                for (int column = 0; column < COLUMN_COUNT; column++) {
-                    int appIndex = firstInRow + column;
-                    View cell = appIndex < endApp ? iconCreator.create(apps.get(appIndex)) : new View(context);
-                    row.addView(cell, new LinearLayout.LayoutParams(0, iconSize, 1));
-                }
-                page.addView(row, new LinearLayout.LayoutParams(-1, rowHeight));
-            }
-            pages.addView(page, new ViewFlipper.LayoutParams(-1, -1));
+            addPage(apps, pageIndex * PAGE_SIZE);
         }
         createPageDots(pageCount);
+    }
+
+    /** Adds an empty page at the end (somewhere to drop an icon while dragging). */
+    void addEmptyPage() {
+        int page = pages.getDisplayedChild();
+        addPage(null, cells.size());
+        createPageDots(pages.getChildCount());
+        updatePageDots(page);
+    }
+
+    private void addPage(List<LauncherApp> apps, int firstSlot) {
+        int iconSize = icons.iconSizePx();
+        int rowHeight = scale.dimen(R.dimen.home_grid_row_height);
+        LinearLayout page = new LinearLayout(context);
+        page.setOrientation(LinearLayout.VERTICAL);
+        for (int rowIndex = 0; rowIndex < ROW_COUNT; rowIndex++) {
+            LinearLayout row = new LinearLayout(context);
+            row.setGravity(Gravity.TOP);
+            for (int column = 0; column < COLUMN_COUNT; column++) {
+                int slot = firstSlot + rowIndex * COLUMN_COUNT + column;
+                LauncherApp app = apps != null && slot < apps.size() ? apps.get(slot) : null;
+                View cell = app != null ? iconCreator.create(app) : new View(context);
+                row.addView(cell, new LinearLayout.LayoutParams(0, iconSize, 1));
+                cells.add(cell);
+            }
+            page.addView(row, new LinearLayout.LayoutParams(-1, rowHeight));
+        }
+        pages.addView(page, new ViewFlipper.LayoutParams(-1, -1));
     }
 
     /** Animates to the next/previous page; returns false at either end. */
@@ -85,6 +102,48 @@ final class AppGridPager {
         pages.setDisplayedChild(nextPage);
         updatePageDots(nextPage);
         return true;
+    }
+
+    int currentPage() {
+        return pages.getDisplayedChild();
+    }
+
+    int pageCount() {
+        return pages.getChildCount();
+    }
+
+    /** Jumps to a page without animation (clamped to the pages that exist). */
+    void showPage(int page) {
+        if (pages.getChildCount() == 0) return;
+        int target = Math.max(0, Math.min(page, pages.getChildCount() - 1));
+        pages.setInAnimation(null);
+        pages.setOutAnimation(null);
+        pages.setDisplayedChild(target);
+        updatePageDots(target);
+    }
+
+    /** The slot on the shown page under a screen point (empty or not), or -1. */
+    int slotAt(float rawX, float rawY) {
+        int first = currentPage() * PAGE_SIZE;
+        int end = Math.min(first + PAGE_SIZE, cells.size());
+        for (int slot = first; slot < end; slot++) {
+            View cell = cells.get(slot);
+            cell.getLocationOnScreen(location);
+            if (rawX >= location[0] && rawX < location[0] + cell.getWidth()
+                    && rawY >= location[1] && rawY < location[1] + cell.getHeight()) {
+                return slot;
+            }
+        }
+        return -1;
+    }
+
+    /** The view in a slot (an app icon, or a blank placeholder), or null. */
+    View cellAt(int slot) {
+        return slot >= 0 && slot < cells.size() ? cells.get(slot) : null;
+    }
+
+    int slotCount() {
+        return cells.size();
     }
 
     boolean isEmpty() {

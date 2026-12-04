@@ -3,6 +3,8 @@
     xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <!-- Lets the icon menus open the system uninstall confirmation (Android 9+). -->
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <!-- Control center: reading Bluetooth on/off needs this only up to Android 11. -->
     <uses-permission
         android:name="android.permission.BLUETOOTH"
@@ -41,6 +43,21 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.HOME" />
                 <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <!-- Luna Settings: Luna's settings as their own app (iPad Settings style), with its own
+             launcher icon and task. -->
+        <activity
+            android:name=".SettingsActivity"
+            android:exported="true"
+            android:icon="@drawable/ic_settings_app"
+            android:label="@string/settings_app"
+            android:screenOrientation="sensorLandscape"
+            android:taskAffinity="io.github.focus098xdd.luna.settings">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
 

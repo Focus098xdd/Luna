@@ -12,11 +12,8 @@ import android.os.ext.SdkExtensions;
 import android.provider.MediaStore;
 import android.util.DisplayMetrics;
 import android.view.HapticFeedbackConstants;
-import android.view.Menu;
-import android.view.MenuItem;
 import android.view.View;
 import android.widget.ImageView;
-import android.widget.PopupMenu;
 import android.widget.Toast;
 
 /**
@@ -25,14 +22,10 @@ import android.widget.Toast;
  */
 final class WallpaperController {
     private static final int REQUEST_PICK_WALLPAPER = 4101;
-    private static final int MENU_CHANGE = 1;
-    private static final int MENU_REMOVE = 2;
 
     /** Lets the home screen add its own items under the wallpaper ones. */
     interface MenuExtension {
-        void addItems(Menu menu);
-        /** Returns true if the item was the extension's. */
-        boolean onItemClick(MenuItem item);
+        void addItems(IosContextMenu menu);
     }
     /** Launchpad blur radius in design units (Android 12+ only). */
     private static final float LAUNCHPAD_BLUR = 40f;
@@ -74,20 +67,15 @@ final class WallpaperController {
         menuAnchor.setY(rawY - origin[1]);
         parent.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
 
-        PopupMenu menu = new PopupMenu(activity, menuAnchor);
-        menu.getMenu().add(0, MENU_CHANGE, 0, R.string.wallpaper_change);
-        if (store.hasWallpaper()) menu.getMenu().add(0, MENU_REMOVE, 1, R.string.wallpaper_remove);
-        if (extension != null) extension.addItems(menu.getMenu());
-        menu.setOnMenuItemClickListener(item -> {
-            if (extension != null && extension.onItemClick(item)) return true;
-            if (item.getItemId() == MENU_CHANGE) {
-                pickImage();
-            } else {
+        IosContextMenu menu = new IosContextMenu(activity, menuAnchor)
+                .addItem(R.drawable.ic_menu_wallpaper, R.string.wallpaper_change, false, this::pickImage);
+        if (store.hasWallpaper()) {
+            menu.addItem(R.drawable.ic_menu_uninstall, R.string.wallpaper_remove, true, () -> {
                 store.clear();
                 show(null);
-            }
-            return true;
-        });
+            });
+        }
+        if (extension != null) extension.addItems(menu);
         menu.show();
     }
 
@@ -112,14 +100,7 @@ final class WallpaperController {
 
     @SuppressWarnings("deprecation") // Plain Activity has no ActivityResult API.
     private void pickImage() {
-        Intent intent;
-        if (isPhotoPickerAvailable()) {
-            intent = new Intent(MediaStore.ACTION_PICK_IMAGES);
-        } else {
-            intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-            intent.addCategory(Intent.CATEGORY_OPENABLE);
-        }
-        intent.setType("image/*");
+        Intent intent = createPickerIntent();
         try {
             activity.startActivityForResult(intent, REQUEST_PICK_WALLPAPER);
         } catch (ActivityNotFoundException e) {
@@ -136,6 +117,19 @@ final class WallpaperController {
         homeScrim.setVisibility(visibility);
         launchpadWallpaper.setVisibility(visibility);
         launchpadScrim.setVisibility(visibility);
+    }
+
+    /** The system photo picker (Android 11+ with the update), else the document picker. */
+    static Intent createPickerIntent() {
+        Intent intent;
+        if (isPhotoPickerAvailable()) {
+            intent = new Intent(MediaStore.ACTION_PICK_IMAGES);
+        } else {
+            intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+        }
+        intent.setType("image/*");
+        return intent;
     }
 
     private static boolean isPhotoPickerAvailable() {

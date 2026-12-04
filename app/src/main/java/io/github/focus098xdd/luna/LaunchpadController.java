@@ -41,7 +41,7 @@ final class LaunchpadController implements LaunchpadLayout.Listener {
     private boolean open;
 
     LaunchpadController(Activity activity, LaunchpadLayout root, AppIconFactory icons,
-                        DesignScale scale, List<LauncherApp> apps) {
+                        DesignScale scale, List<LauncherApp> apps, HomeEditController editor) {
         this.activity = activity;
         this.root = root;
         this.apps = new ArrayList<>(apps);
@@ -49,8 +49,11 @@ final class LaunchpadController implements LaunchpadLayout.Listener {
         emptyMessage = root.findViewById(R.id.launchpad_empty);
         ViewFlipper pages = root.findViewById(R.id.launchpad_pages);
         LinearLayout pageDots = root.findViewById(R.id.launchpad_page_dots);
-        pager = new AppGridPager(activity, pages, pageDots, scale, icons,
-                app -> icons.createAppIcon(app, this::hideImmediately));
+        pager = new AppGridPager(activity, pages, pageDots, scale, icons, app -> {
+            AppIconView icon = icons.createAppIcon(app, this::hideImmediately);
+            editor.attachLaunchpadIcon(icon, app);
+            return icon;
+        });
 
         root.setListener(this);
         search.addTextChangedListener(new TextWatcher() {
@@ -128,6 +131,13 @@ final class LaunchpadController implements LaunchpadLayout.Listener {
 
     @Override public void onBlankTap() {
         close();
+    }
+
+    /** New app list after an install / uninstall / update. */
+    void setApps(List<LauncherApp> updated) {
+        apps.clear();
+        apps.addAll(updated);
+        if (!pager.isEmpty()) showApps(search.getText().toString());
     }
 
     private void showApps(String query) {

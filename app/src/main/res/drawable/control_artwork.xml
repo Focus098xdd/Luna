@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Control center media artwork placeholder, 20px corners.
-     Figma: vertical gradient white 13% -> 17%, inset shadow 0 0 4px rgba(0,0,0,.25)
+     Figma: vertical gradient white 13% -> 17% (dark glass in the dark theme), inset shadow 0 0 4px rgba(0,0,0,.25)
      approximated by fading inner strokes (same technique as glass_dock). -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item>
@@ -8,8 +8,8 @@
             <corners android:radius="20dp" />
             <gradient
                 android:angle="270"
-                android:endColor="#2BFFFFFF"
-                android:startColor="#21FFFFFF" />
+                android:endColor="@color/control_glass_bottom"
+                android:startColor="@color/control_glass_top" />
         </shape>
     </item>
     <item>

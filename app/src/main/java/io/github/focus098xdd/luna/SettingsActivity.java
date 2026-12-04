@@ -1,0 +1,572 @@
+package io.github.focus098xdd.luna;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.provider.Settings;
+import android.util.DisplayMetrics;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
+import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * "Luna Settings": Luna's settings as their own app (it has a launcher icon and its own task),
+ * laid out like iPad Settings. A sidebar of grouped rows with coloured icon tiles on the left;
+ * the selected section on the right as grouped cards with switches and checkmarks. Icons keep
+ * Luna's default size and shape (not adjustable here, by design).
+ *
+ * <p>Changes are saved where Luna keeps them (theme, icon preferences, home layout, wallpaper,
+ * AssistiveTouch) and then {@link #markChanged} bumps a stamp; MainActivity rebuilds itself
+ * when it comes back to the front and sees a new stamp.
+ */
+public class SettingsActivity extends Activity {
+    private static final String PREFS = "luna_settings";
+    private static final String KEY_CHANGED = "changed";
+    private static final String STATE_SECTION = "section";
+    private static final int REQUEST_PICK_WALLPAPER = 4201;
+
+    private static final int APPEARANCE = 0;
+    private static final int HOME_SCREEN = 1;
+    private static final int WALLPAPER = 2;
+    private static final int CONTROL_CENTER = 3;
+    private static final int ASSISTIVE_TOUCH = 4;
+    private static final int DEFAULT_HOME = 5;
+    private static final int ABOUT = 6;
+
+    // iOS Settings tile colours.
+    private static final int BLUE = 0xFF007AFF;
+    private static final int INDIGO = 0xFF5856D6;
+    private static final int CYAN = 0xFF32ADE6;
+    private static final int GRAY = 0xFF8E8E93;
+    private static final int GREEN = 0xFF34C759;
+
+    private SettingsUi ui;
+    private int section = APPEARANCE;
+    private final List<View> sidebarRows = new ArrayList<>();
+    private final List<TextView> sidebarTitles = new ArrayList<>();
+    private ScrollView detailScroll;
+    private LinearLayout detail;
+
+    /** The last time anything was changed here; MainActivity compares it on resume. */
+    static long changeStamp(Context context) {
+        return context.getSharedPreferences(PREFS, MODE_PRIVATE).getLong(KEY_CHANGED, 0L);
+    }
+
+    private void markChanged() {
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putLong(KEY_CHANGED, System.currentTimeMillis()).apply();
+    }
+
+    @Override protected void attachBaseContext(Context base) {
+        super.attachBaseContext(base);
+        applyOverrideConfiguration(LunaTheme.override(base));
+    }
+
+    @Override protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        ui = new SettingsUi(this);
+        if (state != null) section = state.getInt(STATE_SECTION, APPEARANCE);
+        configureWindow();
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.HORIZONTAL);
+        root.setBackgroundColor(ui.background);
+
+        ScrollView sidebarScroll = new ScrollView(this);
+        sidebarScroll.setVerticalScrollBarEnabled(false);
+        sidebarScroll.addView(buildSidebar());
+        root.addView(sidebarScroll, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.36f));
+
+        View divider = new View(this);
+        divider.setBackgroundColor(ui.separator);
+        root.addView(divider, new LinearLayout.LayoutParams(Math.max(1, ui.dp(0.33f)), ViewGroup.LayoutParams.MATCH_PARENT));
+
+        detailScroll = new ScrollView(this);
+        detailScroll.setVerticalScrollBarEnabled(false);
+        detail = new LinearLayout(this);
+        detail.setOrientation(LinearLayout.VERTICAL);
+        detail.setPadding(0, 0, 0, ui.dp(40));
+        detailScroll.addView(detail);
+        root.addView(detailScroll, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.64f));
+
+        setContentView(root);
+        select(section, false);
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        // AssistiveTouch and the default home app can change outside this screen.
+        if (section == ASSISTIVE_TOUCH || section == DEFAULT_HOME) select(section, false);
+    }
+
+    @Override protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        state.putInt(STATE_SECTION, section);
+    }
+
+    private void configureWindow() {
+        Window window = getWindow();
+        window.setStatusBarColor(ui.background);
+        window.setNavigationBarColor(ui.background);
+        window.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                | View.SYSTEM_UI_FLAG_FULLSCREEN
+                | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+    }
+
+    // ---- Sidebar ----
+
+    private View buildSidebar() {
+        LinearLayout column = new LinearLayout(this);
+        column.setOrientation(LinearLayout.VERTICAL);
+        column.setPadding(0, 0, 0, ui.dp(30));
+        column.addView(ui.largeTitle(getString(R.string.settings_title)));
+
+        // The "Apple ID" style card: Luna's icon, name and what it is.
+        LinearLayout card = ui.group();
+        LinearLayout lunaRow = ui.baseRow(null);
+        lunaRow.setPadding(ui.dp(16), ui.dp(12), ui.dp(16), ui.dp(12));
+        ImageView icon = new ImageView(this);
+        icon.setImageResource(R.mipmap.ic_launcher_round);
+        LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(ui.dp(60), ui.dp(60));
+        iconParams.setMarginEnd(ui.dp(14));
+        lunaRow.addView(icon, iconParams);
+        LinearLayout names = new LinearLayout(this);
+        names.setOrientation(LinearLayout.VERTICAL);
+        names.addView(ui.label(getString(R.string.app_name), 22, ui.text, true));
+        TextView subtitle = ui.label(getString(R.string.settings_luna_subtitle), 13, ui.secondary, false);
+        subtitle.setPadding(0, ui.dp(5), 0, 0);
+        names.addView(subtitle);
+        lunaRow.addView(names);
+        card.addView(lunaRow);
+        column.addView(card, ui.groupParams());
+
+        addSidebarGroup(column,
+                new int[] { APPEARANCE, HOME_SCREEN, WALLPAPER });
+        addSidebarGroup(column,
+                new int[] { CONTROL_CENTER, ASSISTIVE_TOUCH });
+        addSidebarGroup(column,
+                new int[] { DEFAULT_HOME, ABOUT });
+        return column;
+    }
+
+    private void addSidebarGroup(LinearLayout column, int[] sections) {
+        View spacer = new View(this);
+        column.addView(spacer, new LinearLayout.LayoutParams(1, ui.dp(28)));
+        LinearLayout group = ui.group();
+        for (int item : sections) {
+            int index = item;
+            View row = ui.row(sectionIcon(item), sectionColor(item), getString(sectionTitle(item)), null,
+                    () -> select(index, true));
+            ui.addRow(group, row, SettingsUi.inset(true));
+            while (sidebarRows.size() <= item) {
+                sidebarRows.add(null);
+                sidebarTitles.add(null);
+            }
+            sidebarRows.set(item, row);
+            sidebarTitles.set(item, findTitle((ViewGroup) row));
+        }
+        column.addView(group, ui.groupParams());
+    }
+
+    private static TextView findTitle(ViewGroup row) {
+        for (int index = 0; index < row.getChildCount(); index++) {
+            if (row.getChildAt(index) instanceof TextView) return (TextView) row.getChildAt(index);
+        }
+        return null;
+    }
+
+    private static int sectionTitle(int item) {
+        switch (item) {
+            case APPEARANCE: return R.string.settings_appearance;
+            case HOME_SCREEN: return R.string.settings_home_screen;
+            case WALLPAPER: return R.string.settings_wallpaper;
+            case CONTROL_CENTER: return R.string.settings_control_center;
+            case ASSISTIVE_TOUCH: return R.string.assistive_touch;
+            case DEFAULT_HOME: return R.string.settings_default_home;
+            default: return R.string.settings_about;
+        }
+    }
+
+    private static int sectionIcon(int item) {
+        switch (item) {
+            case APPEARANCE: return R.drawable.ic_control_brightness;
+            case HOME_SCREEN: return R.drawable.ic_settings_grid;
+            case WALLPAPER: return R.drawable.ic_menu_wallpaper;
+            case CONTROL_CENTER: return R.drawable.ic_at_control_center;
+            case ASSISTIVE_TOUCH: return R.drawable.ic_menu_assistive;
+            case DEFAULT_HOME: return R.drawable.ic_at_home;
+            default: return R.drawable.ic_settings_info;
+        }
+    }
+
+    private static int sectionColor(int item) {
+        switch (item) {
+            case APPEARANCE: return BLUE;
+            case HOME_SCREEN: return INDIGO;
+            case WALLPAPER: return CYAN;
+            case ASSISTIVE_TOUCH: return BLUE;
+            case DEFAULT_HOME: return GREEN;
+            default: return GRAY;
+        }
+    }
+
+    /** Highlights a sidebar row (blue, white text, like iPad) and shows its section. */
+    private void select(int item, boolean animate) {
+        section = item;
+        for (int index = 0; index < sidebarRows.size(); index++) {
+            View row = sidebarRows.get(index);
+            TextView title = sidebarTitles.get(index);
+            if (row == null) continue;
+            boolean selected = index == item;
+            if (selected) {
+                row.setBackgroundColor(ui.accent);
+            } else {
+                row.setBackground(ui.rowHighlight());
+            }
+            if (title != null) title.setTextColor(selected ? ui.selectedText : ui.text);
+        }
+        detail.removeAllViews();
+        detail.addView(ui.navTitle(getString(sectionTitle(item))));
+        switch (item) {
+            case APPEARANCE: buildAppearance(); break;
+            case HOME_SCREEN: buildHomeScreen(); break;
+            case WALLPAPER: buildWallpaper(); break;
+            case CONTROL_CENTER: buildControlCenter(); break;
+            case ASSISTIVE_TOUCH: buildAssistiveTouch(); break;
+            case DEFAULT_HOME: buildDefaultHome(); break;
+            default: buildAbout(); break;
+        }
+        if (animate) {
+            detailScroll.scrollTo(0, 0);
+            detail.setAlpha(0f);
+            detail.animate().alpha(1f).setDuration(160).start();
+        }
+    }
+
+    private void addGroup(CharSequence header, LinearLayout group, CharSequence footer) {
+        if (header != null) {
+            detail.addView(ui.header(header));
+        } else {
+            View spacer = new View(this);
+            detail.addView(spacer, new LinearLayout.LayoutParams(1, ui.dp(20)));
+        }
+        detail.addView(group, ui.groupParams());
+        if (footer != null) detail.addView(ui.footer(footer));
+    }
+
+    // ---- Appearance ----
+
+    private void buildAppearance() {
+        LinearLayout group = ui.group();
+        LinearLayout options = new LinearLayout(this);
+        options.setGravity(Gravity.CENTER);
+        options.setPadding(0, ui.dp(20), 0, ui.dp(16));
+        boolean dark = LunaTheme.isDark(this);
+        options.addView(themeOption(false, !dark));
+        View gap = new View(this);
+        options.addView(gap, new LinearLayout.LayoutParams(ui.dp(56), 1));
+        options.addView(themeOption(true, dark));
+        group.addView(options);
+        addGroup(getString(R.string.settings_appearance), group, null);
+    }
+
+    /** A little phone preview, its name, and an iOS radio circle (filled when chosen). */
+    private View themeOption(boolean dark, boolean chosen) {
+        LinearLayout option = new LinearLayout(this);
+        option.setOrientation(LinearLayout.VERTICAL);
+        option.setGravity(Gravity.CENTER_HORIZONTAL);
+
+        FrameLayout preview = new FrameLayout(this);
+        GradientDrawable screen = new GradientDrawable();
+        screen.setColor(dark ? 0xFF1C1C1E : 0xFFFFFFFF);
+        screen.setCornerRadius(ui.dp(10));
+        screen.setStroke(ui.dp(1), ui.separator);
+        preview.setBackground(screen);
+        LinearLayout bars = new LinearLayout(this);
+        bars.setOrientation(LinearLayout.VERTICAL);
+        bars.setPadding(ui.dp(10), ui.dp(14), ui.dp(10), 0);
+        for (int index = 0; index < 4; index++) {
+            View bar = new View(this);
+            GradientDrawable fill = new GradientDrawable();
+            fill.setColor(dark ? 0xFF3A3A3C : 0xFFE5E5EA);
+            fill.setCornerRadius(ui.dp(3));
+            bar.setBackground(fill);
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                    index % 2 == 0 ? ViewGroup.LayoutParams.MATCH_PARENT : ui.dp(40), ui.dp(10));
+            params.bottomMargin = ui.dp(8);
+            bars.addView(bar, params);
+        }
+        preview.addView(bars);
+        option.addView(preview, new LinearLayout.LayoutParams(ui.dp(84), ui.dp(150)));
+
+        TextView name = ui.label(getString(dark ? R.string.settings_dark : R.string.settings_light), 15, ui.text, false);
+        name.setPadding(0, ui.dp(10), 0, ui.dp(8));
+        option.addView(name);
+
+        ImageView radio = new ImageView(this);
+        GradientDrawable circle = new GradientDrawable();
+        circle.setShape(GradientDrawable.OVAL);
+        if (chosen) {
+            circle.setColor(ui.accent);
+            radio.setImageResource(R.drawable.ic_menu_check);
+            radio.setImageTintList(android.content.res.ColorStateList.valueOf(Color.WHITE));
+            radio.setPadding(ui.dp(4), ui.dp(4), ui.dp(4), ui.dp(4));
+        } else {
+            circle.setColor(Color.TRANSPARENT);
+            circle.setStroke(ui.dp(1.5f), ui.secondary);
+        }
+        radio.setBackground(circle);
+        option.addView(radio, new LinearLayout.LayoutParams(ui.dp(24), ui.dp(24)));
+
+        option.setContentDescription(name.getText());
+        option.setOnClickListener(view -> {
+            if (LunaTheme.isDark(this) == dark) return;
+            LunaTheme.setDark(this, dark);
+            markChanged();
+            recreate(); // this screen switches theme right away too
+        });
+        return option;
+    }
+
+    // ---- Home Screen & Dock ----
+
+    private void buildHomeScreen() {
+        LinearLayout layout = ui.group();
+        ui.addRow(layout, ui.actionRow(getString(R.string.settings_reset_layout), true, this::confirmReset),
+                SettingsUi.inset(false));
+        addGroup(null, layout, getString(R.string.settings_reset_layout_footer));
+    }
+
+    private void confirmReset() {
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.settings_reset_confirm_title)
+                .setMessage(R.string.settings_reset_layout_footer)
+                .setNegativeButton(R.string.settings_cancel, null)
+                .setPositiveButton(R.string.settings_reset_confirm, (dialog, which) -> {
+                    new HomeLayoutStore(this).reset();
+                    markChanged();
+                })
+                .show();
+    }
+
+    // ---- Wallpaper ----
+
+    private void buildWallpaper() {
+        WallpaperStore store = new WallpaperStore(this);
+        LinearLayout previewGroup = ui.group();
+        FrameLayout frame = new FrameLayout(this);
+        frame.setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(16));
+        ImageView preview = new ImageView(this);
+        preview.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        GradientDrawable placeholder = new GradientDrawable();
+        placeholder.setColor(getColor(R.color.home_background));
+        placeholder.setCornerRadius(ui.dp(8));
+        preview.setBackground(placeholder);
+        preview.setClipToOutline(true);
+        frame.addView(preview, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(260)));
+        if (store.hasWallpaper()) {
+            store.load(bitmap -> {
+                if (!isDestroyed()) preview.setImageBitmap(bitmap);
+            });
+        } else {
+            TextView none = ui.label(getString(R.string.settings_no_wallpaper), 15, 0xFFFFFFFF, false);
+            frame.addView(none, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+        }
+        previewGroup.addView(frame);
+        addGroup(null, previewGroup, null);
+
+        LinearLayout actions = ui.group();
+        ui.addRow(actions, ui.actionRow(getString(R.string.settings_choose_wallpaper), false, this::pickWallpaper),
+                SettingsUi.inset(false));
+        if (store.hasWallpaper()) {
+            ui.addRow(actions, ui.actionRow(getString(R.string.wallpaper_remove), true, () -> {
+                store.clear();
+                markChanged();
+                select(WALLPAPER, false);
+            }), SettingsUi.inset(false));
+        }
+        addGroup(null, actions, null);
+
+        // Recently used wallpapers: tap one to use it again; hold one to forget it.
+        LinearLayout recentGroup = ui.group();
+        HorizontalScrollView scroller = new HorizontalScrollView(this);
+        scroller.setHorizontalScrollBarEnabled(false);
+        LinearLayout strip = new LinearLayout(this);
+        strip.setPadding(ui.dp(16), ui.dp(16), ui.dp(4), ui.dp(16));
+        scroller.addView(strip);
+        recentGroup.addView(scroller);
+        store.loadRecents(recents -> {
+            if (isDestroyed() || section != WALLPAPER || recents.isEmpty()) return;
+            for (WallpaperStore.Recent recent : recents) strip.addView(recentThumbnail(store, recent));
+            int index = detail.indexOfChild(recentGroup);
+            if (index < 0) addGroup(getString(R.string.settings_recent_wallpapers), recentGroup, null);
+        });
+    }
+
+    /** A rounded thumbnail; the wallpaper in use has a blue outline. */
+    private View recentThumbnail(WallpaperStore store, WallpaperStore.Recent recent) {
+        FrameLayout frame = new FrameLayout(this);
+        int border = ui.dp(3);
+        frame.setPadding(border, border, border, border);
+        GradientDrawable outline = new GradientDrawable();
+        outline.setCornerRadius(ui.dp(11));
+        outline.setColor(Color.TRANSPARENT);
+        if (recent.current) outline.setStroke(border, ui.accent);
+        frame.setBackground(outline);
+
+        ImageView image = new ImageView(this);
+        image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        image.setImageBitmap(recent.thumbnail);
+        GradientDrawable corners = new GradientDrawable();
+        corners.setCornerRadius(ui.dp(8));
+        corners.setColor(getColor(R.color.home_background));
+        image.setBackground(corners);
+        image.setClipToOutline(true);
+        frame.addView(image, new FrameLayout.LayoutParams(ui.dp(160), ui.dp(96)));
+
+        frame.setContentDescription(getString(R.string.settings_wallpaper));
+        frame.setOnClickListener(view -> {
+            if (recent.current) return;
+            store.useRecent(recent.file, () -> {
+                markChanged();
+                if (!isDestroyed() && section == WALLPAPER) select(WALLPAPER, false);
+            });
+        });
+        frame.setOnLongClickListener(view -> {
+            new IosContextMenu(this, view)
+                    .addItem(R.drawable.ic_menu_uninstall, R.string.settings_remove_recent, true,
+                            () -> store.removeRecent(recent.file, () -> {
+                                if (!isDestroyed() && section == WALLPAPER) select(WALLPAPER, false);
+                            }))
+                    .show();
+            return true;
+        });
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        params.setMarginEnd(ui.dp(12));
+        frame.setLayoutParams(params);
+        return frame;
+    }
+
+    @SuppressWarnings("deprecation") // Plain Activity has no ActivityResult API.
+    private void pickWallpaper() {
+        try {
+            startActivityForResult(WallpaperController.createPickerIntent(), REQUEST_PICK_WALLPAPER);
+        } catch (ActivityNotFoundException e) {
+            Toast.makeText(this, R.string.wallpaper_error, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode != REQUEST_PICK_WALLPAPER) {
+            super.onActivityResult(requestCode, resultCode, data);
+            return;
+        }
+        Uri uri = data == null ? null : data.getData();
+        if (resultCode != RESULT_OK || uri == null) return;
+        DisplayMetrics metrics = getResources().getDisplayMetrics();
+        int width = Math.max(metrics.widthPixels, metrics.heightPixels);
+        int height = Math.min(metrics.widthPixels, metrics.heightPixels);
+        new WallpaperStore(this).importImage(uri, width, height, wallpaper -> {
+            if (isDestroyed()) return;
+            if (wallpaper == null) {
+                Toast.makeText(this, R.string.wallpaper_error, Toast.LENGTH_SHORT).show();
+                return;
+            }
+            markChanged();
+            if (section == WALLPAPER) select(WALLPAPER, false);
+        });
+    }
+
+    // ---- Control Center ----
+
+    private void buildControlCenter() {
+        LinearLayout group = ui.group();
+        String status = getString(ControlCenterController.isAvailable()
+                ? R.string.settings_cc_available : R.string.settings_cc_requires_root);
+        ui.addRow(group, ui.row(0, 0, getString(R.string.settings_status), status, null), SettingsUi.inset(false));
+        addGroup(null, group, getString(R.string.settings_cc_footer));
+    }
+
+    // ---- AssistiveTouch ----
+
+    private void buildAssistiveTouch() {
+        LinearLayout group = ui.group();
+        ui.addRow(group, ui.switchRow(0, 0, getString(R.string.assistive_touch),
+                AssistiveTouchService.isEnabled(this), on -> {
+                    if (on) {
+                        AssistiveTouchService.enable(this);
+                    } else {
+                        AssistiveTouchService.disable(this);
+                    }
+                }), SettingsUi.inset(false));
+        addGroup(null, group, getString(R.string.settings_assistive_footer));
+    }
+
+    // ---- Default Home App ----
+
+    private void buildDefaultHome() {
+        LinearLayout group = ui.group();
+        ui.addRow(group, ui.row(0, 0, getString(R.string.settings_current_home), currentHomeLabel(), null),
+                SettingsUi.inset(false));
+        ui.addRow(group, ui.actionRow(getString(R.string.settings_choose_home), false, () -> {
+            try {
+                startActivity(new Intent(Settings.ACTION_HOME_SETTINGS));
+            } catch (ActivityNotFoundException e) {
+                startActivity(new Intent(Settings.ACTION_SETTINGS));
+            }
+        }), SettingsUi.inset(false));
+        addGroup(null, group, getString(R.string.settings_default_home_footer));
+    }
+
+    private String currentHomeLabel() {
+        Intent home = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
+        ResolveInfo info = getPackageManager().resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY);
+        if (info == null || info.activityInfo == null) return "—";
+        if ("android".equals(info.activityInfo.packageName)) return "—"; // no default chosen yet
+        return info.loadLabel(getPackageManager()).toString();
+    }
+
+    // ---- About ----
+
+    private void buildAbout() {
+        LinearLayout group = ui.group();
+        String version = "—";
+        try {
+            PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
+            version = info.versionName;
+        } catch (PackageManager.NameNotFoundException ignored) { }
+        float inset = SettingsUi.inset(false);
+        ui.addRow(group, ui.row(0, 0, getString(R.string.settings_name), getString(R.string.app_name), null), inset);
+        ui.addRow(group, ui.row(0, 0, getString(R.string.settings_version), version, null), inset);
+        ui.addRow(group, ui.row(0, 0, getString(R.string.settings_android), Build.VERSION.RELEASE, null), inset);
+        ui.addRow(group, ui.row(0, 0, getString(R.string.settings_model), Build.MODEL, null), inset);
+        ui.addRow(group, ui.row(0, 0, getString(R.string.settings_font), getString(R.string.settings_font_value), null), inset);
+        addGroup(null, group, null);
+    }
+}

@@ -7,8 +7,8 @@
             <corners android:radius="20dp" />
             <gradient
                 android:angle="270"
-                android:endColor="#59FFFFFF"
-                android:startColor="#40FFFFFF" />
+                android:endColor="@color/dock_glass_bottom"
+                android:startColor="@color/dock_glass_top" />
         </shape>
     </item>
     <item>

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dark theme (Luna's Dark Mode switch). Only colours that differ from values/colors.xml. -->
+<resources>
+    <!-- iOS dark-mode menu material. -->
+    <color name="menu_background">#F22C2C2E</color>
+    <color name="menu_text">#FFFFFFFF</color>
+    <color name="menu_separator">#2EFFFFFF</color>
+    <color name="menu_pressed">#1FFFFFFF</color>
+    <color name="menu_destructive">#FFFF453A</color>
+    <!-- Dark glass for the dock and control center modules. -->
+    <color name="dock_glass_top">#5C1C1C1E</color>
+    <color name="dock_glass_bottom">#801C1C1E</color>
+    <color name="control_glass_top">#40000000</color>
+    <color name="control_glass_bottom">#52000000</color>
+    <!-- Deeper dims behind the control center and launchpad. -->
+    <color name="control_backdrop">#59000000</color>
+    <color name="control_backdrop_no_blur">#B3000000</color>
+    <color name="launchpad_wallpaper_scrim">#80000000</color>
+    <!-- Luna Settings, iOS dark palette. -->
+    <color name="settings_background">#FF000000</color>
+    <color name="settings_cell">#FF1C1C1E</color>
+    <color name="settings_cell_pressed">#FF3A3A3C</color>
+    <color name="settings_separator">#FF38383A</color>
+    <color name="settings_text">#FFFFFFFF</color>
+    <color name="settings_secondary">#FF8E8E93</color>
+    <color name="settings_accent">#FF0A84FF</color>
+    <color name="settings_destructive">#FFFF453A</color>
+    <color name="settings_switch_on">#FF30D158</color>
+    <color name="settings_switch_off">#FF39393D</color>
+</resources>

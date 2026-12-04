@@ -1,11 +1,15 @@
 package io.github.focus098xdd.luna;
 
 import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.Context;
 import android.content.Intent;
+import android.content.pm.LauncherApps;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.UserHandle;
 import android.view.GestureDetector;
-import android.view.Menu;
-import android.view.MenuItem;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.Window;
@@ -16,12 +20,40 @@ import java.util.List;
 public class MainActivity extends Activity {
     /** Set by AssistiveTouch's "Control Center" item: open the control center on arrival. */
     static final String EXTRA_OPEN_CONTROL_CENTER = "io.github.focus098xdd.luna.OPEN_CONTROL_CENTER";
-    private static final int MENU_ASSISTIVE_TOUCH = 100;
 
     private HomeScreenController homeScreen;
     private LaunchpadController launchpad;
     private ControlCenterController controlCenter;
     private WallpaperController wallpaper;
+    private HomeEditController homeEdit;
+    /** Luna Settings' change stamp when this screen was built; a newer one means rebuild. */
+    private long settingsStamp;
+    private LauncherAppRepository appRepository;
+    private AppIconFactory icons;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Runnable reloadApps = this::reloadApps;
+    /** Installs, uninstalls and updates: refresh the grid, dock and launchpad. */
+    private final LauncherApps.Callback packageCallback = new LauncherApps.Callback() {
+        @Override public void onPackageRemoved(String packageName, UserHandle user) {
+            scheduleReload();
+        }
+
+        @Override public void onPackageAdded(String packageName, UserHandle user) {
+            scheduleReload();
+        }
+
+        @Override public void onPackageChanged(String packageName, UserHandle user) {
+            scheduleReload();
+        }
+
+        @Override public void onPackagesAvailable(String[] packageNames, UserHandle user, boolean replacing) {
+            scheduleReload();
+        }
+
+        @Override public void onPackagesUnavailable(String[] packageNames, UserHandle user, boolean replacing) {
+            scheduleReload();
+        }
+    };
     private GestureDetector longPressDetector;
     private float touchStartX;
     private float touchStartY;
@@ -31,24 +63,40 @@ public class MainActivity extends Activity {
     private float controlSwipeStartX;
     private float controlSwipeStartY;
 
+    /** Applies Luna's light / dark theme before any resources are read. */
+    @Override protected void attachBaseContext(Context base) {
+        super.attachBaseContext(base);
+        applyOverrideConfiguration(LunaTheme.override(base));
+    }
+
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        settingsStamp = SettingsActivity.changeStamp(this);
         configureWindow();
 
-        LauncherAppRepository appRepository = new LauncherAppRepository(this);
+        appRepository = new LauncherAppRepository(this);
         LauncherIconPreferences iconPreferences = new LauncherIconPreferences(this);
         DesignScale scale = new DesignScale(this);
-        AppIconFactory icons = new AppIconFactory(this, appRepository, iconPreferences, scale);
+        icons = new AppIconFactory(this, appRepository, iconPreferences, scale);
         List<LauncherApp> apps = appRepository.getLaunchableApps();
 
-        homeScreen = new HomeScreenController(this, icons, scale, apps, () -> launchpad.open());
+        homeScreen = new HomeScreenController(this, icons, scale, apps, () -> {
+            homeEdit.exitEditMode();
+            launchpad.open();
+        });
+        homeEdit = new HomeEditController(this, homeScreen);
+        homeScreen.setEditor(homeEdit);
         View root = homeScreen.createView();
-        launchpad = new LaunchpadController(this, root.findViewById(R.id.launchpad), icons, scale, apps);
+        launchpad = new LaunchpadController(this, root.findViewById(R.id.launchpad), icons, scale, apps, homeEdit);
+        homeEdit.setCloseLaunchpad(() -> launchpad.close()); // a launchpad icon is being dragged out
         // The control center needs root to switch Wi-Fi / Bluetooth, so it is root-only.
         if (ControlCenterController.isAvailable()) {
             controlCenter = new ControlCenterController(this, root.findViewById(R.id.control_center),
                     root.findViewById(R.id.home_content), scale);
-            root.findViewById(R.id.status_column).setOnClickListener(view -> controlCenter.open());
+            root.findViewById(R.id.status_column).setOnClickListener(view -> {
+                homeEdit.exitEditMode();
+                controlCenter.open();
+            });
         } else {
             root.findViewById(R.id.status_column).setClickable(false);
         }
@@ -67,26 +115,45 @@ public class MainActivity extends Activity {
         if (getIntent().getBooleanExtra(EXTRA_OPEN_CONTROL_CENTER, false) && controlCenter != null) {
             root.post(controlCenter::open);
         }
+        LauncherApps launcherApps = getSystemService(LauncherApps.class);
+        if (launcherApps != null) launcherApps.registerCallback(packageCallback, handler);
     }
 
-    /** Adds an "AssistiveTouch" on/off item to the long-press menu. */
-    private final WallpaperController.MenuExtension homeMenuExtension = new WallpaperController.MenuExtension() {
-        @Override public void addItems(Menu menu) {
-            menu.add(0, MENU_ASSISTIVE_TOUCH, 10, R.string.assistive_touch)
-                    .setCheckable(true)
-                    .setChecked(AssistiveTouchService.isEnabled(MainActivity.this));
-        }
+    @Override protected void onDestroy() {
+        LauncherApps launcherApps = getSystemService(LauncherApps.class);
+        if (launcherApps != null) launcherApps.unregisterCallback(packageCallback);
+        handler.removeCallbacksAndMessages(null);
+        super.onDestroy();
+    }
 
-        @Override public boolean onItemClick(MenuItem item) {
-            if (item.getItemId() != MENU_ASSISTIVE_TOUCH) return false;
-            if (AssistiveTouchService.isEnabled(MainActivity.this)) {
-                AssistiveTouchService.disable(MainActivity.this);
-            } else {
-                AssistiveTouchService.enable(MainActivity.this);
-            }
-            return true;
-        }
-    };
+    /** Package events come in bursts (e.g. an update removes then adds); reload once. */
+    private void scheduleReload() {
+        handler.removeCallbacks(reloadApps);
+        handler.postDelayed(reloadApps, 300);
+    }
+
+    private void reloadApps() {
+        List<LauncherApp> apps = appRepository.getLaunchableApps();
+        icons.clearIconCache();
+        homeEdit.exitEditMode();
+        homeScreen.setApps(apps);
+        launchpad.setApps(apps);
+    }
+
+    /** Leaving Luna (an app opened, the uninstall dialog, ...) ends home editing. */
+    @Override protected void onPause() {
+        super.onPause();
+        if (homeEdit != null) homeEdit.exitEditMode();
+    }
+
+    /** Adds "Luna Settings" to the long-press menu (theme, AssistiveTouch etc. live there). */
+    private final WallpaperController.MenuExtension homeMenuExtension = menu ->
+            menu.addItem(R.drawable.ic_menu_settings, R.string.settings_app, false, () -> {
+                try {
+                    startActivity(new Intent(this, SettingsActivity.class)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); // its own task (taskAffinity)
+                } catch (ActivityNotFoundException ignored) { }
+            });
 
     @SuppressWarnings("deprecation") // Plain Activity has no ActivityResult API.
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
@@ -97,6 +164,11 @@ public class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        if (SettingsActivity.changeStamp(this) != settingsStamp) {
+            // Luna Settings changed the theme, icons, layout or wallpaper: rebuild everything.
+            recreate();
+            return;
+        }
         if (homeScreen != null) homeScreen.refreshBatteryWifi();
         if (controlCenter != null) controlCenter.onResume();
     }
@@ -104,6 +176,7 @@ public class MainActivity extends Activity {
     /** Pressing Home while Luna is in front closes the launchpad and control center. */
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        if (homeEdit != null) homeEdit.exitEditMode();
         if (launchpad != null) launchpad.close();
         if (controlCenter == null) return;
         if (intent.getBooleanExtra(EXTRA_OPEN_CONTROL_CENTER, false)) {
@@ -116,7 +189,9 @@ public class MainActivity extends Activity {
     /** API 33+ uses the launchpad's OnBackInvokedCallback instead. */
     @SuppressWarnings("deprecation")
     @Override public void onBackPressed() {
-        if (controlCenter != null && controlCenter.isOpen()) {
+        if (homeEdit != null && homeEdit.isEditing()) {
+            homeEdit.exitEditMode();
+        } else if (controlCenter != null && controlCenter.isOpen()) {
             controlCenter.close();
         } else if (launchpad != null && launchpad.isOpen()) {
             launchpad.close();
@@ -126,6 +201,12 @@ public class MainActivity extends Activity {
     }
 
     @Override public boolean dispatchTouchEvent(MotionEvent event) {
+        // Icon drags (and edit-mode icon touches) take the gesture before anything else, even
+        // over the launchpad, whose icons can be dragged out onto the home screen.
+        if (homeEdit != null && (homeEdit.isTracking() || !isOverlayOpen() || launchpad.isOpen())
+                && homeEdit.dispatchTouch(event)) {
+            return true;
+        }
         if (homeScreen != null && trackControlCenterSwipe(event)) return true;
         // The launchpad and control center handle their own touches while open.
         if (homeScreen != null && !isOverlayOpen()) {
@@ -157,7 +238,7 @@ public class MainActivity extends Activity {
         if (action == MotionEvent.ACTION_DOWN) {
             controlSwipeStartX = event.getRawX();
             controlSwipeStartY = event.getRawY();
-            controlSwipeCandidate = controlCenter != null && !isOverlayOpen()
+            controlSwipeCandidate = controlCenter != null && !isOverlayOpen() && !homeEdit.isEditing()
                     && controlSwipeStartX > getResources().getDisplayMetrics().widthPixels / 2f;
             return false;
         }
