@@ -102,7 +102,7 @@ public class LaunchpadLayout extends FrameLayout {
         int y = (int) rawY - location[1];
         if (x < 0 || y < 0 || x >= view.getWidth() || y >= view.getHeight()) return false;
         if (view instanceof AppIconView) {
-            return ((AppIconView) view).computeTileBounds(tile) && tile.contains(x, y);
+            return ((AppIconView) view).computeHitBounds(tile) && tile.contains(x, y); // icon + name
         }
         if (view != this && (view.isClickable() || view.isLongClickable())) return true;
         if (view instanceof ViewGroup) {

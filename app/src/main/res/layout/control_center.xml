@@ -20,6 +20,84 @@
         android:layout_height="match_parent"
         android:background="@color/control_backdrop" />
 
+    <!-- Notification Center: a 440 x 640 column at (40, 40), filled by ControlCenterController
+         with one card per notification (tap = open, swipe sideways = dismiss). Not clickable
+         itself, so blank space in it still closes the control center. -->
+    <LinearLayout
+        android:id="@+id/control_notifications"
+        android:layout_width="440dp"
+        android:layout_height="640dp"
+        android:layout_marginStart="40dp"
+        android:layout_marginTop="40dp"
+        android:orientation="vertical">
+
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="40dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="start|center_vertical"
+                android:fontFamily="@font/inter"
+                android:includeFontPadding="false"
+                android:text="@string/notification_center"
+                android:textColor="@color/white"
+                android:textFontWeight="700"
+                android:textSize="22sp"
+                android:textStyle="bold"
+                tools:targetApi="p" />
+
+            <TextView
+                android:id="@+id/control_notification_clear"
+                android:layout_width="wrap_content"
+                android:layout_height="30dp"
+                android:layout_gravity="end|center_vertical"
+                android:background="@drawable/control_notification_pill"
+                android:clickable="true"
+                android:focusable="true"
+                android:fontFamily="@font/inter"
+                android:gravity="center"
+                android:includeFontPadding="false"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:text="@string/notification_clear_all"
+                android:textColor="@color/white"
+                android:textFontWeight="700"
+                android:textSize="13sp"
+                android:textStyle="bold"
+                tools:targetApi="p" />
+        </FrameLayout>
+
+        <ScrollView
+            android:id="@+id/control_notification_scroll"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:clipToPadding="false"
+            android:overScrollMode="never"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:id="@+id/control_notification_list"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+        </ScrollView>
+
+        <TextView
+            android:id="@+id/control_notification_empty"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="40dp"
+            android:fontFamily="@font/inter"
+            android:gravity="center"
+            android:text="@string/notification_none"
+            android:textColor="#99FFFFFF"
+            android:textSize="15sp"
+            android:visibility="gone" />
+    </LinearLayout>
+
     <!-- Wi-Fi: 200 x 80 pill at (760, 40). Toggle circle 60 at (10, 10), 24px icon inside;
          title at (82, 20), network status at (82, 47). -->
     <FrameLayout

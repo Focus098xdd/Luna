@@ -2,13 +2,16 @@ package io.github.focus098xdd.luna;
 
 import android.content.Context;
 import android.util.AttributeSet;
+import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.ViewConfiguration;
 import android.widget.FrameLayout;
 
 /**
  * Root of the control center overlay. Modules are clickable, so only touches on blank space
- * reach {@link #onTouchEvent}; a tap there, or a swipe up, asks the listener to dismiss.
+ * reach {@link #onTouchEvent}; a tap there, or a swipe up, asks the listener to dismiss. As
+ * the root of its own window (over other apps) it also gets Back as a key event when there
+ * is no OnBackInvokedCallback path (below Android 13).
  */
 public class ControlCenterLayout extends FrameLayout {
     public interface Listener {
@@ -33,6 +36,16 @@ public class ControlCenterLayout extends FrameLayout {
 
     public void setListener(Listener listener) {
         this.listener = listener;
+    }
+
+    @Override public boolean dispatchKeyEvent(KeyEvent event) {
+        if (event.getKeyCode() == KeyEvent.KEYCODE_BACK) {
+            if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled() && listener != null) {
+                listener.onDismissRequested();
+            }
+            return true;
+        }
+        return super.dispatchKeyEvent(event);
     }
 
     @Override public boolean onTouchEvent(MotionEvent event) {

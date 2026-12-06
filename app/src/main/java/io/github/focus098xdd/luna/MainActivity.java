@@ -12,19 +12,19 @@ import android.os.UserHandle;
 import android.view.GestureDetector;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
+import android.widget.Toast;
 
 import java.util.List;
 
 public class MainActivity extends Activity {
-    /** Set by AssistiveTouch's "Control Center" item: open the control center on arrival. */
-    static final String EXTRA_OPEN_CONTROL_CENTER = "io.github.focus098xdd.luna.OPEN_CONTROL_CENTER";
-
     private HomeScreenController homeScreen;
     private LaunchpadController launchpad;
     private ControlCenterController controlCenter;
     private WallpaperController wallpaper;
+    private WidgetGalleryController widgetGallery;
     private HomeEditController homeEdit;
     /** Luna Settings' change stamp when this screen was built; a newer one means rebuild. */
     private long settingsStamp;
@@ -92,7 +92,7 @@ public class MainActivity extends Activity {
         // The control center needs root to switch Wi-Fi / Bluetooth, so it is root-only.
         if (ControlCenterController.isAvailable()) {
             controlCenter = new ControlCenterController(this, root.findViewById(R.id.control_center),
-                    root.findViewById(R.id.home_content), scale);
+                    ControlCenterController.blurView(root.findViewById(R.id.home_content)), scale);
             root.findViewById(R.id.status_column).setOnClickListener(view -> {
                 homeEdit.exitEditMode();
                 controlCenter.open();
@@ -100,9 +100,15 @@ public class MainActivity extends Activity {
         } else {
             root.findViewById(R.id.status_column).setClickable(false);
         }
+        applyLiquidGlass(root, scale);
         wallpaper = new WallpaperController(this, root, scale);
         wallpaper.loadSaved();
         setContentView(root);
+        widgetGallery = new WidgetGalleryController(this, (ViewGroup) root, root.findViewById(R.id.home_content),
+                scale, (kind, size) -> {
+                    // TODO: place the widget on the home grid (WidgetCatalog.Size gives its cells).
+                    Toast.makeText(this, R.string.widget_coming_soon, Toast.LENGTH_SHORT).show();
+                });
 
         // GestureDetector only reports a long press if the finger stays put, so swipes never trigger it.
         longPressDetector = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
@@ -112,9 +118,6 @@ public class MainActivity extends Activity {
                 }
             }
         });
-        if (getIntent().getBooleanExtra(EXTRA_OPEN_CONTROL_CENTER, false) && controlCenter != null) {
-            root.post(controlCenter::open);
-        }
         LauncherApps launcherApps = getSystemService(LauncherApps.class);
         if (launcherApps != null) launcherApps.registerCallback(packageCallback, handler);
     }
@@ -147,8 +150,12 @@ public class MainActivity extends Activity {
     }
 
     /** Adds "Luna Settings" to the long-press menu (theme, AssistiveTouch etc. live there). */
-    private final WallpaperController.MenuExtension homeMenuExtension = menu ->
-            menu.addItem(R.drawable.ic_menu_settings, R.string.settings_app, false, () -> {
+    private final WallpaperController.MenuExtension homeMenuExtension = menu -> menu
+            .addItem(R.drawable.ic_settings_grid, R.string.widget_add, false, () -> {
+                homeEdit.exitEditMode();
+                widgetGallery.open();
+            })
+            .addItem(R.drawable.ic_menu_settings, R.string.settings_app, false, () -> {
                 try {
                     startActivity(new Intent(this, SettingsActivity.class)
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); // its own task (taskAffinity)
@@ -178,12 +185,8 @@ public class MainActivity extends Activity {
         super.onNewIntent(intent);
         if (homeEdit != null) homeEdit.exitEditMode();
         if (launchpad != null) launchpad.close();
-        if (controlCenter == null) return;
-        if (intent.getBooleanExtra(EXTRA_OPEN_CONTROL_CENTER, false)) {
-            controlCenter.open();
-        } else {
-            controlCenter.close();
-        }
+        if (widgetGallery != null) widgetGallery.close();
+        if (controlCenter != null) controlCenter.close();
     }
 
     /** API 33+ uses the launchpad's OnBackInvokedCallback instead. */
@@ -193,6 +196,8 @@ public class MainActivity extends Activity {
             homeEdit.exitEditMode();
         } else if (controlCenter != null && controlCenter.isOpen()) {
             controlCenter.close();
+        } else if (widgetGallery != null && widgetGallery.isOpen()) {
+            widgetGallery.close();
         } else if (launchpad != null && launchpad.isOpen()) {
             launchpad.close();
         } else {
@@ -216,9 +221,42 @@ public class MainActivity extends Activity {
         return super.dispatchTouchEvent(event);
     }
 
+    /**
+     * Liquid Glass (if switched on) on the dock (clear, over the sharp wallpaper), the
+     * launchpad search (over the blurred, dimmed wallpaper) and the control center modules,
+     * which sample a snapshot of the home screen taken as it opens.
+     */
+    private void applyLiquidGlass(View root, DesignScale scale) {
+        float density = getResources().getDisplayMetrics().density;
+        float pill = 1000f * density; // clamped to half the height: a capsule
+        LiquidGlass.apply(root.findViewById(R.id.app_dock), 20f * density, R.color.liquid_glass_tint);
+        LiquidGlass.apply(root.findViewById(R.id.launchpad_search), pill, R.color.liquid_glass_tint,
+                LiquidGlass.WALLPAPER_BLURRED, getColor(R.color.launchpad_wallpaper_scrim));
+        if (controlCenter == null) return;
+        int[] modules = { R.id.control_wifi, R.id.control_bluetooth, R.id.control_media,
+                R.id.control_brightness_module, R.id.control_volume_module };
+        for (int id : modules) {
+            View module = root.findViewById(id);
+            float radius = id == R.id.control_media ? 40f * density : pill;
+            LiquidGlass.apply(module, radius, R.color.liquid_glass_tint, LiquidGlass.HOME_SNAPSHOT, 0);
+        }
+        // Notification Center: the Clear All pill and every card are glass too.
+        LiquidGlass.apply(root.findViewById(R.id.control_notification_clear), pill, R.color.liquid_glass_tint,
+                LiquidGlass.HOME_SNAPSHOT, 0);
+        if (LiquidGlass.isSupported() && LiquidGlass.isEnabled(this)) {
+            controlCenter.setCardDecorator((card, radius) -> LiquidGlass.apply(card, radius,
+                    R.color.liquid_glass_tint, LiquidGlass.HOME_SNAPSHOT, 0));
+        }
+        View homeContent = root.findViewById(R.id.home_content);
+        int base = getColor(R.color.home_background);
+        int dim = getColor(R.color.control_backdrop);
+        controlCenter.setOnOpen(() -> LiquidGlass.snapshot(homeContent, LiquidGlass.HOME_SNAPSHOT, base, dim));
+    }
+
     private boolean isOverlayOpen() {
         return (launchpad != null && launchpad.isOpen())
-                || (controlCenter != null && controlCenter.isOpen());
+                || (controlCenter != null && controlCenter.isOpen())
+                || (widgetGallery != null && widgetGallery.isOpen());
     }
 
     /**

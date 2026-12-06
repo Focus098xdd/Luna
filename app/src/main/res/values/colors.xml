@@ -17,6 +17,7 @@
     <color name="home_dock_divider">#40FFFFFF</color>
     <color name="home_battery_track">#66FFFFFF</color>
     <color name="home_battery_fill">#FFF4F4F4</color>
+    <color name="home_battery_charging">#FF34C759</color>
     <color name="home_launchpad_hint">#80FFFFFF</color>
     <color name="home_wallpaper_scrim">#1A000000</color>
     <color name="launchpad_wallpaper_scrim">#59000000</color>
@@ -50,4 +51,16 @@
     <color name="settings_switch_on">#FF34C759</color>
     <color name="settings_switch_off">#FFE9E9EA</color>
     <color name="settings_selected_text">#FFFFFFFF</color>
+    <!-- Widget gallery (themed; dark values in values-night). -->
+    <color name="widget_sheet">#FFF2F2F7</color>
+    <color name="widget_card">#FFFFFFFF</color>
+    <color name="widget_text">#FF000000</color>
+    <color name="widget_secondary">#FF8E8E93</color>
+    <color name="widget_selected">#29767680</color>
+    <color name="widget_search">#1F767680</color>
+    <color name="widget_scrim">#59000000</color>
+    <color name="widget_segment_selected">#FFFFFFFF</color>
+    <!-- Liquid Glass tints (rgb mixed in by alpha); the glass tint is the CSS frost hsl(0 0% 0% / .1). -->
+    <color name="liquid_glass_tint">#1A000000</color>
+    <color name="liquid_glass_menu_tint">#B8F5F5F7</color>
 </resources>

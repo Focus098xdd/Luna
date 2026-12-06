@@ -38,6 +38,8 @@ final class AppGridPager {
     private final IconCreator iconCreator;
     /** Every grid cell in slot order (slot = page * 24 + row * 6 + column), placeholders included. */
     private final List<View> cells = new ArrayList<>();
+    /** Cell height in px; 0 = the icon size (no labels). */
+    private int cellHeight;
     private final int[] location = new int[2];
 
     AppGridPager(Context context, ViewFlipper pages, LinearLayout pageDots, DesignScale scale,
@@ -48,6 +50,11 @@ final class AppGridPager {
         this.scale = scale;
         this.icons = icons;
         this.iconCreator = iconCreator;
+    }
+
+    /** Taller cells, for icons with their name underneath (home grid). Call before setApps. */
+    void setCellHeight(int px) {
+        cellHeight = px;
     }
 
     /**
@@ -84,7 +91,7 @@ final class AppGridPager {
                 int slot = firstSlot + rowIndex * COLUMN_COUNT + column;
                 LauncherApp app = apps != null && slot < apps.size() ? apps.get(slot) : null;
                 View cell = app != null ? iconCreator.create(app) : new View(context);
-                row.addView(cell, new LinearLayout.LayoutParams(0, iconSize, 1));
+                row.addView(cell, new LinearLayout.LayoutParams(0, cellHeight > 0 ? cellHeight : iconSize, 1));
                 cells.add(cell);
             }
             page.addView(row, new LinearLayout.LayoutParams(-1, rowHeight));

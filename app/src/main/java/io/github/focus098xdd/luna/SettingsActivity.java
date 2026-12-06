@@ -53,6 +53,7 @@ public class SettingsActivity extends Activity {
     private static final int ASSISTIVE_TOUCH = 4;
     private static final int DEFAULT_HOME = 5;
     private static final int ABOUT = 6;
+    private static final int DYNAMIC_ISLAND = 7;
 
     // iOS Settings tile colours.
     private static final int BLUE = 0xFF007AFF;
@@ -60,6 +61,7 @@ public class SettingsActivity extends Activity {
     private static final int CYAN = 0xFF32ADE6;
     private static final int GRAY = 0xFF8E8E93;
     private static final int GREEN = 0xFF34C759;
+    private static final int DARK_GRAY = 0xFF48484A;
 
     private SettingsUi ui;
     private int section = APPEARANCE;
@@ -115,8 +117,10 @@ public class SettingsActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
-        // AssistiveTouch and the default home app can change outside this screen.
-        if (section == ASSISTIVE_TOUCH || section == DEFAULT_HOME) select(section, false);
+        // AssistiveTouch, notification access and the default home app can change outside this screen.
+        if (section == ASSISTIVE_TOUCH || section == DYNAMIC_ISLAND || section == DEFAULT_HOME) {
+            select(section, false);
+        }
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {
@@ -166,7 +170,7 @@ public class SettingsActivity extends Activity {
         addSidebarGroup(column,
                 new int[] { APPEARANCE, HOME_SCREEN, WALLPAPER });
         addSidebarGroup(column,
-                new int[] { CONTROL_CENTER, ASSISTIVE_TOUCH });
+                new int[] { CONTROL_CENTER, DYNAMIC_ISLAND, ASSISTIVE_TOUCH });
         addSidebarGroup(column,
                 new int[] { DEFAULT_HOME, ABOUT });
         return column;
@@ -205,6 +209,7 @@ public class SettingsActivity extends Activity {
             case WALLPAPER: return R.string.settings_wallpaper;
             case CONTROL_CENTER: return R.string.settings_control_center;
             case ASSISTIVE_TOUCH: return R.string.assistive_touch;
+            case DYNAMIC_ISLAND: return R.string.dynamic_island;
             case DEFAULT_HOME: return R.string.settings_default_home;
             default: return R.string.settings_about;
         }
@@ -217,6 +222,7 @@ public class SettingsActivity extends Activity {
             case WALLPAPER: return R.drawable.ic_menu_wallpaper;
             case CONTROL_CENTER: return R.drawable.ic_at_control_center;
             case ASSISTIVE_TOUCH: return R.drawable.ic_menu_assistive;
+            case DYNAMIC_ISLAND: return R.drawable.ic_settings_island;
             case DEFAULT_HOME: return R.drawable.ic_at_home;
             default: return R.drawable.ic_settings_info;
         }
@@ -228,6 +234,7 @@ public class SettingsActivity extends Activity {
             case HOME_SCREEN: return INDIGO;
             case WALLPAPER: return CYAN;
             case ASSISTIVE_TOUCH: return BLUE;
+            case DYNAMIC_ISLAND: return DARK_GRAY;
             case DEFAULT_HOME: return GREEN;
             default: return GRAY;
         }
@@ -256,6 +263,7 @@ public class SettingsActivity extends Activity {
             case WALLPAPER: buildWallpaper(); break;
             case CONTROL_CENTER: buildControlCenter(); break;
             case ASSISTIVE_TOUCH: buildAssistiveTouch(); break;
+            case DYNAMIC_ISLAND: buildDynamicIsland(); break;
             case DEFAULT_HOME: buildDefaultHome(); break;
             default: buildAbout(); break;
         }
@@ -291,6 +299,15 @@ public class SettingsActivity extends Activity {
         options.addView(themeOption(true, dark));
         group.addView(options);
         addGroup(getString(R.string.settings_appearance), group, null);
+
+        LinearLayout glass = ui.group();
+        ui.addRow(glass, ui.switchRow(0, 0, getString(R.string.settings_liquid_glass),
+                LiquidGlass.isEnabled(this), on -> {
+                    LiquidGlass.setEnabled(this, on);
+                    markChanged();
+                }), SettingsUi.inset(false));
+        addGroup(null, glass, getString(LiquidGlass.isSupported()
+                ? R.string.settings_liquid_glass_footer : R.string.settings_liquid_glass_unsupported));
     }
 
     /** A little phone preview, its name, and an iOS radio circle (filled when chosen). */
@@ -518,14 +535,42 @@ public class SettingsActivity extends Activity {
     private void buildAssistiveTouch() {
         LinearLayout group = ui.group();
         ui.addRow(group, ui.switchRow(0, 0, getString(R.string.assistive_touch),
-                AssistiveTouchService.isEnabled(this), on -> {
-                    if (on) {
-                        AssistiveTouchService.enable(this);
-                    } else {
-                        AssistiveTouchService.disable(this);
-                    }
-                }), SettingsUi.inset(false));
+                AssistiveTouchService.isButtonOn(this),
+                on -> AssistiveTouchService.setButtonOn(this, on)), SettingsUi.inset(false));
         addGroup(null, group, getString(R.string.settings_assistive_footer));
+    }
+
+    // ---- Dynamic Island ----
+
+    private void buildDynamicIsland() {
+        float inset = SettingsUi.inset(false);
+        LinearLayout main = ui.group();
+        ui.addRow(main, ui.switchRow(0, 0, getString(R.string.dynamic_island),
+                DynamicIsland.isEnabled(this) && AssistiveTouchService.isEnabled(this), on -> {
+                    DynamicIsland.setEnabled(this, on);
+                    AssistiveTouchService.sync(this);
+                }), inset);
+        addGroup(null, main, getString(R.string.settings_island_footer));
+
+        LinearLayout shows = ui.group();
+        addIslandSwitch(shows, R.string.settings_island_media, DynamicIsland.KEY_MEDIA);
+        addIslandSwitch(shows, R.string.settings_island_charging, DynamicIsland.KEY_CHARGING);
+        addIslandSwitch(shows, R.string.settings_island_notifications, DynamicIsland.KEY_NOTIFICATIONS);
+        addGroup(getString(R.string.settings_island_show), shows, null);
+
+        LinearLayout access = ui.group();
+        boolean granted = MediaListenerService.hasAccess(this);
+        ui.addRow(access, ui.row(0, 0, getString(R.string.settings_notification_access),
+                getString(granted ? R.string.control_on : R.string.control_off), granted ? null
+                        : () -> MediaListenerService.requestAccess(this, () -> {
+                            if (!isDestroyed() && section == DYNAMIC_ISLAND) select(DYNAMIC_ISLAND, false);
+                        })), inset);
+        addGroup(null, access, getString(R.string.settings_notification_access_footer));
+    }
+
+    private void addIslandSwitch(LinearLayout group, int titleRes, String key) {
+        ui.addRow(group, ui.switchRow(0, 0, getString(titleRes), DynamicIsland.shows(this, key),
+                on -> DynamicIsland.setShows(this, key, on)), SettingsUi.inset(false));
     }
 
     // ---- Default Home App ----

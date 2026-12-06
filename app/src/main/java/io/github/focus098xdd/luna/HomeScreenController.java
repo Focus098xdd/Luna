@@ -20,6 +20,9 @@ import java.util.Locale;
  */
 public final class HomeScreenController {
     private static final int DOCK_APP_COUNT = 7;
+    /** App name under home-grid icons: text size and gap below the icon, in design units. */
+    static final float HOME_LABEL_TEXT = 13f;
+    static final float HOME_LABEL_GAP = 7f;
 
     private final Activity activity;
     private final AppIconFactory icons;
@@ -154,11 +157,16 @@ public final class HomeScreenController {
         batteryWifi = root.findViewById(R.id.battery_wifi);
         ViewFlipper pages = root.findViewById(R.id.home_pages);
         LinearLayout pageDots = root.findViewById(R.id.page_dots);
+        // Grid icons get their name underneath (the dock's don't), sizes in design units.
+        float labelSize = scale.px(HOME_LABEL_TEXT);
+        float labelGap = scale.px(HOME_LABEL_GAP);
         pager = new AppGridPager(activity, pages, pageDots, scale, icons, app -> {
             AppIconView icon = icons.createAppIcon(app, null);
+            icon.setLabel(app.label, labelSize, labelGap);
             if (editor != null) editor.attachHomeIcon(icon, app);
             return icon;
         });
+        pager.setCellHeight(icons.iconSizePx() + AppIconView.labelHeight(labelSize, labelGap));
         refreshIcons();
         return root;
     }

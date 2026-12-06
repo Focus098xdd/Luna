@@ -15,6 +15,8 @@ final class AssistiveTouchButton extends View {
     private static final float[] RING_RADII = { 0.38f, 0.29f, 0.20f };
     private static final int[] RING_COLORS = { 0x40FFFFFF, 0x59FFFFFF, 0xF2FFFFFF };
 
+    private static final int BORDER = 0x40FFFFFF;
+
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     AssistiveTouchButton(Context context) {
@@ -26,6 +28,15 @@ final class AssistiveTouchButton extends View {
         float size = Math.min(getWidth(), getHeight());
         paint.setColor(BACKGROUND);
         canvas.drawRoundRect(0, 0, getWidth(), getHeight(), size * CORNER, size * CORNER, paint);
+        // Luminous glass edge.
+        float stroke = Math.max(1f, getResources().getDisplayMetrics().density);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(stroke);
+        paint.setColor(BORDER);
+        float inset = stroke / 2f;
+        canvas.drawRoundRect(inset, inset, getWidth() - inset, getHeight() - inset,
+                size * CORNER - inset, size * CORNER - inset, paint);
+        paint.setStyle(Paint.Style.FILL);
         float cx = getWidth() / 2f;
         float cy = getHeight() / 2f;
         for (int index = 0; index < RING_RADII.length; index++) {

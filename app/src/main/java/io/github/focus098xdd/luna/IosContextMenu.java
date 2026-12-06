@@ -141,6 +141,8 @@ final class IosContextMenu {
         background.setColor(this.background);
         background.setCornerRadius(dp(CORNER_DP));
         content.setBackground(background);
+        // Glass only over the home screen, whose wallpaper is what the glass samples.
+        if (activity instanceof MainActivity) LiquidGlass.apply(content, dp(CORNER_DP), R.color.liquid_glass_menu_tint);
         content.setClipToOutline(true); // row highlights follow the rounded corners
 
         boolean checkColumn = false;

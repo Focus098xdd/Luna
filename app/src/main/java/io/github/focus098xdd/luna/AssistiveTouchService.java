@@ -16,9 +16,12 @@ import android.media.AudioManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.util.TypedValue;
+import android.view.ContextThemeWrapper;
 import android.view.Gravity;
+import android.view.LayoutInflater;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
@@ -41,7 +44,13 @@ import android.widget.Toast;
  * idle. Tapping it grows a dark panel out of the button with Home, Back, Recents,
  * Notifications, Control Center, Lock Screen, Screenshot and volume; tapping outside shrinks
  * it back into the button. System actions use {@link #performGlobalAction}, so no root is
- * needed once the service is on. Luna turns the service on through root when it can
+ * needed once the service is on. Control Center opens Luna's control center right over the
+ * current app, in its own overlay window (blurring the app behind it where the device allows
+ * cross-window blur); it closes like on the home screen, or when another app comes to front.
+ *
+ * <p>The same service also shows the {@link DynamicIsland}. The button and the island are
+ * switched separately in Luna Settings ({@link #setButtonOn}, {@link DynamicIsland#setEnabled});
+ * the service runs while either is on ({@link #sync}) and follows those preferences live. Luna turns the service on through root when it can
  * ({@link #enable}); otherwise the user turns it on in Accessibility settings.
  */
 public class AssistiveTouchService extends AccessibilityService {
@@ -55,6 +64,10 @@ public class AssistiveTouchService extends AccessibilityService {
     private static final String PREFS = "assistive_touch";
     private static final String PREF_RIGHT = "right";
     private static final String PREF_Y = "y";
+    private static final String PREF_BUTTON = "button";
+    /** Window changes this soon after the control center opens are its own, not an app switch. */
+    private static final long CONTROL_CENTER_SETTLE_MS = 600;
+    private static final String SYSTEM_UI = "com.android.systemui";
 
     private static AssistiveTouchService instance;
 
@@ -67,6 +80,18 @@ public class AssistiveTouchService extends AccessibilityService {
     private ValueAnimator snapAnimator;
     private FrameLayout menuRoot;
     private View panel;
+    private DynamicIsland island;
+    private SharedPreferences islandPrefs;
+    private final SharedPreferences.OnSharedPreferenceChangeListener prefsListener = (changed, key) -> {
+        if (changed == prefs && PREF_BUTTON.equals(key)) {
+            if (isButtonPref(this)) showButton(); else hideButton();
+        } else if (changed == islandPrefs && island != null) {
+            island.applyPrefs();
+        }
+    };
+    private ControlCenterLayout controlCenterRoot;
+    private ControlCenterController controlCenter;
+    private long controlCenterOpenedAt;
 
     // ---- Turning the service on and off (called from Luna's home screen) ----
 
@@ -103,6 +128,31 @@ public class AssistiveTouchService extends AccessibilityService {
         });
     }
 
+    /** The floating button's own switch (the service may still run for the Dynamic Island). */
+    private static boolean isButtonPref(Context context) {
+        return context.getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(PREF_BUTTON, true);
+    }
+
+    static boolean isButtonOn(Context context) {
+        return isEnabled(context) && isButtonPref(context);
+    }
+
+    static void setButtonOn(Context context, boolean on) {
+        context.getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(PREF_BUTTON, on).apply();
+        sync(context);
+    }
+
+    /** Runs the service while the button or the Dynamic Island is on, and stops it otherwise. */
+    static void sync(Context context) {
+        boolean wanted = isButtonPref(context) || DynamicIsland.isEnabled(context);
+        boolean enabled = isEnabled(context);
+        if (wanted && !enabled) {
+            enable(context);
+        } else if (!wanted && enabled) {
+            disable(context);
+        }
+    }
+
     static void disable(Context context) {
         if (instance != null) {
             instance.disableSelf();
@@ -128,17 +178,33 @@ public class AssistiveTouchService extends AccessibilityService {
         instance = this;
         windowManager = getSystemService(WindowManager.class);
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
-        showButton();
+        islandPrefs = DynamicIsland.prefs(this);
+        prefs.registerOnSharedPreferenceChangeListener(prefsListener);
+        islandPrefs.registerOnSharedPreferenceChangeListener(prefsListener);
+        if (isButtonPref(this)) showButton();
+        island = new DynamicIsland(this, windowManager);
+        island.applyPrefs();
     }
 
-    @Override public void onAccessibilityEvent(AccessibilityEvent event) { }
+    /** Another app or the home screen came to front: close the control center. */
+    @Override public void onAccessibilityEvent(AccessibilityEvent event) {
+        if (controlCenter == null || event.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return;
+        if (SystemClock.uptimeMillis() - controlCenterOpenedAt < CONTROL_CENTER_SETTLE_MS) return;
+        CharSequence pkg = event.getPackageName();
+        CharSequence cls = event.getClassName();
+        if (pkg == null || SYSTEM_UI.contentEquals(pkg)) return; // volume panel, shade, ...
+        // Luna's own overlays and toasts aren't app switches; its activities are.
+        if (getPackageName().contentEquals(pkg) && (cls == null || !cls.toString().endsWith("Activity"))) return;
+        controlCenter.close();
+    }
 
     @Override public void onInterrupt() { }
 
     @Override public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
-        // Rotation: drop the menu and put the button back on its saved edge.
+        // Rotation: drop the menu and control center, put the button back on its saved edge.
         closeMenu(false, null);
+        removeControlCenter();
         if (button != null) {
             restorePosition();
             windowManager.updateViewLayout(button, buttonParams);
@@ -148,10 +214,11 @@ public class AssistiveTouchService extends AccessibilityService {
     @Override public void onDestroy() {
         handler.removeCallbacksAndMessages(null);
         closeMenu(false, null);
-        if (button != null) {
-            windowManager.removeViewImmediate(button);
-            button = null;
-        }
+        removeControlCenter();
+        hideButton();
+        if (island != null) island.stop();
+        if (prefs != null) prefs.unregisterOnSharedPreferenceChangeListener(prefsListener);
+        if (islandPrefs != null) islandPrefs.unregisterOnSharedPreferenceChangeListener(prefsListener);
         if (instance == this) instance = null;
         super.onDestroy();
     }
@@ -159,6 +226,7 @@ public class AssistiveTouchService extends AccessibilityService {
     // ---- Floating button ----
 
     private void showButton() {
+        if (button != null) return;
         button = new AssistiveTouchButton(this);
         int size = dp(BUTTON_DP);
         buttonParams = overlayParams(size, size);
@@ -166,6 +234,15 @@ public class AssistiveTouchService extends AccessibilityService {
         button.setOnTouchListener(new DragListener());
         windowManager.addView(button, buttonParams);
         scheduleIdle();
+    }
+
+    private void hideButton() {
+        closeMenu(false, null);
+        handler.removeCallbacks(fadeToIdle);
+        if (snapAnimator != null) snapAnimator.cancel();
+        if (button == null) return;
+        if (button.isAttachedToWindow()) windowManager.removeViewImmediate(button);
+        button = null;
     }
 
     private WindowManager.LayoutParams overlayParams(int width, int height) {
@@ -365,9 +442,12 @@ public class AssistiveTouchService extends AccessibilityService {
         grid.setClickable(true); // taps on the panel's padding don't close the menu
         int padding = dp(12);
         grid.setPadding(padding, padding, padding, padding);
-        GradientDrawable background = new GradientDrawable();
-        background.setColor(0xE61C1C1E); // iOS-style dark panel
+        // Dark glass: a faint top-lit gradient and a luminous hairline border. (No blur: the
+        // app behind isn't Luna's to sample, and cross-window blur is often unavailable.)
+        GradientDrawable background = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[] { 0xE0343438, 0xEB1C1C1E });
         background.setCornerRadius(dp(36));
+        background.setStroke(Math.max(1, dp(1)), 0x38FFFFFF);
         grid.setBackground(background);
 
         boolean controlCenter = ControlCenterController.isAvailable();
@@ -465,17 +545,62 @@ public class AssistiveTouchService extends AccessibilityService {
         }
     }
 
+    /**
+     * Shows the control center over whatever app is open, in a full-screen accessibility
+     * overlay. Focusable (unlike the button), so it gets Back. Styled with Luna's own theme,
+     * sized on the same 1200-wide design canvas as the home screen.
+     */
     private void openControlCenter() {
-        // A HOME intent brings back the existing home-screen instance (onNewIntent); a plain
-        // intent would start a second MainActivity in a new task.
-        Intent intent = new Intent(Intent.ACTION_MAIN)
-                .addCategory(Intent.CATEGORY_HOME)
-                .setClass(this, MainActivity.class)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                .putExtra(MainActivity.EXTRA_OPEN_CONTROL_CENTER, true);
-        try {
-            startActivity(intent);
-        } catch (RuntimeException ignored) { }
+        if (controlCenter != null) return;
+        Context themed = new ContextThemeWrapper(
+                createConfigurationContext(LunaTheme.override(this)), R.style.Theme_Luna);
+        ControlCenterLayout root = (ControlCenterLayout) LayoutInflater.from(themed)
+                .inflate(R.layout.control_center, null, false);
+        DesignScale scale = new DesignScale(themed);
+        scale.scaleInflatedTree(root);
+
+        WindowManager.LayoutParams params = new WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                PixelFormat.TRANSLUCENT);
+        params.gravity = Gravity.TOP | Gravity.START;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) params.setFitInsetsTypes(0);
+        ControlCenterController.BackdropBlur blur = null;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && windowManager.isCrossWindowBlurEnabled()) {
+            // Blurs the app behind the window; animated with the dim by the controller.
+            params.flags |= WindowManager.LayoutParams.FLAG_BLUR_BEHIND;
+            params.setBlurBehindRadius(0);
+            blur = radius -> {
+                if (!root.isAttachedToWindow()) return;
+                params.setBlurBehindRadius(Math.round(radius));
+                windowManager.updateViewLayout(root, params);
+            };
+        }
+
+        ControlCenterController controller = new ControlCenterController(themed, root, blur, scale);
+        controller.setOnHidden(() -> {
+            if (controlCenter == controller) removeControlCenter();
+        });
+        windowManager.addView(root, params);
+        controlCenterRoot = root;
+        controlCenter = controller;
+        controlCenterOpenedAt = SystemClock.uptimeMillis();
+        controller.open();
+        if (button != null) button.setVisibility(View.INVISIBLE); // hidden like on iOS
+    }
+
+    /** Takes the control center window down at once (no animation). */
+    private void removeControlCenter() {
+        ControlCenterController controller = controlCenter;
+        ControlCenterLayout root = controlCenterRoot;
+        controlCenter = null;
+        controlCenterRoot = null;
+        if (controller == null) return;
+        controller.close(); // stops its live updates; the animation dies with the window
+        if (root.isAttachedToWindow()) windowManager.removeViewImmediate(root);
+        if (button != null) button.setVisibility(View.VISIBLE);
     }
 
     private void lockScreen() {
@@ -486,11 +611,13 @@ public class AssistiveTouchService extends AccessibilityService {
     private void takeScreenshot() {
         if (button == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return;
         button.setVisibility(View.INVISIBLE);
+        if (island != null) island.setHidden(true);
         handler.postDelayed(() -> {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT);
         }, 150);
         handler.postDelayed(() -> {
             if (button != null) button.setVisibility(View.VISIBLE);
+            if (island != null) island.setHidden(false);
         }, 1500);
     }
 

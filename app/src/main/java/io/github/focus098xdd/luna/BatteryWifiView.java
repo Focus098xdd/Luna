@@ -26,7 +26,7 @@ import android.widget.TextView;
  * RSSI_CHANGED_ACTION (signal bars), all while attached to a window.
  */
 public class BatteryWifiView extends FrameLayout {
-    // Ring geometry as fractions of the widget size (design: 90 box, radius 30, stroke 4).
+    // Ring geometry as fractions of the widget size (drawn at 68 design units; ratios from a 90 box, radius 30, stroke 4).
     private static final float RING_RADIUS = 30f / 90f;
     private static final float RING_STROKE = 4f / 90f;
     private static final float RING_START_ANGLE = 135f;
@@ -37,6 +37,7 @@ public class BatteryWifiView extends FrameLayout {
     private ImageView wifiIcon;
     private TextView batteryText;
     private int batteryLevel = -1;
+    private boolean charging;
     private int wifiIconRes;
     private boolean receiverRegistered;
     private ConnectivityManager.NetworkCallback networkCallback;
@@ -78,7 +79,8 @@ public class BatteryWifiView extends FrameLayout {
         ringPaint.setColor(getContext().getColor(R.color.home_battery_track));
         canvas.drawArc(ringBounds, RING_START_ANGLE, RING_SWEEP, false, ringPaint);
         if (batteryLevel > 0) {
-            ringPaint.setColor(getContext().getColor(R.color.home_battery_fill));
+            ringPaint.setColor(getContext().getColor(
+                    charging ? R.color.home_battery_charging : R.color.home_battery_fill));
             canvas.drawArc(ringBounds, RING_START_ANGLE, RING_SWEEP * batteryLevel / 100f, false, ringPaint);
         }
     }
@@ -189,9 +191,13 @@ public class BatteryWifiView extends FrameLayout {
         int scale = battery.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
         if (level < 0 || scale <= 0) return;
 
+        int status = battery.getIntExtra(BatteryManager.EXTRA_STATUS, BatteryManager.BATTERY_STATUS_UNKNOWN);
+        boolean updatedCharging = status == BatteryManager.BATTERY_STATUS_CHARGING
+                || status == BatteryManager.BATTERY_STATUS_FULL;
         int updatedLevel = Math.round(level * 100f / scale);
-        if (updatedLevel == batteryLevel) return;
+        if (updatedLevel == batteryLevel && updatedCharging == charging) return;
         batteryLevel = updatedLevel;
+        charging = updatedCharging;
         if (batteryText != null) batteryText.setText(String.valueOf(batteryLevel));
         setContentDescription(getResources().getString(R.string.home_battery_level, batteryLevel));
         invalidate();

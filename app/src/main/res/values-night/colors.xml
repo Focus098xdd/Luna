@@ -27,4 +27,16 @@
     <color name="settings_destructive">#FFFF453A</color>
     <color name="settings_switch_on">#FF30D158</color>
     <color name="settings_switch_off">#FF39393D</color>
+    <!-- Widget gallery. -->
+    <color name="widget_sheet">#FF1C1C1E</color>
+    <color name="widget_card">#FF2C2C2E</color>
+    <color name="widget_text">#FFFFFFFF</color>
+    <color name="widget_secondary">#FF98989F</color>
+    <color name="widget_selected">#52767680</color>
+    <color name="widget_search">#3D767680</color>
+    <color name="widget_scrim">#80000000</color>
+    <color name="widget_segment_selected">#FF636366</color>
+    <!-- Liquid Glass tints (rgb mixed in by alpha); the glass tint is the CSS frost hsl(0 0% 0% / .1). -->
+    <color name="liquid_glass_tint">#2E000000</color>
+    <color name="liquid_glass_menu_tint">#AD2C2C2E</color>
 </resources>

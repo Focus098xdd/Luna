@@ -19,6 +19,17 @@ import android.content.IntentFilter;
 import android.content.res.ColorStateList;
 import android.database.ContentObserver;
 import android.app.NotificationManager;
+import android.app.Notification;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.service.notification.NotificationListenerService;
+import android.service.notification.StatusBarNotification;
+import android.text.TextUtils;
+import android.text.format.DateUtils;
+import android.util.TypedValue;
+import android.view.Gravity;
 import android.graphics.Bitmap;
 import android.graphics.RenderEffect;
 import android.graphics.Shader;
@@ -42,24 +53,30 @@ import android.provider.Settings;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.animation.AccelerateInterpolator;
 import android.view.animation.DecelerateInterpolator;
 import android.view.animation.OvershootInterpolator;
 import android.widget.ImageView;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
  * iOS-style control center (control_center.xml): Wi-Fi, Bluetooth, media, brightness and
- * volume over the home screen itself, blurred (Android 12+) and lightly dimmed.
+ * volume over whatever is behind it, blurred (Android 12+) and lightly dimmed. MainActivity
+ * shows it over the home screen; {@link AssistiveTouchService} shows it over any app in an
+ * accessibility overlay window (then it is created from a service context, closes itself when
+ * it opens a settings screen, and runs {@link #setOnHidden} once it has animated away).
  *
- * <p>Opening blurs the home screen in step with the dim layer while the modules drop in from
+ * <p>Opening blurs the backdrop in step with the dim layer while the modules drop in from
  * slightly above, scaled down, one after another with a small overshoot; closing plays that
  * in reverse. Below Android 12 there is no blur, so the dim is darker instead. State is
  * read when the panel opens and kept live (broadcasts, network / playback callbacks and a
@@ -76,12 +93,22 @@ import java.util.regex.Pattern;
  * straight to that player. Without that access the card falls back to media key events.
  */
 final class ControlCenterController implements ControlCenterLayout.Listener, ControlSliderView.Listener {
+    /** Blurs what is behind the panel; radius 0 means sharp. */
+    interface BackdropBlur {
+        void setRadius(float radiusPx);
+    }
+
+    /** Restyles a notification card after it is built (MainActivity: Liquid Glass). */
+    interface CardDecorator {
+        void decorate(View card, float radiusPx);
+    }
+
     private static final long OPEN_DURATION_MS = 360;
     private static final long CLOSE_DURATION_MS = 200;
     private static final long BACKDROP_OPEN_MS = 300;
     private static final long BACKDROP_CLOSE_MS = 240;
-    /** Home-screen blur at full strength, in design units (the launchpad uses 40). */
-    private static final float HOME_BLUR = 20f;
+    /** Backdrop blur at full strength, in design units (the launchpad uses 40). */
+    private static final float BACKDROP_BLUR = 20f;
     private static final long STAGGER_MS = 30;
     /** Modules start this small and this far above (design units) their resting place. */
     private static final float MODULE_START_SCALE = 0.88f;
@@ -94,11 +121,42 @@ final class ControlCenterController implements ControlCenterLayout.Listener, Con
     /** How long a toggle shows its new state before trusting the system state again. */
     private static final long PENDING_TOGGLE_MS = 6000;
 
-    private final Activity activity;
+    /** An Activity (home screen) or a themed service context (overlay over other apps). */
+    private final Context context;
+    private final boolean overApps;
     private final ControlCenterLayout root;
     private final View backdrop;
-    private final View homeContent;
-    private final float homeBlurPx;
+    private final BackdropBlur blur;
+    private final float blurPx;
+    private Runnable onHidden;
+    private Runnable onOpen;
+
+    // Notification Center (the column on the left).
+    private static final int MAX_NOTIFICATIONS = 30;
+    private static final float CARD_RADIUS = 26f;
+    private static final float DISMISS_FRACTION = 0.35f;
+    private final DesignScale scale;
+    private final LinearLayout notificationList;
+    private final TextView notificationEmpty;
+    private final TextView clearAll;
+    private final int touchSlop;
+    private CardDecorator cardDecorator;
+    private boolean notificationsTracked;
+    private final Runnable refreshNotifications = this::refreshNotifications;
+    private final MediaListenerService.Listener notificationListener = new MediaListenerService.Listener() {
+        @Override public void onListenerConnected() {
+            scheduleNotificationRefresh();
+        }
+
+        @Override public void onNotificationPosted(StatusBarNotification notification,
+                                                   NotificationListenerService.RankingMap ranking) {
+            scheduleNotificationRefresh();
+        }
+
+        @Override public void onNotificationRemoved(StatusBarNotification notification) {
+            scheduleNotificationRefresh();
+        }
+    };
     private final View[] modules;
     private final ImageView wifiToggle;
     private final TextView wifiStatus;
@@ -123,6 +181,7 @@ final class ControlCenterController implements ControlCenterLayout.Listener, Con
     private boolean open;
     private boolean receiverRegistered;
     private Object backCallback;
+    private Object backDispatcher;
     private ConnectivityManager.NetworkCallback networkCallback;
     private Object playbackCallback;
     private final MediaSessionManager sessionManager;
@@ -152,7 +211,7 @@ final class ControlCenterController implements ControlCenterLayout.Listener, Con
     /** Wi-Fi name read through root, for {@link #ssidNetwork}. */
     private Network ssidNetwork;
     private String rootSsid;
-    /** 0 = home screen sharp and undimmed, 1 = fully blurred and dimmed. */
+    /** 0 = backdrop sharp and undimmed, 1 = fully blurred and dimmed. */
     private float backdropProgress;
     private ValueAnimator backdropAnimator;
 
@@ -175,16 +234,21 @@ final class ControlCenterController implements ControlCenterLayout.Listener, Con
         }
     };
 
-    /** {@code homeContent} is the home-screen layer that gets blurred behind the panel. */
-    ControlCenterController(Activity activity, ControlCenterLayout root, View homeContent,
+    /**
+     * {@code context} is the hosting Activity, or a themed service context for the overlay
+     * over other apps. {@code blur} blurs what is behind the panel; null means no blur, so the
+     * dim layer is darker instead.
+     */
+    ControlCenterController(Context context, ControlCenterLayout root, BackdropBlur blur,
                             DesignScale scale) {
-        this.activity = activity;
+        this.context = context;
+        overApps = !(context instanceof Activity);
         this.root = root;
-        this.homeContent = homeContent;
+        this.blur = blur;
         backdrop = root.findViewById(R.id.control_backdrop);
-        homeBlurPx = scale.px(HOME_BLUR);
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-            backdrop.setBackgroundColor(activity.getColor(R.color.control_backdrop_no_blur));
+        blurPx = scale.px(BACKDROP_BLUR);
+        if (blur == null) {
+            backdrop.setBackgroundColor(context.getColor(R.color.control_backdrop_no_blur));
         }
         modules = new View[] {
                 root.findViewById(R.id.control_wifi),
@@ -192,7 +256,14 @@ final class ControlCenterController implements ControlCenterLayout.Listener, Con
                 root.findViewById(R.id.control_media),
                 root.findViewById(R.id.control_brightness_module),
                 root.findViewById(R.id.control_volume_module),
+                root.findViewById(R.id.control_notifications),
         };
+        this.scale = scale;
+        notificationList = root.findViewById(R.id.control_notification_list);
+        notificationEmpty = root.findViewById(R.id.control_notification_empty);
+        clearAll = root.findViewById(R.id.control_notification_clear);
+        clearAll.setOnClickListener(view -> clearAllNotifications());
+        touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
         wifiToggle = root.findViewById(R.id.control_wifi_toggle);
         wifiStatus = root.findViewById(R.id.control_wifi_status);
         bluetoothToggle = root.findViewById(R.id.control_bluetooth_toggle);
@@ -201,25 +272,25 @@ final class ControlCenterController implements ControlCenterLayout.Listener, Con
         mediaPlayer = root.findViewById(R.id.control_media_player);
         mediaArtwork = root.findViewById(R.id.control_media_artwork);
         mediaArtwork.setClipToOutline(true); // round the cover to the background's corners
-        sessionManager = activity.getSystemService(MediaSessionManager.class);
-        mediaListener = MediaListenerService.component(activity);
+        sessionManager = context.getSystemService(MediaSessionManager.class);
+        mediaListener = MediaListenerService.component(context);
         playButton = root.findViewById(R.id.control_media_play);
         brightness = root.findViewById(R.id.control_brightness);
         volume = root.findViewById(R.id.control_volume);
         moduleShiftPx = scale.px(MODULE_START_SHIFT);
-        accentColor = activity.getColor(R.color.control_accent);
+        accentColor = context.getColor(R.color.control_accent);
 
-        audio = activity.getSystemService(AudioManager.class);
-        wifiManager = (WifiManager) activity.getApplicationContext().getSystemService(Context.WIFI_SERVICE);
-        connectivity = activity.getSystemService(ConnectivityManager.class);
-        BluetoothManager bluetoothManager = activity.getSystemService(BluetoothManager.class);
+        audio = context.getSystemService(AudioManager.class);
+        wifiManager = (WifiManager) context.getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+        connectivity = context.getSystemService(ConnectivityManager.class);
+        BluetoothManager bluetoothManager = context.getSystemService(BluetoothManager.class);
         bluetooth = bluetoothManager == null ? null : bluetoothManager.getAdapter();
-        resolver = activity.getContentResolver();
+        resolver = context.getContentResolver();
 
         root.setListener(this);
         // Slider icons sit 18 in from the slider's corner and are 24 square (design units).
-        brightness.setIcon(activity.getDrawable(R.drawable.ic_control_brightness), scale.px(18), scale.px(24));
-        volume.setIcon(activity.getDrawable(R.drawable.ic_control_volume), scale.px(18), scale.px(24));
+        brightness.setIcon(context.getDrawable(R.drawable.ic_control_brightness), scale.px(18), scale.px(24));
+        volume.setIcon(context.getDrawable(R.drawable.ic_control_volume), scale.px(18), scale.px(24));
         brightness.setListener(this);
         volume.setListener(this);
 
@@ -236,6 +307,23 @@ final class ControlCenterController implements ControlCenterLayout.Listener, Con
         bindMediaButton(R.id.control_media_next, KeyEvent.KEYCODE_MEDIA_NEXT);
     }
 
+    /** Blurs {@code view} itself with a RenderEffect (Android 12+; null below). */
+    static BackdropBlur blurView(View view) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return null;
+        return radius -> view.setRenderEffect(radius < 0.5f ? null // a zero radius is invalid
+                : RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP));
+    }
+
+    /** Runs as the panel starts to open, before anything moves (Liquid Glass snapshots home). */
+    void setOnOpen(Runnable onOpen) {
+        this.onOpen = onOpen;
+    }
+
+    /** Runs once the panel has finished closing and is hidden. */
+    void setOnHidden(Runnable onHidden) {
+        this.onHidden = onHidden;
+    }
+
     /** The control center is only offered on rooted devices (an {@code su} binary exists). */
     static boolean isAvailable() {
         return RootShell.isSuInstalled();
@@ -249,6 +337,7 @@ final class ControlCenterController implements ControlCenterLayout.Listener, Con
         if (open) return;
         open = true;
         boolean fromHidden = root.getVisibility() != View.VISIBLE;
+        if (onOpen != null && fromHidden) onOpen.run();
         refreshAll();
         registerUpdates();
         registerBack();
@@ -297,11 +386,13 @@ final class ControlCenterController implements ControlCenterLayout.Listener, Con
                     .start();
         }
         animateBackdrop(0f, BACKDROP_CLOSE_MS, new AccelerateInterpolator(), () -> {
-            if (!open) root.setVisibility(View.GONE);
+            if (open) return;
+            root.setVisibility(View.GONE);
+            if (onHidden != null) onHidden.run();
         });
     }
 
-    /** Animates the home-screen blur and the dim layer together, from wherever they are now. */
+    /** Animates the backdrop blur and the dim layer together, from wherever they are now. */
     private void animateBackdrop(float target, long duration, TimeInterpolator interpolator,
                                  Runnable onEnd) {
         if (backdropAnimator != null) backdropAnimator.cancel();
@@ -327,12 +418,7 @@ final class ControlCenterController implements ControlCenterLayout.Listener, Con
     private void setBackdropProgress(float progress) {
         backdropProgress = progress;
         backdrop.setAlpha(progress);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            float radius = progress * homeBlurPx;
-            // A zero-radius blur is invalid, and no effect at all is cheaper anyway.
-            homeContent.setRenderEffect(radius < 0.5f ? null
-                    : RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP));
-        }
+        if (blur != null) blur.setRadius(progress * blurPx);
     }
 
     /** Coming back from a settings screen opened from here: re-read everything. */
@@ -347,20 +433,20 @@ final class ControlCenterController implements ControlCenterLayout.Listener, Con
     // ---- Sliders ----
 
     @Override public boolean onStartTracking(ControlSliderView slider) {
-        if (slider == brightness && !Settings.System.canWrite(activity)) {
+        if (slider == brightness && !Settings.System.canWrite(context)) {
             // Grant the app-op through root; writes start working mid-drag once it lands.
-            RootShell.run("appops set " + activity.getPackageName() + " WRITE_SETTINGS allow",
+            RootShell.run("appops set " + context.getPackageName() + " WRITE_SETTINGS allow",
                     (success, output) -> {
-                        if (!Settings.System.canWrite(activity)) requestWriteSettings();
+                        if (!Settings.System.canWrite(context)) requestWriteSettings();
                     });
         }
         return true;
     }
 
     private void requestWriteSettings() {
-        Toast.makeText(activity, R.string.control_brightness_permission, Toast.LENGTH_LONG).show();
+        Toast.makeText(context, R.string.control_brightness_permission, Toast.LENGTH_LONG).show();
         startSafely(new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS,
-                Uri.parse("package:" + activity.getPackageName())));
+                Uri.parse("package:" + context.getPackageName())));
     }
 
     @Override public void onValueChanged(ControlSliderView slider, float value) {
@@ -391,6 +477,7 @@ final class ControlCenterController implements ControlCenterLayout.Listener, Con
     // ---- State ----
 
     private void refreshAll() {
+        refreshNotifications();
         refreshWifi();
         refreshBluetooth();
         refreshMedia();
@@ -500,7 +587,7 @@ final class ControlCenterController implements ControlCenterLayout.Listener, Con
         playButton.setImageResource(isPlaying(controller) ? R.drawable.ic_track_pause : R.drawable.ic_track_play);
     }
 
-    private static boolean isPlaying(MediaController controller) {
+    static boolean isPlaying(MediaController controller) {
         PlaybackState state = controller.getPlaybackState();
         if (state == null) return false;
         int code = state.getState();
@@ -508,7 +595,7 @@ final class ControlCenterController implements ControlCenterLayout.Listener, Con
                 || code == PlaybackState.STATE_CONNECTING;
     }
 
-    private static String metadataText(MediaMetadata metadata, String... keys) {
+    static String metadataText(MediaMetadata metadata, String... keys) {
         if (metadata == null) return null;
         for (String key : keys) {
             CharSequence value = metadata.getText(key);
@@ -518,7 +605,7 @@ final class ControlCenterController implements ControlCenterLayout.Listener, Con
     }
 
     /** Song cover / video thumbnail: art, then album art, then the session's display icon. */
-    private static Bitmap metadataBitmap(MediaMetadata metadata) {
+    static Bitmap metadataBitmap(MediaMetadata metadata) {
         if (metadata == null) return null;
         for (String key : new String[] { MediaMetadata.METADATA_KEY_ART,
                 MediaMetadata.METADATA_KEY_ALBUM_ART, MediaMetadata.METADATA_KEY_DISPLAY_ICON }) {
@@ -529,7 +616,7 @@ final class ControlCenterController implements ControlCenterLayout.Listener, Con
     }
 
     private String appLabel(String packageName) {
-        PackageManager pm = activity.getPackageManager();
+        PackageManager pm = context.getPackageManager();
         try {
             return pm.getApplicationLabel(pm.getApplicationInfo(packageName, 0)).toString();
         } catch (PackageManager.NameNotFoundException e) {
@@ -541,7 +628,7 @@ final class ControlCenterController implements ControlCenterLayout.Listener, Con
 
     private boolean hasListenerAccess() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-            NotificationManager notifications = activity.getSystemService(NotificationManager.class);
+            NotificationManager notifications = context.getSystemService(NotificationManager.class);
             return notifications != null && notifications.isNotificationListenerAccessGranted(mediaListener);
         }
         String enabled = Settings.Secure.getString(resolver, "enabled_notification_listeners");
@@ -634,9 +721,9 @@ final class ControlCenterController implements ControlCenterLayout.Listener, Con
             filter.addAction(BluetoothAdapter.ACTION_STATE_CHANGED);
             filter.addAction(VOLUME_CHANGED_ACTION);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                activity.registerReceiver(stateReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+                context.registerReceiver(stateReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
             } else {
-                activity.registerReceiver(stateReceiver, filter);
+                context.registerReceiver(stateReceiver, filter);
             }
             receiverRegistered = true;
         }
@@ -665,6 +752,10 @@ final class ControlCenterController implements ControlCenterLayout.Listener, Con
         }
 
         trackSessions();
+        if (!notificationsTracked) {
+            MediaListenerService.addListener(notificationListener);
+            notificationsTracked = true;
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && audio != null && playbackCallback == null) {
             AudioManager.AudioPlaybackCallback callback = new AudioManager.AudioPlaybackCallback() {
                 @Override public void onPlaybackConfigChanged(List<AudioPlaybackConfiguration> configs) {
@@ -679,7 +770,7 @@ final class ControlCenterController implements ControlCenterLayout.Listener, Con
 
     private void unregisterUpdates() {
         if (receiverRegistered) {
-            activity.unregisterReceiver(stateReceiver);
+            context.unregisterReceiver(stateReceiver);
             receiverRegistered = false;
         }
         resolver.unregisterContentObserver(brightnessObserver);
@@ -694,7 +785,221 @@ final class ControlCenterController implements ControlCenterLayout.Listener, Con
             playbackCallback = null;
         }
         untrackSessions();
+        if (notificationsTracked) {
+            MediaListenerService.removeListener(notificationListener);
+            notificationsTracked = false;
+        }
         mainHandler.removeCallbacksAndMessages(null);
+    }
+
+    // ---- Notification Center ----
+
+    void setCardDecorator(CardDecorator decorator) {
+        cardDecorator = decorator;
+    }
+
+    private void scheduleNotificationRefresh() {
+        if (!open) return;
+        mainHandler.removeCallbacks(refreshNotifications);
+        mainHandler.post(refreshNotifications);
+    }
+
+    /** Rebuilds the cards: newest first, only notifications a person would swipe away. */
+    private void refreshNotifications() {
+        notificationList.removeAllViews();
+        boolean access = MediaListenerService.hasAccess(context);
+        List<StatusBarNotification> shown = new ArrayList<>();
+        if (access) {
+            for (StatusBarNotification notification : MediaListenerService.active()) {
+                if (isListed(notification)) shown.add(notification);
+            }
+            shown.sort((a, b) -> Long.compare(b.getPostTime(), a.getPostTime()));
+        }
+        int gap = scale.px(10);
+        for (int index = 0; index < shown.size() && index < MAX_NOTIFICATIONS; index++) {
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            params.bottomMargin = gap;
+            notificationList.addView(notificationCard(shown.get(index)), params);
+        }
+        boolean empty = shown.isEmpty();
+        notificationEmpty.setVisibility(empty ? View.VISIBLE : View.GONE);
+        notificationEmpty.setText(access ? R.string.notification_none : R.string.notification_access_off);
+        if (access) {
+            notificationEmpty.setOnClickListener(null);
+            notificationEmpty.setClickable(false);
+        } else {
+            notificationEmpty.setOnClickListener(view ->
+                    MediaListenerService.requestAccess(context, this::scheduleNotificationRefresh));
+        }
+        clearAll.setVisibility(empty ? View.INVISIBLE : View.VISIBLE);
+    }
+
+    private boolean isListed(StatusBarNotification posted) {
+        Notification notification = posted.getNotification();
+        if (posted.isOngoing() || !posted.isClearable()) return false;
+        if ((notification.flags & Notification.FLAG_GROUP_SUMMARY) != 0) return false;
+        if (context.getPackageName().equals(posted.getPackageName())) return false;
+        CharSequence title = notification.extras.getCharSequence(Notification.EXTRA_TITLE);
+        CharSequence text = notification.extras.getCharSequence(Notification.EXTRA_TEXT);
+        return !TextUtils.isEmpty(title) || !TextUtils.isEmpty(text);
+    }
+
+    /** App icon, app name and time, then the title and up to three lines of text. */
+    private View notificationCard(StatusBarNotification posted) {
+        Notification notification = posted.getNotification();
+        LinearLayout card = new LinearLayout(context);
+        card.setOrientation(LinearLayout.VERTICAL);
+        int pad = scale.px(16);
+        card.setPadding(pad, scale.px(14), pad, scale.px(16));
+        float radius = scale.px(CARD_RADIUS);
+        // Without a blurred backdrop (over other apps) see-through cards would be unreadable.
+        int[] colors = blur != null
+                ? new int[] { context.getColor(R.color.control_glass_top), context.getColor(R.color.control_glass_bottom) }
+                : new int[] { 0xF2343438, 0xF5242426 };
+        GradientDrawable background = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, colors);
+        background.setCornerRadius(radius);
+        background.setStroke(Math.max(1, scale.dp(1)), 0x2EFFFFFF);
+        card.setBackground(background);
+        card.setClickable(true);
+
+        LinearLayout header = new LinearLayout(context);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView icon = new ImageView(context);
+        icon.setImageDrawable(appIcon(posted.getPackageName()));
+        header.addView(icon, new LinearLayout.LayoutParams(scale.px(20), scale.px(20)));
+        TextView app = cardText(appLabel(posted.getPackageName()), 12, 0xB3FFFFFF, false, 1);
+        app.setPadding(scale.px(8), 0, scale.px(8), 0);
+        header.addView(app, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        header.addView(cardText(postedAgo(posted.getPostTime()), 12, 0xB3FFFFFF, false, 1));
+        card.addView(header);
+
+        CharSequence title = notification.extras.getCharSequence(Notification.EXTRA_TITLE);
+        CharSequence text = notification.extras.getCharSequence(Notification.EXTRA_TEXT);
+        if (!TextUtils.isEmpty(title)) {
+            TextView titleView = cardText(title, 15, Color.WHITE, true, 1);
+            titleView.setPadding(0, scale.px(8), 0, 0);
+            card.addView(titleView);
+        }
+        if (!TextUtils.isEmpty(text)) {
+            TextView textView = cardText(text, 14, 0xE6FFFFFF, false, 3);
+            textView.setPadding(0, scale.px(3), 0, 0);
+            card.addView(textView);
+        }
+
+        card.setOnClickListener(view -> {
+            boolean sent = MediaListenerService.send(context, notification.contentIntent);
+            if (sent && (notification.flags & Notification.FLAG_AUTO_CANCEL) != 0) {
+                MediaListenerService.dismiss(posted.getKey());
+            }
+            close();
+        });
+        card.setOnTouchListener(new SwipeToDismiss(posted.getKey()));
+        if (cardDecorator != null) cardDecorator.decorate(card, radius);
+        return card;
+    }
+
+    /** Drag a card sideways; past a third of its width it flies off and is dismissed. */
+    private final class SwipeToDismiss implements View.OnTouchListener {
+        private final String key;
+        private float downX;
+        private float downY;
+        private boolean dragging;
+
+        SwipeToDismiss(String key) {
+            this.key = key;
+        }
+
+        @SuppressLint("ClickableViewAccessibility")
+        @Override public boolean onTouch(View card, MotionEvent event) {
+            float dx = event.getRawX() - downX;
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    downX = event.getRawX();
+                    downY = event.getRawY();
+                    dragging = false;
+                    card.animate().cancel();
+                    return false; // the card still gets its press and click
+                case MotionEvent.ACTION_MOVE:
+                    float dy = event.getRawY() - downY;
+                    if (!dragging && Math.abs(dx) > touchSlop && Math.abs(dx) > Math.abs(dy)) {
+                        dragging = true;
+                        card.getParent().requestDisallowInterceptTouchEvent(true);
+                        MotionEvent cancel = MotionEvent.obtain(event);
+                        cancel.setAction(MotionEvent.ACTION_CANCEL);
+                        card.onTouchEvent(cancel); // no click after a drag
+                        cancel.recycle();
+                    }
+                    if (!dragging) return false;
+                    card.setTranslationX(dx);
+                    card.setAlpha(1f - Math.min(1f, Math.abs(dx) / card.getWidth()) * 0.7f);
+                    return true;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    if (!dragging) return false;
+                    dragging = false;
+                    boolean dismiss = event.getActionMasked() == MotionEvent.ACTION_UP
+                            && Math.abs(dx) > card.getWidth() * DISMISS_FRACTION;
+                    if (dismiss) {
+                        card.animate().translationX(Math.signum(dx) * card.getWidth()).alpha(0f)
+                                .setDuration(180).setInterpolator(new AccelerateInterpolator())
+                                .withEndAction(() -> {
+                                    notificationList.removeView(card);
+                                    MediaListenerService.dismiss(key);
+                                }).start();
+                    } else {
+                        card.animate().translationX(0f).alpha(1f).setDuration(220)
+                                .setInterpolator(new OvershootInterpolator(1.2f)).start();
+                    }
+                    return true;
+                default:
+                    return false;
+            }
+        }
+    }
+
+    /** The cards slide away one after another, then everything clearable is dismissed. */
+    private void clearAllNotifications() {
+        int count = notificationList.getChildCount();
+        for (int index = 0; index < count; index++) {
+            View card = notificationList.getChildAt(index);
+            card.animate().translationX(-card.getWidth()).alpha(0f)
+                    .setStartDelay(index * 35L).setDuration(200)
+                    .setInterpolator(new AccelerateInterpolator()).start();
+        }
+        mainHandler.postDelayed(() -> {
+            MediaListenerService.dismissAll();
+            refreshNotifications();
+        }, count * 35L + 220);
+    }
+
+    private String postedAgo(long postTime) {
+        long now = System.currentTimeMillis();
+        if (now - postTime < DateUtils.MINUTE_IN_MILLIS) return context.getString(R.string.notification_now);
+        return DateUtils.getRelativeTimeSpanString(postTime, now, DateUtils.MINUTE_IN_MILLIS,
+                DateUtils.FORMAT_ABBREV_RELATIVE).toString();
+    }
+
+    private Drawable appIcon(String packageName) {
+        try {
+            return context.getPackageManager().getApplicationIcon(packageName);
+        } catch (PackageManager.NameNotFoundException e) {
+            return null;
+        }
+    }
+
+    private TextView cardText(CharSequence text, float sizeDesign, int color, boolean bold, int maxLines) {
+        TextView view = new TextView(context);
+        view.setText(text);
+        view.setTextColor(color);
+        view.setTextSize(TypedValue.COMPLEX_UNIT_PX, scale.px(sizeDesign));
+        view.setMaxLines(maxLines);
+        view.setEllipsize(TextUtils.TruncateAt.END);
+        view.setIncludeFontPadding(false);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            view.setTypeface(context.getResources().getFont(R.font.inter), bold ? Typeface.BOLD : Typeface.NORMAL);
+        }
+        return view;
     }
 
     // ---- Actions ----
@@ -794,24 +1099,37 @@ final class ControlCenterController implements ControlCenterLayout.Listener, Con
         });
     }
 
+    /** Over other apps the panel gets out of the way of the screen it opens. */
     private void startSafely(Intent intent) {
+        if (overApps) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         try {
-            activity.startActivity(intent);
-        } catch (ActivityNotFoundException | SecurityException ignored) { }
+            context.startActivity(intent);
+        } catch (ActivityNotFoundException | SecurityException ignored) {
+            return;
+        }
+        if (overApps) close();
     }
 
+    /** Back closes the panel. Uses the dispatcher of the window the panel is in (the overlay
+     *  window may not be attached yet when it opens, so it waits for that). */
     private void registerBack() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || backCallback != null) return;
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || backCallback != null || !open) return;
+        OnBackInvokedDispatcher dispatcher = root.findOnBackInvokedDispatcher();
+        if (dispatcher == null) {
+            root.post(this::registerBack); // runs once the view is attached
+            return;
+        }
         OnBackInvokedCallback callback = this::close;
-        activity.getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
-                OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback);
+        dispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_OVERLAY, callback);
         backCallback = callback;
+        backDispatcher = dispatcher;
     }
 
     private void unregisterBack() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || backCallback == null) return;
-        activity.getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(
+        ((OnBackInvokedDispatcher) backDispatcher).unregisterOnBackInvokedCallback(
                 (OnBackInvokedCallback) backCallback);
         backCallback = null;
+        backDispatcher = null;
     }
 }

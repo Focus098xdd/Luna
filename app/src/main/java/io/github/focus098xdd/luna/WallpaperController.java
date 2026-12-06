@@ -117,6 +117,20 @@ final class WallpaperController {
         homeScrim.setVisibility(visibility);
         launchpadWallpaper.setVisibility(visibility);
         launchpadScrim.setVisibility(visibility);
+        updateGlassBackdrop(wallpaper);
+    }
+
+    /** Liquid Glass samples the wallpaper where the home wallpaper view shows it (after layout). */
+    private void updateGlassBackdrop(Bitmap wallpaper) {
+        if (!LiquidGlass.isSupported()) return;
+        View frame = (View) homeWallpaper.getParent();
+        frame.post(() -> {
+            if (activity.isDestroyed()) return;
+            int[] location = new int[2];
+            frame.getLocationOnScreen(location);
+            LiquidGlass.setWallpaper(wallpaper, activity.getColor(R.color.home_background),
+                    location[0], location[1], frame.getWidth(), frame.getHeight());
+        });
     }
 
     /** The system photo picker (Android 11+ with the update), else the document picker. */

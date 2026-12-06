@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Luna app icon below API 26 (no adaptive icons): ic_launchpad on a rounded square. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="128dp"
+    android:height="128dp"
+    android:viewportWidth="128"
+    android:viewportHeight="128">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M28,0h72a28,28 0,0 1,28,28v72a28,28 0,0 1,-28,28h-72a28,28 0,0 1,-28,-28v-72a28,28 0,0 1,28,-28z" />
+    <!-- Search bar: 96 x 25 at (16, 16), radius 6. -->
+    <path
+        android:fillColor="#FFD9D9D9"
+        android:pathData="M22,16h84a6,6 0,0 1,6,6v13a6,6 0,0 1,-6,6h-84a6,6 0,0 1,-6,-6v-13a6,6 0,0 1,6,-6z" />
+    <!-- Magnifier: 8 px ring at (22, 24) with a 1 px stroke, handle at 45 degrees. -->
+    <path
+        android:pathData="M22.5,28a3.5,3.5 0,1 0,7 0a3.5,3.5 0,1 0,-7 0z"
+        android:strokeWidth="1"
+        android:strokeColor="#FFFFFFFF" />
+    <path
+        android:pathData="M29.4,31.4L31,33"
+        android:strokeLineCap="round"
+        android:strokeWidth="1.4"
+        android:strokeColor="#FFFFFFFF" />
+    <!-- Tiles: 25 x 25, radius 6, columns at x = 17 / 52 / 87, rows at y = 51 / 86. -->
+    <path android:pathData="M23,51h13a6,6 0,0 1,6,6v13a6,6 0,0 1,-6,6h-13a6,6 0,0 1,-6,-6v-13a6,6 0,0 1,6,-6z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endColor="#FFFF8800"
+                android:endX="42"
+                android:endY="76"
+                android:startColor="#FFFFBC70"
+                android:startX="17"
+                android:startY="51"
+                android:type="linear" />
+        </aapt:attr>
+    </path>
+    <path android:pathData="M58,51h13a6,6 0,0 1,6,6v13a6,6 0,0 1,-6,6h-13a6,6 0,0 1,-6,-6v-13a6,6 0,0 1,6,-6z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endColor="#FFFD69FF"
+                android:endX="77"
+                android:endY="76"
+                android:startColor="#FFFEA9FF"
+                android:startX="52"
+                android:startY="51"
+                android:type="linear" />
+        </aapt:attr>
+    </path>
+    <path android:pathData="M93,51h13a6,6 0,0 1,6,6v13a6,6 0,0 1,-6,6h-13a6,6 0,0 1,-6,-6v-13a6,6 0,0 1,6,-6z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endColor="#FF00FF6A"
+                android:endX="112"
+                android:endY="76"
+                android:startColor="#FFA6FFCB"
+                android:startX="87"
+                android:startY="51"
+                android:type="linear" />
+        </aapt:attr>
+    </path>
+    <path android:pathData="M23,86h13a6,6 0,0 1,6,6v13a6,6 0,0 1,-6,6h-13a6,6 0,0 1,-6,-6v-13a6,6 0,0 1,6,-6z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endColor="#FF8800FF"
+                android:endX="42"
+                android:endY="111"
+                android:startColor="#FFD09AFF"
+                android:startX="17"
+                android:startY="86"
+                android:type="linear" />
+        </aapt:attr>
+    </path>
+    <path android:pathData="M58,86h13a6,6 0,0 1,6,6v13a6,6 0,0 1,-6,6h-13a6,6 0,0 1,-6,-6v-13a6,6 0,0 1,6,-6z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endColor="#FF00B2FF"
+                android:endX="77"
+                android:endY="111"
+                android:startColor="#FFACE6FF"
+                android:startX="52"
+                android:startY="86"
+                android:type="linear" />
+        </aapt:attr>
+    </path>
+    <path android:pathData="M93,86h13a6,6 0,0 1,6,6v13a6,6 0,0 1,-6,6h-13a6,6 0,0 1,-6,-6v-13a6,6 0,0 1,6,-6z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endColor="#FFCDCDCD"
+                android:endX="112"
+                android:endY="111"
+                android:startColor="#FFE8E8E8"
+                android:startX="87"
+                android:startY="86"
+                android:type="linear" />
+        </aapt:attr>
+    </path>
+</vector>

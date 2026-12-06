@@ -9,10 +9,16 @@ import android.graphics.RectF;
 import android.graphics.drawable.AdaptiveIconDrawable;
 import android.graphics.drawable.Drawable;
 import android.os.Build;
+import android.text.TextPaint;
+import android.text.TextUtils;
 import android.util.AttributeSet;
 import android.view.View;
 
-/** Renders package icon resources with Luna's own configurable mask. */
+/**
+ * Renders package icon resources with Luna's own configurable mask. With a label
+ * ({@link #setLabel}, used on the home grid) the icon sits at the top and the app name is
+ * drawn centred underneath it in white with a soft shadow, like iOS.
+ */
 public class AppIconView extends View {
     public enum MaskShape { ROUNDED_SQUARE, CIRCLE, SQUARE }
 
@@ -28,6 +34,9 @@ public class AppIconView extends View {
     private final Path maskPath = new Path();
     private final Rect tileBounds = new Rect();
     private final Paint pressedPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final TextPaint labelPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+    private CharSequence label;
+    private float labelGapPx;
 
     public AppIconView(Context context) {
         super(context);
@@ -59,6 +68,25 @@ public class AppIconView extends View {
         maskShape = shape == null ? MaskShape.ROUNDED_SQUARE : shape;
         this.cornerRadiusPx = Math.max(0f, cornerRadiusPx);
         invalidate();
+    }
+
+    /** Shows {@code text} under the icon ({@code null} = icon only, centred in the view). */
+    public void setLabel(CharSequence text, float textSizePx, float gapPx) {
+        label = text;
+        labelGapPx = gapPx;
+        labelPaint.setTextSize(textSizePx);
+        labelPaint.setColor(0xFFFFFFFF);
+        labelPaint.setTextAlign(Paint.Align.CENTER);
+        labelPaint.setShadowLayer(textSizePx * 0.25f, 0f, textSizePx * 0.06f, 0x80000000);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            labelPaint.setTypeface(getResources().getFont(R.font.inter));
+        }
+        invalidate();
+    }
+
+    /** Extra height a label of {@code textSizePx} needs below the icon. */
+    static int labelHeight(float textSizePx, float gapPx) {
+        return Math.round(gapPx + textSizePx * 1.35f);
     }
 
     public void setRenderedIconSizePx(int sizePx) {
@@ -101,6 +129,32 @@ public class AppIconView extends View {
         }
         if (isPressed()) canvas.drawPath(maskPath, pressedPaint);
         canvas.restoreToCount(save);
+        drawLabel(canvas);
+    }
+
+    /**
+     * The touchable part: the icon tile plus, with a label, the name under it (as wide as the
+     * text, at least the tile). Returns false if the view has no room.
+     */
+    public boolean computeHitBounds(Rect out) {
+        if (!computeTileBounds(out)) return false;
+        if (TextUtils.isEmpty(label)) return true;
+        float available = getWidth() - getPaddingLeft() - getPaddingRight();
+        float textWidth = Math.min(available, labelPaint.measureText(label, 0, label.length()));
+        float centerX = getPaddingLeft() + available / 2f;
+        out.left = Math.min(out.left, Math.round(centerX - textWidth / 2f));
+        out.right = Math.max(out.right, Math.round(centerX + textWidth / 2f));
+        out.bottom += labelHeight(labelPaint.getTextSize(), labelGapPx);
+        return true;
+    }
+
+    private void drawLabel(Canvas canvas) {
+        if (TextUtils.isEmpty(label)) return;
+        float available = getWidth() - getPaddingLeft() - getPaddingRight();
+        CharSequence shown = TextUtils.ellipsize(label, labelPaint, available, TextUtils.TruncateAt.END);
+        float centerX = getPaddingLeft() + available / 2f;
+        float baseline = tileBounds.bottom + labelGapPx - labelPaint.ascent();
+        canvas.drawText(shown, 0, shown.length(), centerX, baseline, labelPaint);
     }
 
     /**
@@ -117,7 +171,8 @@ public class AppIconView extends View {
         int size = Math.min(contentWidth, contentHeight);
         if (renderedIconSizePx > 0) size = Math.min(size, renderedIconSizePx);
         int left = contentLeft + (contentWidth - size) / 2;
-        int top = contentTop + (contentHeight - size) / 2;
+        // With a label the icon sits at the top and the name goes underneath.
+        int top = label != null ? contentTop : contentTop + (contentHeight - size) / 2;
         out.set(left, top, left + size, top + size);
         return true;
     }

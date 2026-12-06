@@ -49,11 +49,16 @@ final class LaunchpadController implements LaunchpadLayout.Listener {
         emptyMessage = root.findViewById(R.id.launchpad_empty);
         ViewFlipper pages = root.findViewById(R.id.launchpad_pages);
         LinearLayout pageDots = root.findViewById(R.id.launchpad_page_dots);
+        // Each icon has its name underneath, like the home grid (same sizes).
+        float labelSize = scale.px(HomeScreenController.HOME_LABEL_TEXT);
+        float labelGap = scale.px(HomeScreenController.HOME_LABEL_GAP);
         pager = new AppGridPager(activity, pages, pageDots, scale, icons, app -> {
             AppIconView icon = icons.createAppIcon(app, this::hideImmediately);
+            icon.setLabel(app.label, labelSize, labelGap);
             editor.attachLaunchpadIcon(icon, app);
             return icon;
         });
+        pager.setCellHeight(icons.iconSizePx() + AppIconView.labelHeight(labelSize, labelGap));
 
         root.setListener(this);
         search.addTextChangedListener(new TextWatcher() {
