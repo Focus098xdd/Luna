@@ -454,10 +454,10 @@ public class AssistiveTouchService extends AccessibilityService {
         boolean modernActions = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P;
         addRow(grid,
                 item(R.drawable.ic_at_notifications, R.string.at_notifications,
-                        () -> closeThen(() -> performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS))),
+                        () -> closeThen(() -> openControlCenter(true))),
                 controlCenter
                         ? item(R.drawable.ic_at_control_center, R.string.at_control_center,
-                                () -> closeThen(this::openControlCenter))
+                                () -> closeThen(() -> openControlCenter(false)))
                         : item(R.drawable.ic_at_control_center, R.string.at_quick_settings,
                                 () -> closeThen(() -> performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS))),
                 modernActions
@@ -550,7 +550,11 @@ public class AssistiveTouchService extends AccessibilityService {
      * overlay. Focusable (unlike the button), so it gets Back. Styled with Luna's own theme,
      * sized on the same 1200-wide design canvas as the home screen.
      */
-    private void openControlCenter() {
+    /**
+     * {@code notificationsOnly}: just Luna's Notification Center (the control center's
+     * notification column, centred), for the Notifications item.
+     */
+    private void openControlCenter(boolean notificationsOnly) {
         if (controlCenter != null) return;
         Context themed = new ContextThemeWrapper(
                 createConfigurationContext(LunaTheme.override(this)), R.style.Theme_Luna);
@@ -558,6 +562,7 @@ public class AssistiveTouchService extends AccessibilityService {
                 .inflate(R.layout.control_center, null, false);
         DesignScale scale = new DesignScale(themed);
         scale.scaleInflatedTree(root);
+        if (notificationsOnly) showNotificationsOnly(root, scale);
 
         WindowManager.LayoutParams params = new WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
@@ -589,6 +594,17 @@ public class AssistiveTouchService extends AccessibilityService {
         controlCenterOpenedAt = SystemClock.uptimeMillis();
         controller.open();
         if (button != null) button.setVisibility(View.INVISIBLE); // hidden like on iOS
+    }
+
+    private static void showNotificationsOnly(ControlCenterLayout root, DesignScale scale) {
+        int[] modules = { R.id.control_wifi, R.id.control_bluetooth, R.id.control_media,
+                R.id.control_brightness_module, R.id.control_volume_module };
+        for (int id : modules) root.findViewById(id).setVisibility(View.GONE);
+        View column = root.findViewById(R.id.control_notifications);
+        FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) column.getLayoutParams();
+        params.setMarginStart(Math.round((DesignScale.DESIGN_WIDTH * scale.factor() - params.width) / 2f));
+        params.leftMargin = params.getMarginStart();
+        column.setLayoutParams(params);
     }
 
     /** Takes the control center window down at once (no animation). */
