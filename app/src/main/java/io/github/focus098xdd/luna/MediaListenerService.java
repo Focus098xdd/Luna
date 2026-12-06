@@ -12,6 +12,8 @@ import android.provider.Settings;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
 
+import io.github.focus098xdd.luna.system.RootShell;
+
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
@@ -25,32 +27,39 @@ import java.util.concurrent.CopyOnWriteArrayList;
  */
 public class MediaListenerService extends NotificationListenerService {
     /** Receives listener events on the main thread while registered. */
-    interface Listener {
+    public interface Listener {
+        /** The listener (re)connected; notifications and sessions can be read now. */
         default void onListenerConnected() { }
 
+        /** A notification was posted or updated. */
         default void onNotificationPosted(StatusBarNotification notification, RankingMap ranking) { }
 
+        /** A notification was removed. */
         default void onNotificationRemoved(StatusBarNotification notification) { }
     }
 
     private static final List<Listener> listeners = new CopyOnWriteArrayList<>();
     private static MediaListenerService connected;
 
-    static ComponentName component(Context context) {
+    /** This listener's component, as granted in Notification access. */
+    public static ComponentName component(Context context) {
         return new ComponentName(context, MediaListenerService.class);
     }
 
-    static void addListener(Listener listener) {
+    /** Starts delivering events to listener (and tells it right away if already connected). */
+    public static void addListener(Listener listener) {
         if (listeners.contains(listener)) return;
         listeners.add(listener);
         if (connected != null) listener.onListenerConnected();
     }
 
-    static void removeListener(Listener listener) {
+    /** Stops delivering events to listener. */
+    public static void removeListener(Listener listener) {
         listeners.remove(listener);
     }
 
-    static boolean hasAccess(Context context) {
+    /** True if Luna's notification listener has been granted Notification access. */
+    public static boolean hasAccess(Context context) {
         ComponentName self = component(context);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             NotificationManager notifications = context.getSystemService(NotificationManager.class);
@@ -61,7 +70,7 @@ public class MediaListenerService extends NotificationListenerService {
     }
 
     /** Turns access on through root; without root, opens the system's access screen. */
-    static void requestAccess(Context context, Runnable onGranted) {
+    public static void requestAccess(Context context, Runnable onGranted) {
         RootShell.run("cmd notification allow_listener " + component(context).flattenToString(),
                 (success, output) -> {
                     if (hasAccess(context)) {
@@ -77,12 +86,12 @@ public class MediaListenerService extends NotificationListenerService {
     }
 
     /** Root only: nothing happens on screen if it fails (Luna Settings offers the system screen). */
-    static void requestAccessQuietly(Context context) {
+    public static void requestAccessQuietly(Context context) {
         RootShell.run("cmd notification allow_listener " + component(context).flattenToString(), (s, o) -> { });
     }
 
     /** The notifications on the device now (empty while the listener isn't connected). */
-    static StatusBarNotification[] active() {
+    public static StatusBarNotification[] active() {
         MediaListenerService service = connected;
         if (service == null) return new StatusBarNotification[0];
         try {
@@ -93,7 +102,8 @@ public class MediaListenerService extends NotificationListenerService {
         }
     }
 
-    static void dismiss(String key) {
+    /** Dismisses one notification by its key, like swiping it away. */
+    public static void dismiss(String key) {
         MediaListenerService service = connected;
         if (service == null) return;
         try {
@@ -102,7 +112,7 @@ public class MediaListenerService extends NotificationListenerService {
     }
 
     /** Dismisses everything that can be dismissed (like swiping each one away). */
-    static void dismissAll() {
+    public static void dismissAll() {
         MediaListenerService service = connected;
         if (service == null) return;
         try {
@@ -112,7 +122,7 @@ public class MediaListenerService extends NotificationListenerService {
 
     /** Sends an app's PendingIntent, letting it start its activity from here (Android 14+ opt-in). */
     @SuppressWarnings("deprecation") // MODE_BACKGROUND_ACTIVITY_START_ALLOWED: the API 34 constant
-    static boolean send(Context context, PendingIntent intent) {
+    public static boolean send(Context context, PendingIntent intent) {
         if (intent == null) return false;
         Bundle options = null;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -127,19 +137,23 @@ public class MediaListenerService extends NotificationListenerService {
         }
     }
 
+    /** Bound by the system: remembers this instance and tells the listeners. */
     @Override public void onListenerConnected() {
         connected = this;
         for (Listener listener : listeners) listener.onListenerConnected();
     }
 
+    /** Unbound by the system: forgets this instance. */
     @Override public void onListenerDisconnected() {
         if (connected == this) connected = null;
     }
 
+    /** Forwards a new or updated notification to the listeners. */
     @Override public void onNotificationPosted(StatusBarNotification notification, RankingMap ranking) {
         for (Listener listener : listeners) listener.onNotificationPosted(notification, ranking);
     }
 
+    /** Forwards a removed notification to the listeners. */
     @Override public void onNotificationRemoved(StatusBarNotification notification, RankingMap ranking) {
         for (Listener listener : listeners) listener.onNotificationRemoved(notification);
     }

@@ -9,6 +9,16 @@
     <uses-permission
         android:name="android.permission.BLUETOOTH"
         android:maxSdkVersion="30" />
+    <!-- Control center Bluetooth selector: paired devices, scanning for and pairing new ones.
+         Android 12+ runtime permissions; Luna grants them through root (pm grant). -->
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission
+        android:name="android.permission.BLUETOOTH_SCAN"
+        android:usesPermissionFlags="neverForLocation"
+        tools:targetApi="s" />
+    <uses-permission
+        android:name="android.permission.BLUETOOTH_ADMIN"
+        android:maxSdkVersion="30" />
     <!-- Control center brightness slider. Granted by the user in
          "Modify system settings"; Luna opens that screen on first use. -->
     <uses-permission

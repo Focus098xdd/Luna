@@ -29,6 +29,10 @@ android {
         sourceCompatibility JavaVersion.VERSION_11
         targetCompatibility JavaVersion.VERSION_11
     }
+    testOptions {
+        // JVM unit tests touch classes whose static setup calls Android stubs (e.g. new Matrix()).
+        unitTests.returnDefaultValues = true
+    }
 }
 
 dependencies {

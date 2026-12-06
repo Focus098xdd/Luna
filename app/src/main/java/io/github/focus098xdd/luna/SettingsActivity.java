@@ -27,6 +27,16 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import io.github.focus098xdd.luna.controlcenter.ControlCenterController;
+import io.github.focus098xdd.luna.glass.LiquidGlass;
+import io.github.focus098xdd.luna.home.HomeLayoutStore;
+import io.github.focus098xdd.luna.overlay.DynamicIsland;
+import io.github.focus098xdd.luna.settings.SettingsUi;
+import io.github.focus098xdd.luna.ui.IosContextMenu;
+import io.github.focus098xdd.luna.ui.LunaTheme;
+import io.github.focus098xdd.luna.wallpaper.WallpaperController;
+import io.github.focus098xdd.luna.wallpaper.WallpaperStore;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -75,15 +85,18 @@ public class SettingsActivity extends Activity {
         return context.getSharedPreferences(PREFS, MODE_PRIVATE).getLong(KEY_CHANGED, 0L);
     }
 
+    /** Bumps the change stamp so the home screen recreates itself when it resumes. */
     private void markChanged() {
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putLong(KEY_CHANGED, System.currentTimeMillis()).apply();
     }
 
+    /** Applies Luna's own light / dark theme to this activity. */
     @Override protected void attachBaseContext(Context base) {
         super.attachBaseContext(base);
         applyOverrideConfiguration(LunaTheme.override(base));
     }
 
+    /** Builds the two-pane layout (sidebar + detail) and shows the remembered section. */
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         ui = new SettingsUi(this);
@@ -115,6 +128,7 @@ public class SettingsActivity extends Activity {
         select(section, false);
     }
 
+    /** Rebuilds sections whose state can change outside this screen. */
     @Override protected void onResume() {
         super.onResume();
         // AssistiveTouch, notification access and the default home app can change outside this screen.
@@ -123,11 +137,13 @@ public class SettingsActivity extends Activity {
         }
     }
 
+    /** Remembers the open section across recreation. */
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
         state.putInt(STATE_SECTION, section);
     }
 
+    /** Colours the system bars and makes the window immersive. */
     private void configureWindow() {
         Window window = getWindow();
         window.setStatusBarColor(ui.background);
@@ -142,6 +158,7 @@ public class SettingsActivity extends Activity {
 
     // ---- Sidebar ----
 
+    /** The left column: large title, Luna card and the grouped section rows. */
     private View buildSidebar() {
         LinearLayout column = new LinearLayout(this);
         column.setOrientation(LinearLayout.VERTICAL);
@@ -176,6 +193,7 @@ public class SettingsActivity extends Activity {
         return column;
     }
 
+    /** Adds one rounded group of section rows to the sidebar. */
     private void addSidebarGroup(LinearLayout column, int[] sections) {
         View spacer = new View(this);
         column.addView(spacer, new LinearLayout.LayoutParams(1, ui.dp(28)));
@@ -195,6 +213,7 @@ public class SettingsActivity extends Activity {
         column.addView(group, ui.groupParams());
     }
 
+    /** The title text view inside a sidebar row (to recolour it when selected). */
     private static TextView findTitle(ViewGroup row) {
         for (int index = 0; index < row.getChildCount(); index++) {
             if (row.getChildAt(index) instanceof TextView) return (TextView) row.getChildAt(index);
@@ -202,6 +221,7 @@ public class SettingsActivity extends Activity {
         return null;
     }
 
+    /** The title string of a section. */
     private static int sectionTitle(int item) {
         switch (item) {
             case APPEARANCE: return R.string.settings_appearance;
@@ -215,6 +235,7 @@ public class SettingsActivity extends Activity {
         }
     }
 
+    /** The tile icon of a section. */
     private static int sectionIcon(int item) {
         switch (item) {
             case APPEARANCE: return R.drawable.ic_control_brightness;
@@ -228,6 +249,7 @@ public class SettingsActivity extends Activity {
         }
     }
 
+    /** The tile colour of a section. */
     private static int sectionColor(int item) {
         switch (item) {
             case APPEARANCE: return BLUE;
@@ -274,6 +296,7 @@ public class SettingsActivity extends Activity {
         }
     }
 
+    /** Adds a rounded group to the detail pane with an optional header and footer. */
     private void addGroup(CharSequence header, LinearLayout group, CharSequence footer) {
         if (header != null) {
             detail.addView(ui.header(header));
@@ -287,6 +310,7 @@ public class SettingsActivity extends Activity {
 
     // ---- Appearance ----
 
+    /** Appearance: light / dark previews and the Liquid Glass switch. */
     private void buildAppearance() {
         LinearLayout group = ui.group();
         LinearLayout options = new LinearLayout(this);
@@ -370,6 +394,7 @@ public class SettingsActivity extends Activity {
 
     // ---- Home Screen & Dock ----
 
+    /** Home Screen and Dock: the reset layout action. */
     private void buildHomeScreen() {
         LinearLayout layout = ui.group();
         ui.addRow(layout, ui.actionRow(getString(R.string.settings_reset_layout), true, this::confirmReset),
@@ -377,6 +402,7 @@ public class SettingsActivity extends Activity {
         addGroup(null, layout, getString(R.string.settings_reset_layout_footer));
     }
 
+    /** Asks before resetting the home screen layout, then resets it. */
     private void confirmReset() {
         new AlertDialog.Builder(this)
                 .setTitle(R.string.settings_reset_confirm_title)
@@ -391,6 +417,7 @@ public class SettingsActivity extends Activity {
 
     // ---- Wallpaper ----
 
+    /** Wallpaper: current preview, choose / remove, and the recent wallpapers strip. */
     private void buildWallpaper() {
         WallpaperStore store = new WallpaperStore(this);
         LinearLayout previewGroup = ui.group();
@@ -489,6 +516,7 @@ public class SettingsActivity extends Activity {
         return frame;
     }
 
+    /** Opens the photo picker for a new wallpaper. */
     @SuppressWarnings("deprecation") // Plain Activity has no ActivityResult API.
     private void pickWallpaper() {
         try {
@@ -498,6 +526,7 @@ public class SettingsActivity extends Activity {
         }
     }
 
+    /** Imports the picked photo as the new wallpaper. */
     @SuppressWarnings("deprecation")
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         if (requestCode != REQUEST_PICK_WALLPAPER) {
@@ -522,6 +551,7 @@ public class SettingsActivity extends Activity {
 
     // ---- Control Center ----
 
+    /** Control Center: whether it is available (root) and how to open it. */
     private void buildControlCenter() {
         LinearLayout group = ui.group();
         String status = getString(ControlCenterController.isAvailable()
@@ -532,6 +562,7 @@ public class SettingsActivity extends Activity {
 
     // ---- AssistiveTouch ----
 
+    /** AssistiveTouch: the floating button's switch. */
     private void buildAssistiveTouch() {
         LinearLayout group = ui.group();
         ui.addRow(group, ui.switchRow(0, 0, getString(R.string.assistive_touch),
@@ -542,6 +573,7 @@ public class SettingsActivity extends Activity {
 
     // ---- Dynamic Island ----
 
+    /** Dynamic Island: main switch, what it shows, and notification access. */
     private void buildDynamicIsland() {
         float inset = SettingsUi.inset(false);
         LinearLayout main = ui.group();
@@ -568,6 +600,7 @@ public class SettingsActivity extends Activity {
         addGroup(null, access, getString(R.string.settings_notification_access_footer));
     }
 
+    /** One Dynamic Island content switch (now playing, charging or notifications). */
     private void addIslandSwitch(LinearLayout group, int titleRes, String key) {
         ui.addRow(group, ui.switchRow(0, 0, getString(titleRes), DynamicIsland.shows(this, key),
                 on -> DynamicIsland.setShows(this, key, on)), SettingsUi.inset(false));
@@ -575,6 +608,7 @@ public class SettingsActivity extends Activity {
 
     // ---- Default Home App ----
 
+    /** Default Home App: the current home app and a shortcut to change it. */
     private void buildDefaultHome() {
         LinearLayout group = ui.group();
         ui.addRow(group, ui.row(0, 0, getString(R.string.settings_current_home), currentHomeLabel(), null),
@@ -589,6 +623,7 @@ public class SettingsActivity extends Activity {
         addGroup(null, group, getString(R.string.settings_default_home_footer));
     }
 
+    /** The name of the current default home app, or a dash if none is chosen. */
     private String currentHomeLabel() {
         Intent home = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
         ResolveInfo info = getPackageManager().resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY);
@@ -599,6 +634,7 @@ public class SettingsActivity extends Activity {
 
     // ---- About ----
 
+    /** About: Luna version, Android version, device model and font. */
     private void buildAbout() {
         LinearLayout group = ui.group();
         String version = "—";

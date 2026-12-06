@@ -16,6 +16,22 @@ import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
 import android.widget.Toast;
+import android.annotation.SuppressLint;
+
+import io.github.focus098xdd.luna.apps.AppIconFactory;
+import io.github.focus098xdd.luna.apps.AppIconView;
+import io.github.focus098xdd.luna.apps.LauncherApp;
+import io.github.focus098xdd.luna.apps.LauncherAppRepository;
+import io.github.focus098xdd.luna.apps.LauncherIconPreferences;
+import io.github.focus098xdd.luna.controlcenter.ControlCenterController;
+import io.github.focus098xdd.luna.glass.LiquidGlass;
+import io.github.focus098xdd.luna.home.HomeEditController;
+import io.github.focus098xdd.luna.home.HomeScreenController;
+import io.github.focus098xdd.luna.launchpad.LaunchpadController;
+import io.github.focus098xdd.luna.ui.DesignScale;
+import io.github.focus098xdd.luna.ui.LunaTheme;
+import io.github.focus098xdd.luna.wallpaper.WallpaperController;
+import io.github.focus098xdd.luna.widgets.WidgetGalleryController;
 
 import java.util.List;
 
@@ -69,6 +85,7 @@ public class MainActivity extends Activity {
         applyOverrideConfiguration(LunaTheme.override(base));
     }
 
+    /** Builds the home screen, dock, launchpad, control center, wallpaper and widget gallery and wires them together. */
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         settingsStamp = SettingsActivity.changeStamp(this);
@@ -122,6 +139,7 @@ public class MainActivity extends Activity {
         if (launcherApps != null) launcherApps.registerCallback(packageCallback, handler);
     }
 
+    /** Stops listening for app installs and drops pending callbacks. */
     @Override protected void onDestroy() {
         LauncherApps launcherApps = getSystemService(LauncherApps.class);
         if (launcherApps != null) launcherApps.unregisterCallback(packageCallback);
@@ -135,6 +153,7 @@ public class MainActivity extends Activity {
         handler.postDelayed(reloadApps, 300);
     }
 
+    /** Re-reads the installed apps (after an install / uninstall) and rebuilds home and launchpad. */
     private void reloadApps() {
         List<LauncherApp> apps = appRepository.getLaunchableApps();
         icons.clearIconCache();
@@ -162,6 +181,7 @@ public class MainActivity extends Activity {
                 } catch (ActivityNotFoundException ignored) { }
             });
 
+    /** Hands the photo picker's result to the wallpaper controller. */
     @SuppressWarnings("deprecation") // Plain Activity has no ActivityResult API.
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         if (wallpaper == null || !wallpaper.onActivityResult(requestCode, resultCode, data)) {
@@ -169,6 +189,7 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** Recreates if Luna Settings changed something, and refreshes the status widget and control center. */
     @Override protected void onResume() {
         super.onResume();
         if (SettingsActivity.changeStamp(this) != settingsStamp) {
@@ -191,6 +212,7 @@ public class MainActivity extends Activity {
 
     /** API 33+ uses the launchpad's OnBackInvokedCallback instead. */
     @SuppressWarnings("deprecation")
+    @SuppressLint("GestureBackNavigation") // only reached below Android 13; 13+ uses OnBackInvokedCallback
     @Override public void onBackPressed() {
         if (homeEdit != null && homeEdit.isEditing()) {
             homeEdit.exitEditMode();
@@ -205,6 +227,7 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** Routes touches: icon dragging first, then the control center swipe, page swipes and long presses. */
     @Override public boolean dispatchTouchEvent(MotionEvent event) {
         // Icon drags (and edit-mode icon touches) take the gesture before anything else, even
         // over the launchpad, whose icons can be dragged out onto the home screen.
@@ -253,6 +276,7 @@ public class MainActivity extends Activity {
         controlCenter.setOnOpen(() -> LiquidGlass.snapshot(homeContent, LiquidGlass.HOME_SNAPSHOT, base, dim));
     }
 
+    /** True while the launchpad, control center or widget gallery covers the home screen. */
     private boolean isOverlayOpen() {
         return (launchpad != null && launchpad.isOpen())
                 || (controlCenter != null && controlCenter.isOpen())
@@ -298,21 +322,25 @@ public class MainActivity extends Activity {
         return true;
     }
 
+    /** Saves a new icon size (design units) and rebuilds the icons. */
     public void setIconSizeDesignPx(float size) {
         new LauncherIconPreferences(this).setSizeDesignPx(size);
         if (homeScreen != null) homeScreen.refreshIcons();
     }
 
+    /** Saves a new icon mask shape and rebuilds the icons. */
     public void setIconMaskShape(AppIconView.MaskShape shape) {
         new LauncherIconPreferences(this).setMaskShape(shape);
         if (homeScreen != null) homeScreen.refreshIcons();
     }
 
+    /** Saves a new icon corner radius (design units) and rebuilds the icons. */
     public void setIconCornerRadiusDesignPx(float radius) {
         new LauncherIconPreferences(this).setCornerRadiusDesignPx(radius);
         if (homeScreen != null) homeScreen.refreshIcons();
     }
 
+    /** Makes the window full screen and immersive (system bars hidden until swiped in). */
     private void configureWindow() {
         Window window = getWindow();
         window.setStatusBarColor(0xff4e4e4e);
@@ -326,6 +354,7 @@ public class MainActivity extends Activity {
                 | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
     }
 
+    /** Turns the home page on a horizontal swipe across the home screen. */
     private void handleHomeSwipe(MotionEvent event) {
         if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
             touchStartX = event.getX();

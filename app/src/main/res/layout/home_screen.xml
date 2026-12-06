@@ -101,7 +101,7 @@
 
             <!-- Draws the radial battery ring (270° arc, open at the bottom) behind its children:
                  Wi-Fi icon in the centre, battery % in the ring's bottom gap. -->
-            <io.github.focus098xdd.luna.BatteryWifiView
+            <io.github.focus098xdd.luna.home.BatteryWifiView
                 android:id="@+id/battery_wifi"
                 android:layout_width="68dp"
                 android:layout_height="68dp">
@@ -131,7 +131,7 @@
                     android:textStyle="bold"
                     tools:targetApi="p"
                     tools:text="50" />
-            </io.github.focus098xdd.luna.BatteryWifiView>
+            </io.github.focus098xdd.luna.home.BatteryWifiView>
         </LinearLayout>
     </FrameLayout>
 

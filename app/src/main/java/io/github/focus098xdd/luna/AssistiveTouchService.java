@@ -36,6 +36,14 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import io.github.focus098xdd.luna.controlcenter.ControlCenterController;
+import io.github.focus098xdd.luna.controlcenter.ControlCenterLayout;
+import io.github.focus098xdd.luna.overlay.AssistiveTouchButton;
+import io.github.focus098xdd.luna.overlay.DynamicIsland;
+import io.github.focus098xdd.luna.system.RootShell;
+import io.github.focus098xdd.luna.ui.DesignScale;
+import io.github.focus098xdd.luna.ui.LunaTheme;
+
 /**
  * iOS-style AssistiveTouch over every app, as an accessibility service.
  *
@@ -95,10 +103,12 @@ public class AssistiveTouchService extends AccessibilityService {
 
     // ---- Turning the service on and off (called from Luna's home screen) ----
 
+    /** This service's component, as stored in the enabled accessibility services setting. */
     static ComponentName component(Context context) {
         return new ComponentName(context, AssistiveTouchService.class);
     }
 
+    /** True if Android lists this service as an enabled accessibility service. */
     static boolean isEnabled(Context context) {
         String enabled = Settings.Secure.getString(context.getContentResolver(),
                 Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
@@ -133,10 +143,12 @@ public class AssistiveTouchService extends AccessibilityService {
         return context.getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(PREF_BUTTON, true);
     }
 
+    /** True if the floating button is shown (service enabled and its switch on). */
     static boolean isButtonOn(Context context) {
         return isEnabled(context) && isButtonPref(context);
     }
 
+    /** Saves the button's switch from Luna Settings and starts or stops the service to match. */
     static void setButtonOn(Context context, boolean on) {
         context.getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(PREF_BUTTON, on).apply();
         sync(context);
@@ -153,6 +165,7 @@ public class AssistiveTouchService extends AccessibilityService {
         }
     }
 
+    /** Turns the service off: disableSelf() when running, else removes it from the setting via root. */
     static void disable(Context context) {
         if (instance != null) {
             instance.disableSelf();
@@ -173,6 +186,7 @@ public class AssistiveTouchService extends AccessibilityService {
 
     // ---- Service lifecycle ----
 
+    /** Service started: shows the button and Dynamic Island as their switches say, and follows changes. */
     @Override protected void onServiceConnected() {
         super.onServiceConnected();
         instance = this;
@@ -198,8 +212,10 @@ public class AssistiveTouchService extends AccessibilityService {
         controlCenter.close();
     }
 
+    /** Required by AccessibilityService; there is no feedback to interrupt. */
     @Override public void onInterrupt() { }
 
+    /** Rotation: closes the menu and control center and puts the button back on its saved edge. */
     @Override public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
         // Rotation: drop the menu and control center, put the button back on its saved edge.
@@ -211,6 +227,7 @@ public class AssistiveTouchService extends AccessibilityService {
         }
     }
 
+    /** Service stopping: removes every overlay window and stops listening to preferences. */
     @Override public void onDestroy() {
         handler.removeCallbacksAndMessages(null);
         closeMenu(false, null);
@@ -225,6 +242,7 @@ public class AssistiveTouchService extends AccessibilityService {
 
     // ---- Floating button ----
 
+    /** Adds the floating button window at its saved position and starts the idle fade timer. */
     private void showButton() {
         if (button != null) return;
         button = new AssistiveTouchButton(this);
@@ -236,6 +254,7 @@ public class AssistiveTouchService extends AccessibilityService {
         scheduleIdle();
     }
 
+    /** Removes the floating button window (and an open menu). */
     private void hideButton() {
         closeMenu(false, null);
         handler.removeCallbacks(fadeToIdle);
@@ -245,6 +264,7 @@ public class AssistiveTouchService extends AccessibilityService {
         button = null;
     }
 
+    /** Window parameters for a non-focusable accessibility overlay of the given size. */
     private WindowManager.LayoutParams overlayParams(int width, int height) {
         WindowManager.LayoutParams params = new WindowManager.LayoutParams(width, height,
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
@@ -256,6 +276,7 @@ public class AssistiveTouchService extends AccessibilityService {
         return params;
     }
 
+    /** Places the button on its saved side edge and height. */
     private void restorePosition() {
         Point screen = screenSize();
         int size = buttonParams.width;
@@ -294,15 +315,18 @@ public class AssistiveTouchService extends AccessibilityService {
                 .apply();
     }
 
+    /** Fades the idle button to its translucent resting look. */
     private void fadeButton() {
         if (button != null) button.animate().alpha(IDLE_ALPHA).setDuration(400).start();
     }
 
+    /** Makes the button fully opaque again and cancels the idle fade. */
     private void wake() {
         handler.removeCallbacks(fadeToIdle);
         if (button != null) button.animate().alpha(1f).setDuration(120).start();
     }
 
+    /** Restarts the countdown to the idle fade. */
     private void scheduleIdle() {
         handler.removeCallbacks(fadeToIdle);
         handler.postDelayed(fadeToIdle, IDLE_DELAY_MS);
@@ -316,6 +340,7 @@ public class AssistiveTouchService extends AccessibilityService {
         private int startY;
         private boolean dragging;
 
+        /** Drags the button with the finger, or opens the menu on a tap. */
         @SuppressLint("ClickableViewAccessibility")
         @Override public boolean onTouch(View view, MotionEvent event) {
             switch (event.getActionMasked()) {
@@ -364,6 +389,7 @@ public class AssistiveTouchService extends AccessibilityService {
 
     // ---- Menu ----
 
+    /** Shows the 3 x 3 menu, growing out of the button, in a full-screen window that closes on outside taps. */
     private void openMenu() {
         if (menuRoot != null || button == null) return;
         handler.removeCallbacks(fadeToIdle);
@@ -425,6 +451,7 @@ public class AssistiveTouchService extends AccessibilityService {
                 .start();
     }
 
+    /** Sets the panel's scale pivot to the button's centre so it grows from / shrinks into it. */
     private void pivotOnButton(View menuPanel) {
         int[] location = new int[2];
         menuPanel.getLocationOnScreen(location);
@@ -482,6 +509,7 @@ public class AssistiveTouchService extends AccessibilityService {
         return grid;
     }
 
+    /** Adds one row of menu items (null keeps an empty cell) to the grid. */
     private void addRow(LinearLayout grid, View... items) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
@@ -492,6 +520,7 @@ public class AssistiveTouchService extends AccessibilityService {
         grid.addView(row, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
     }
 
+    /** One menu item: icon over label, with a press animation, running action on tap. */
     @SuppressLint("ClickableViewAccessibility")
     private View item(int iconRes, int labelRes, Runnable action) {
         LinearLayout item = new LinearLayout(this);
@@ -534,10 +563,12 @@ public class AssistiveTouchService extends AccessibilityService {
 
     // ---- Actions ----
 
+    /** Closes the menu with its animation, then runs action. */
     private void closeThen(Runnable action) {
         closeMenu(true, action);
     }
 
+    /** Raises or lowers the media volume and shows the system volume panel. */
     private void adjustVolume(int direction) {
         AudioManager audio = getSystemService(AudioManager.class);
         if (audio != null) {
@@ -596,6 +627,7 @@ public class AssistiveTouchService extends AccessibilityService {
         if (button != null) button.setVisibility(View.INVISIBLE); // hidden like on iOS
     }
 
+    /** Hides the control center's modules and centres its notification column (the Notifications item). */
     private static void showNotificationsOnly(ControlCenterLayout root, DesignScale scale) {
         int[] modules = { R.id.control_wifi, R.id.control_bluetooth, R.id.control_media,
                 R.id.control_brightness_module, R.id.control_volume_module };
@@ -619,6 +651,7 @@ public class AssistiveTouchService extends AccessibilityService {
         if (button != null) button.setVisibility(View.VISIBLE);
     }
 
+    /** Locks the device (Android 9+). */
     private void lockScreen() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN);
     }
@@ -639,6 +672,7 @@ public class AssistiveTouchService extends AccessibilityService {
 
     // ---- Helpers ----
 
+    /** The full screen size in pixels, including the system bars. */
     @SuppressWarnings("deprecation") // getRealSize is the pre-API 30 way.
     private Point screenSize() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -650,6 +684,7 @@ public class AssistiveTouchService extends AccessibilityService {
         return size;
     }
 
+    /** Converts dp to pixels. */
     private int dp(float value) {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }

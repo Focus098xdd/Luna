@@ -122,4 +122,27 @@
     <string name="notification_none">No Notifications</string>
     <string name="notification_access_off">Turn on notification access to see notifications here</string>
     <string name="notification_now">now</string>
+    <string name="selector_my_networks">My Networks</string>
+    <string name="selector_other_networks">Other Networks</string>
+    <string name="selector_searching">Searching…</string>
+    <string name="selector_no_networks">No networks found</string>
+    <string name="selector_wifi_off">Wi-Fi is off</string>
+    <string name="selector_wifi_settings">Wi-Fi Settings…</string>
+    <string name="selector_password_title">Enter the password for “%1$s”</string>
+    <string name="selector_password_hint">Password</string>
+    <string name="selector_password_short">At least 8 characters</string>
+    <string name="selector_join">Join</string>
+    <string name="selector_cancel">Cancel</string>
+    <string name="selector_connecting">Connecting…</string>
+    <string name="selector_join_failed">Could not join %1$s</string>
+    <string name="selector_my_devices">My Devices</string>
+    <string name="selector_other_devices">Other Devices</string>
+    <string name="selector_connected">Connected</string>
+    <string name="selector_not_connected">Not Connected</string>
+    <string name="selector_pairing">Pairing…</string>
+    <string name="selector_bt_off">Bluetooth is off</string>
+    <string name="selector_bt_settings">Bluetooth Settings…</string>
+    <string name="selector_bt_permission">Luna needs permission to see Bluetooth devices. Tap to allow.</string>
+    <string name="selector_no_devices">No devices found</string>
+    <string name="media_remaining">-%1$s</string>
 </resources>

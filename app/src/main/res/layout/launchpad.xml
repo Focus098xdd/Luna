@@ -2,7 +2,7 @@
 <!-- Launchpad overlay from the Figma frame (1200 x 720 canvas, Figma px written as dp;
      scaled to the screen together with home_screen.xml, which includes this file).
      Hidden until opened from the dock's launchpad button; tap blank space to close. -->
-<io.github.focus098xdd.luna.LaunchpadLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<io.github.focus098xdd.luna.launchpad.LaunchpadLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/launchpad"
     android:layout_width="match_parent"
@@ -85,4 +85,4 @@
         android:gravity="center"
         android:orientation="horizontal" />
 
-</io.github.focus098xdd.luna.LaunchpadLayout>
+</io.github.focus098xdd.luna.launchpad.LaunchpadLayout>

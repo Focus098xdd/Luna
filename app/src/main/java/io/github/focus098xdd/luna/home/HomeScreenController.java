@@ -1,0 +1,337 @@
+package io.github.focus098xdd.luna.home;
+
+import android.app.Activity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.ViewFlipper;
+
+import io.github.focus098xdd.luna.R;
+import io.github.focus098xdd.luna.apps.AppGridPager;
+import io.github.focus098xdd.luna.apps.AppIconFactory;
+import io.github.focus098xdd.luna.apps.AppIconView;
+import io.github.focus098xdd.luna.apps.LauncherApp;
+import io.github.focus098xdd.luna.ui.DesignScale;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * Builds the paged home grid, dock (with the launchpad button), and status widget. The grid
+ * shows {@link #homeApps()}: the apps the user placed, by slot ({@link HomeLayoutStore}); it
+ * starts with a few common apps in the bottom row ({@link #defaultGrid}) and every app is
+ * always in the launchpad. The dock shows {@link #dockApps()} (saved, or automatic picks
+ * until edited). Icon long-press actions and dragging come from {@link HomeEditController}.
+ */
+public final class HomeScreenController {
+    private static final int DOCK_APP_COUNT = 7;
+    /** App name under home-grid icons: text size and gap below the icon, in design units. */
+    public static final float HOME_LABEL_TEXT = 13f;
+    public static final float HOME_LABEL_GAP = 7f;
+
+    private final Activity activity;
+    private final AppIconFactory icons;
+    private final DesignScale scale;
+    /** Every launchable app, alphabetical (the dock picks from these). */
+    private final List<LauncherApp> apps;
+    private final Runnable openLaunchpad;
+    private final HomeLayoutStore layout;
+    private List<LauncherApp> homeApps = new ArrayList<>();
+    private List<LauncherApp> dockApps = new ArrayList<>();
+    /** The dock's app icons, in dock order (not the divider or launchpad button). */
+    private final List<View> dockIcons = new ArrayList<>();
+    private final int[] location = new int[2];
+    private HomeEditController editor;
+
+    private View root;
+    private AppGridPager pager;
+    private BatteryWifiView batteryWifi;
+
+    /** onLaunchpad runs when the dock's launchpad button is tapped. */
+    public HomeScreenController(Activity activity, AppIconFactory icons, DesignScale scale,
+                                List<LauncherApp> apps, Runnable openLaunchpad) {
+        this.activity = activity;
+        this.icons = icons;
+        this.scale = scale;
+        this.apps = new ArrayList<>(apps);
+        this.openLaunchpad = openLaunchpad;
+        layout = new HomeLayoutStore(activity);
+    }
+
+    /** Must be set before {@link #createView} so icons get their long-press menus. */
+    public void setEditor(HomeEditController editor) {
+        this.editor = editor;
+    }
+
+    /** The saved grid and dock layout. */
+    HomeLayoutStore layoutStore() {
+        return layout;
+    }
+
+    /** The home screen's root (home_page), which floats dragged icons above everything. */
+    FrameLayout dragLayer() {
+        return (FrameLayout) root;
+    }
+
+    /** The home grid's pager. */
+    AppGridPager pager() {
+        return pager;
+    }
+
+    /** The home grid by slot ({@code null} = empty slot), whole pages long. */
+    List<LauncherApp> homeApps() {
+        return homeApps;
+    }
+
+    /** Adds an empty page at the end of the grid, for dropping an icon onto a new page. */
+    void addEmptyPage() {
+        for (int index = 0; index < AppGridPager.PAGE_SIZE; index++) homeApps.add(null);
+        pager.addEmptyPage();
+    }
+
+    /** True if the page holds no apps. */
+    boolean isPageEmpty(int page) {
+        int first = page * AppGridPager.PAGE_SIZE;
+        int end = Math.min(first + AppGridPager.PAGE_SIZE, homeApps.size());
+        for (int slot = first; slot < end; slot++) {
+            if (homeApps.get(slot) != null) return false;
+        }
+        return true;
+    }
+
+    /** The apps in the dock, in order. */
+    List<LauncherApp> dockApps() {
+        return dockApps;
+    }
+
+    /** The dock's app icon views, in order. */
+    List<View> dockIcons() {
+        return dockIcons;
+    }
+
+    /** How many apps the dock holds (the launchpad button not counted). */
+    int maxDockApps() {
+        return DOCK_APP_COUNT;
+    }
+
+    /** True if a screen point is over the dock. */
+    boolean isOverDock(float rawX, float rawY) {
+        View dock = root == null ? null : root.findViewById(R.id.app_dock);
+        if (dock == null) return false;
+        dock.getLocationOnScreen(location);
+        return rawX >= location[0] && rawX < location[0] + dock.getWidth()
+                && rawY >= location[1] && rawY < location[1] + dock.getHeight();
+    }
+
+    /** Index of the dock app icon under a screen point, or -1. */
+    int dockIndexAt(float rawX, float rawY) {
+        for (int index = 0; index < dockIcons.size(); index++) {
+            View icon = dockIcons.get(index);
+            icon.getLocationOnScreen(location);
+            if (rawX >= location[0] && rawX < location[0] + icon.getWidth()
+                    && rawY >= location[1] && rawY < location[1] + icon.getHeight()) {
+                return index;
+            }
+        }
+        return -1;
+    }
+
+    /** Where an icon dropped at {@code rawX} goes in the dock: after every icon left of it. */
+    int dockInsertIndex(float rawX) {
+        int index = 0;
+        for (View icon : dockIcons) {
+            icon.getLocationOnScreen(location);
+            if (location[0] + icon.getWidth() / 2f < rawX) index++;
+        }
+        return index;
+    }
+
+    /** New app list after an install / uninstall / update; keeps the current page. */
+    public void setApps(List<LauncherApp> updated) {
+        apps.clear();
+        apps.addAll(updated);
+        int page = pager == null ? 0 : pager.currentPage();
+        refreshIcons();
+        if (pager != null) pager.showPage(page);
+    }
+
+    /** Rebuilds the grid and dock from the saved layout (after a move / remove) on {@code page}. */
+    void reloadHome(int page) {
+        if (pager == null) return;
+        refreshIcons();
+        pager.showPage(page);
+    }
+
+    /** Inflates home_screen.xml (which includes the launchpad overlay) scaled to this screen. */
+    public View createView() {
+        root = activity.getLayoutInflater().inflate(R.layout.home_screen, null, false);
+        scale.scaleInflatedTree(root);
+        batteryWifi = root.findViewById(R.id.battery_wifi);
+        ViewFlipper pages = root.findViewById(R.id.home_pages);
+        LinearLayout pageDots = root.findViewById(R.id.page_dots);
+        // Grid icons get their name underneath (the dock's don't), sizes in design units.
+        float labelSize = scale.px(HOME_LABEL_TEXT);
+        float labelGap = scale.px(HOME_LABEL_GAP);
+        pager = new AppGridPager(activity, pages, pageDots, scale, icons, app -> {
+            AppIconView icon = icons.createAppIcon(app, null);
+            icon.setLabel(app.label, labelSize, labelGap);
+            if (editor != null) editor.attachHomeIcon(icon, app);
+            return icon;
+        });
+        pager.setCellHeight(icons.iconSizePx() + AppIconView.labelHeight(labelSize, labelGap));
+        refreshIcons();
+        return root;
+    }
+
+    /** Re-reads the status widget's battery and Wi-Fi. */
+    public void refreshBatteryWifi() {
+        if (batteryWifi != null) batteryWifi.refresh();
+    }
+
+    /** Rebuilds the grid and dock from the saved layout. */
+    public void refreshIcons() {
+        if (root == null) return;
+        dockApps = layout.dock(apps, getDockApps());
+        if (!layout.hasGrid()) layout.saveGrid(defaultGrid(dockApps));
+        homeApps = layout.arrange(apps, dockApps);
+        pager.setApps(homeApps);
+        populateDock(root.findViewById(R.id.app_dock));
+    }
+
+    /** Turns the home page forward or back with the slide animation. */
+    public void changePage(boolean forward) {
+        if (pager != null) pager.changePage(forward);
+    }
+
+    /** True if a screen point is on bare home background (not an icon, the dock or the status column). */
+    public boolean isEmptyAt(float rawX, float rawY) {
+        return root != null && !hitsContent(root, rawX, rawY);
+    }
+
+    /** True if a screen point hits a clickable view, the dock or the status column. */
+    private static boolean hitsContent(View view, float rawX, float rawY) {
+        if (view.getVisibility() != View.VISIBLE) return false;
+        int[] location = new int[2];
+        view.getLocationOnScreen(location);
+        if (rawX < location[0] || rawY < location[1]
+                || rawX >= location[0] + view.getWidth() || rawY >= location[1] + view.getHeight()) {
+            return false;
+        }
+        int id = view.getId();
+        if (id == R.id.app_dock || id == R.id.status_column) return true;
+        if (view.isClickable() || view.isLongClickable()) return true;
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int index = 0; index < group.getChildCount(); index++) {
+                if (hitsContent(group.getChildAt(index), rawX, rawY)) return true;
+            }
+        }
+        return false;
+    }
+
+    /** Up to 7 apps, a divider, then the launchpad button in the right-most slot. */
+    private void populateDock(LinearLayout dock) {
+        dock.removeAllViews();
+        dockIcons.clear();
+        int iconSize = icons.iconSizePx();
+        int gap = scale.dimen(R.dimen.home_dock_icon_gap);
+        List<LauncherApp> choices = dockApps;
+        for (int index = 0; index < choices.size(); index++) {
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(iconSize, iconSize);
+            params.leftMargin = gap / 2;
+            // The divider fills the whole gap before the launchpad button, as in the design.
+            params.rightMargin = index == choices.size() - 1 ? 0 : gap - gap / 2;
+            AppIconView icon = icons.createAppIcon(choices.get(index), null);
+            if (editor != null) editor.attachDockIcon(icon, choices.get(index));
+            dock.addView(icon, params);
+            dockIcons.add(icon);
+        }
+
+        if (!choices.isEmpty()) addDockDivider(dock, gap);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(iconSize, iconSize);
+        params.leftMargin = choices.isEmpty() ? gap / 2 : 0;
+        params.rightMargin = gap - gap / 2;
+        dock.addView(icons.createButton(R.drawable.ic_launchpad,
+                activity.getString(R.string.launchpad), openLaunchpad), params);
+    }
+
+    /**
+     * The first-run grid, like a stock launcher: a few everyday apps in the bottom row (just
+     * above the dock) and the rest of the page empty. Apps already in the dock are skipped.
+     */
+    private List<LauncherApp> defaultGrid(List<LauncherApp> dock) {
+        List<LauncherApp> picks = new ArrayList<>(dock); // so addPreferred skips dock apps
+        addFirstMatch(picks, "play store", "vending", "galaxy store", "store");
+        addFirstMatch(picks, "settings");
+        addFirstMatch(picks, "gallery", "photos");
+        addFirstMatch(picks, "my files", "files", "documentsui");
+        addFirstMatch(picks, "clock", "deskclock");
+        addFirstMatch(picks, "calendar");
+        picks.removeAll(dock);
+        List<LauncherApp> grid = new ArrayList<>();
+        for (int slot = 0; slot < AppGridPager.PAGE_SIZE; slot++) grid.add(null);
+        int firstSlot = AppGridPager.PAGE_SIZE - AppGridPager.COLUMN_COUNT; // bottom row
+        for (int index = 0; index < picks.size() && index < AppGridPager.COLUMN_COUNT; index++) {
+            grid.set(firstSlot + index, picks.get(index));
+        }
+        return grid;
+    }
+
+    /** The automatic dock (until the user edits it): phone, messages, browser, camera, ... */
+    private List<LauncherApp> getDockApps() {
+        List<LauncherApp> choices = new ArrayList<>();
+        addPreferred(choices, "phone", "dialer");
+        addPreferred(choices, "message", "sms");
+        addPreferred(choices, "chrome", "browser", "internet");
+        addPreferred(choices, "camera");
+        for (LauncherApp app : apps) {
+            if (choices.size() >= DOCK_APP_COUNT) break;
+            if (!choices.contains(app) && !app.packageName.equals(activity.getPackageName())) {
+                choices.add(app);
+            }
+        }
+        return choices.size() > DOCK_APP_COUNT ? choices.subList(0, DOCK_APP_COUNT) : choices;
+    }
+
+    /** Adds the first app matching any of terms (label or package) to choices. */
+    private void addPreferred(List<LauncherApp> choices, String... terms) {
+        for (String term : terms) {
+            for (LauncherApp app : apps) {
+                if (choices.contains(app) || app.packageName.equals(activity.getPackageName())) continue;
+                String searchable = (app.label + " " + app.packageName).toLowerCase(Locale.ROOT);
+                if (searchable.contains(term)) {
+                    choices.add(app);
+                    break;
+                }
+            }
+        }
+    }
+
+    /** Adds the first app matching any of {@code terms} (in order), at most one. */
+    private void addFirstMatch(List<LauncherApp> choices, String... terms) {
+        for (String term : terms) {
+            for (LauncherApp app : apps) {
+                if (choices.contains(app) || app.packageName.equals(activity.getPackageName())) continue;
+                String searchable = (app.label + " " + app.packageName).toLowerCase(Locale.ROOT);
+                if (searchable.contains(term)) {
+                    choices.add(app);
+                    return;
+                }
+            }
+        }
+    }
+
+    /** Adds the thin divider before the launchpad button. */
+    private void addDockDivider(LinearLayout dock, int gap) {
+        View divider = new View(activity);
+        divider.setBackgroundColor(activity.getColor(R.color.home_dock_divider));
+        int width = Math.max(1, scale.dimen(R.dimen.home_dock_divider_width));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                width, scale.dimen(R.dimen.home_dock_divider_height));
+        int leftMargin = (gap - width) / 2;
+        params.setMargins(leftMargin, 0, gap - width - leftMargin, 0);
+        dock.addView(divider, params);
+    }
+}

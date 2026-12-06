@@ -4,7 +4,7 @@
      swipe on the right half of the home screen or a tap on the clock / battery widget.
      A tap on blank space, a swipe up, back or home closes it.
      Module containers are clickable so taps on them never count as blank space. -->
-<io.github.focus098xdd.luna.ControlCenterLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<io.github.focus098xdd.luna.controlcenter.ControlCenterLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/control_center"
     android:layout_width="match_parent"
@@ -315,7 +315,7 @@
         android:background="@drawable/control_module_pill"
         android:clickable="true">
 
-        <io.github.focus098xdd.luna.ControlSliderView
+        <io.github.focus098xdd.luna.controlcenter.ControlSliderView
             android:id="@+id/control_brightness"
             android:layout_width="380dp"
             android:layout_height="60dp"
@@ -334,7 +334,7 @@
         android:background="@drawable/control_module_pill"
         android:clickable="true">
 
-        <io.github.focus098xdd.luna.ControlSliderView
+        <io.github.focus098xdd.luna.controlcenter.ControlSliderView
             android:id="@+id/control_volume"
             android:layout_width="380dp"
             android:layout_height="60dp"
@@ -343,4 +343,4 @@
             android:contentDescription="@string/control_volume" />
     </FrameLayout>
 
-</io.github.focus098xdd.luna.ControlCenterLayout>
+</io.github.focus098xdd.luna.controlcenter.ControlCenterLayout>
