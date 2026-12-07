@@ -26,6 +26,8 @@ import io.github.focus098xdd.luna.apps.AppGridPager;
 import io.github.focus098xdd.luna.apps.AppIconView;
 import io.github.focus098xdd.luna.apps.LauncherApp;
 import io.github.focus098xdd.luna.ui.IosContextMenu;
+import io.github.focus098xdd.luna.widgets.PlacedWidget;
+import io.github.focus098xdd.luna.widgets.WidgetView;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -49,6 +51,9 @@ import java.util.Random;
  *       past the last page a new empty page appears (empty pages vanish afterwards). The dock
  *       takes up to {@link HomeScreenController#maxDockApps()} apps; the launchpad button
  *       stays put. Tap empty space, Back or Home to finish.</li>
+ *   <li>Widget: holding it still opens its menu (its own rows, then Remove Widget); hold and
+ *       drag to move it. It snaps to the nearest cell and only lands where every cell it
+ *       covers is free; icons never go under a widget.</li>
  * </ul>
  * Uninstall opens the system confirmation and is offered only for apps Android lets the user
  * remove (not built-in system apps). {@link MainActivity} feeds every touch through
@@ -57,6 +62,8 @@ import java.util.Random;
 public final class HomeEditController {
     private static final float JIGGLE_DEGREES = 1.6f;
     private static final float LIFT_SCALE = 1.15f;
+    private static final float WIDGET_JIGGLE_DEGREES = 0.5f;
+    private static final float WIDGET_LIFT_SCALE = 1.04f;
     private static final float HOVER_SCALE = 0.85f;
     /** Holding a dragged icon this close to a side edge (fraction of width) flips the page. */
     private static final float EDGE_FRACTION = 0.06f;
@@ -82,6 +89,7 @@ public final class HomeEditController {
     // An icon that will start dragging if the finger moves (after a long-press, or in edit mode).
     private View armedIcon;
     private LauncherApp armedApp;
+    private PlacedWidget armedWidget;
     private IosContextMenu armedMenu;
     /** Runs when the armed icon starts dragging (closes the launchpad for its icons). */
     private Runnable armedOnDragStart;
@@ -91,6 +99,7 @@ public final class HomeEditController {
     private ImageView floating;
     private View dragSource;
     private LauncherApp dragApp;
+    private PlacedWidget dragWidget;
     private float grabX;
     private float grabY;
     private View hoverCell;
@@ -158,6 +167,24 @@ public final class HomeEditController {
         });
     }
 
+    /** Gives a home widget its menu (its own rows, then Remove Widget) and hold-to-drag behaviour. */
+    void attachWidget(WidgetView view, PlacedWidget widget) {
+        view.setOnLongClickListener(held -> {
+            if (editing) return true;
+            held.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+            IosContextMenu menu = new IosContextMenu(activity, held);
+            view.addMenuItems(menu);
+            menu.addItem(R.drawable.ic_menu_remove, R.string.widget_remove, true, () -> {
+                home.removeWidget(widget);
+                if (editing) startJiggle();
+            });
+            menu.show();
+            arm(held, null, menu, null); // keep holding and drag to move the widget instead
+            armedWidget = widget;
+            return true;
+        });
+    }
+
     /** Gives a launchpad icon its menu (Add to Home Screen) and drag-out-to-home behaviour. */
     public void attachLaunchpadIcon(View icon, LauncherApp app) {
         icon.setOnLongClickListener(view -> {
@@ -221,6 +248,16 @@ public final class HomeEditController {
             jiggle.start();
             jiggles.add(jiggle);
         }
+        for (View widget : home.widgetViews()) {
+            ObjectAnimator jiggle = ObjectAnimator.ofFloat(widget, View.ROTATION,
+                    -WIDGET_JIGGLE_DEGREES, WIDGET_JIGGLE_DEGREES);
+            jiggle.setDuration(130 + random.nextInt(40));
+            jiggle.setRepeatMode(ValueAnimator.REVERSE);
+            jiggle.setRepeatCount(ValueAnimator.INFINITE);
+            jiggle.setStartDelay(random.nextInt(120));
+            jiggle.start();
+            jiggles.add(jiggle);
+        }
         for (View icon : home.dockIcons()) {
             ObjectAnimator jiggle = ObjectAnimator.ofFloat(icon, View.ROTATION, -JIGGLE_DEGREES, JIGGLE_DEGREES);
             jiggle.setDuration(110 + random.nextInt(40));
@@ -265,6 +302,13 @@ public final class HomeEditController {
                         ownsGesture = true;
                         return true;
                     }
+                    int widgetIndex = home.widgetIndexAt(downX, downY);
+                    if (widgetIndex >= 0) {
+                        arm(home.widgetViews().get(widgetIndex), null, null, null);
+                        armedWidget = home.widgets().get(widgetIndex);
+                        ownsGesture = true;
+                        return true;
+                    }
                     AppGridPager pager = home.pager();
                     int slot = pager.slotAt(downX, downY);
                     List<LauncherApp> apps = home.homeApps();
@@ -296,18 +340,20 @@ public final class HomeEditController {
         }
     }
 
-    /** Remembers the held icon (and its menu) so moving the finger can turn it into a drag. */
+    /** Remembers the held icon or widget (and its menu) so moving the finger can turn it into a drag. */
     private void arm(View icon, LauncherApp app, IosContextMenu menu, Runnable onDragStart) {
         armedIcon = icon;
         armedApp = app;
+        armedWidget = null;
         armedMenu = menu;
         armedOnDragStart = onDragStart;
     }
 
-    /** Forgets the held icon. */
+    /** Forgets the held icon or widget. */
     private void disarm() {
         armedIcon = null;
         armedApp = null;
+        armedWidget = null;
         armedMenu = null;
         armedOnDragStart = null;
     }
@@ -324,6 +370,7 @@ public final class HomeEditController {
 
         dragSource = armedIcon;
         dragApp = armedApp;
+        dragWidget = armedWidget;
         Runnable onDragStart = armedOnDragStart;
         disarm();
         ownsGesture = true;
@@ -345,7 +392,8 @@ public final class HomeEditController {
         grabY = downY - sourceY;
         floating.setX(sourceX - location[0]);
         floating.setY(sourceY - location[1]);
-        floating.animate().scaleX(LIFT_SCALE).scaleY(LIFT_SCALE).alpha(0.9f).setDuration(150).start();
+        float lift = dragWidget != null ? WIDGET_LIFT_SCALE : LIFT_SCALE;
+        floating.animate().scaleX(lift).scaleY(lift).alpha(0.9f).setDuration(150).start();
         dragSource.setAlpha(0.25f);
         if (onDragStart != null) onDragStart.run();
         onDragTouch(event);
@@ -361,11 +409,13 @@ public final class HomeEditController {
                 floating.setX(x - location[0] - grabX);
                 floating.setY(y - location[1] - grabY);
                 boolean overDock = home.isOverDock(x, y);
-                updateHover(overDock ? -1 : home.pager().slotAt(x, y));
+                updateHover(overDock || dragWidget != null ? -1 : home.pager().slotAt(x, y));
                 updateEdge(overDock ? -1f : x);
                 break;
             case MotionEvent.ACTION_UP:
-                if (home.isOverDock(x, y)) {
+                if (dragWidget != null) {
+                    dropWidget(x - grabX, y - grabY);
+                } else if (home.isOverDock(x, y)) {
                     dropOnDock(home.dockInsertIndex(x));
                 } else {
                     drop(home.pager().slotAt(x, y));
@@ -412,11 +462,11 @@ public final class HomeEditController {
     /**
      * Ends the drag on the grid. An empty slot takes the app as is; an occupied one pushes its
      * app and the following ones forward into the next gap. The app leaves its old grid slot
-     * (which stays empty) or the dock. {@code slot < 0} cancels.
+     * (which stays empty) or the dock. {@code slot < 0} or a slot under a widget cancels.
      */
     private void drop(int slot) {
         int page = endDrag();
-        if (slot < 0 || dragApp == null) {
+        if (slot < 0 || dragApp == null || home.isWidgetSlot(slot)) {
             finishDrop(page, false);
             return;
         }
@@ -434,14 +484,33 @@ public final class HomeEditController {
         finishDrop(page, true);
     }
 
-    /** Puts {@code app} in {@code slot}, shifting a run of icons forward into the next gap. */
-    private static void placeAt(List<LauncherApp> grid, int slot, LauncherApp app) {
-        while (grid.size() <= slot) grid.add(null);
-        int gap = slot;
-        while (gap < grid.size() && grid.get(gap) != null) gap++;
-        if (gap == grid.size()) grid.add(null);
-        for (int index = gap; index > slot; index--) grid.set(index, grid.get(index - 1));
-        grid.set(slot, app);
+    /**
+     * Puts {@code app} in {@code slot}, shifting a run of icons forward into the next gap
+     * (stepping over the slots widgets cover).
+     */
+    private void placeAt(List<LauncherApp> grid, int slot, LauncherApp app) {
+        LauncherApp carried = app;
+        for (int index = slot; carried != null; index++) {
+            if (home.isWidgetSlot(index)) continue;
+            while (grid.size() <= index) grid.add(null);
+            LauncherApp displaced = grid.get(index);
+            grid.set(index, carried);
+            carried = displaced;
+        }
+    }
+
+    /**
+     * Ends a widget drag with the widget's top-left corner at a screen point: it moves to the
+     * nearest cell if everything it would cover is free, otherwise it goes back.
+     */
+    private void dropWidget(float rawLeft, float rawTop) {
+        int page = endDrag();
+        // A widget is centred across its columns: step back from its edge to its first cell's.
+        View cell = home.pager().cellAt(0);
+        float inset = dragWidget == null || cell == null || dragSource == null ? 0f
+                : (dragWidget.size.columns * cell.getWidth() - dragSource.getWidth()) / 2f;
+        int slot = home.pager().slotNearest(rawLeft - inset, rawTop);
+        finishDrop(page, dragWidget != null && slot >= 0 && home.moveWidget(dragWidget, slot));
     }
 
     /**
@@ -496,6 +565,7 @@ public final class HomeEditController {
         if (dragSource != null) dragSource.setAlpha(1f);
         dragSource = null;
         dragApp = null;
+        dragWidget = null;
         if (moved) {
             home.reloadHome(page);
             if (editing) startJiggle(); // the grid and dock were rebuilt with new views
@@ -514,8 +584,8 @@ public final class HomeEditController {
     /** Puts an app from the launchpad in the first empty home slot, and shows that page. */
     private void addToHome(LauncherApp app) {
         List<LauncherApp> grid = new ArrayList<>(home.homeApps());
-        int slot = grid.indexOf(null);
-        if (slot < 0) slot = grid.size(); // every page is full: start a new one
+        int slot = 0; // the first empty slot no widget covers; past the end starts a new page
+        while (slot < grid.size() && (grid.get(slot) != null || home.isWidgetSlot(slot))) slot++;
         placeAt(grid, slot, app);
         store.saveGrid(grid);
         home.reloadHome(slot / AppGridPager.PAGE_SIZE);

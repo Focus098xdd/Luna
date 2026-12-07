@@ -7,27 +7,39 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * The widgets Luna offers in the widget gallery. UI only for now: each kind has a name,
- * description, icon, tile colour and the sizes it comes in; the gallery draws a sample
- * preview from that. Placing a widget on the home screen is not implemented yet
- * ({@link WidgetGalleryController.Listener#onAddWidget}).
+ * The widgets Luna offers in the widget gallery: each kind has a name, description, icon,
+ * tile colour and the sizes it comes in. {@link WidgetViews} creates the view that draws a
+ * kind, both for the gallery preview and on the home grid ({@link PlacedWidget}).
  */
 public final class WidgetCatalog {
-    /** Widget sizes in home-grid cells (6 x 4 grid). */
+    /**
+     * Widget sizes, sitting in the home grid the way app icons do: centred across their
+     * columns, from the first row's icon top to the last row's icon bottom (the label line
+     * under them stays free). Small is a 200-unit square (1:1) on 2 x 2 cells, Medium is
+     * 400 x 200 (2:1) on 3 x 2 cells, and Large is 400 x 460 (two Mediums stacked) on 3 x 4.
+     */
     public enum Size {
-        SMALL(R.string.widget_size_small, 2, 2),
-        MEDIUM(R.string.widget_size_medium, 4, 2),
-        LARGE(R.string.widget_size_large, 4, 4);
+        SMALL(R.string.widget_size_small, 2, 2, 200f, 200f, 240f),
+        MEDIUM(R.string.widget_size_medium, 3, 2, 400f, 200f, 480f),
+        LARGE(R.string.widget_size_large, 3, 4, 400f, 460f, 480f);
 
         final int labelRes;
-        final int columns;
-        final int rows;
+        public final int columns;
+        public final int rows;
+        /** The size on the home grid, in design units. */
+        public final float gridWidth;
+        public final float gridHeight;
+        /** The width the widget's drawing is laid out for (it draws in units of width / designWidth). */
+        final float designWidth;
 
-        /** A size with its label and its width and height in grid cells. */
-        Size(int labelRes, int columns, int rows) {
+        /** A size with its label, its cells, its size on the grid and its drawing width. */
+        Size(int labelRes, int columns, int rows, float gridWidth, float gridHeight, float designWidth) {
             this.labelRes = labelRes;
             this.columns = columns;
             this.rows = rows;
+            this.gridWidth = gridWidth;
+            this.gridHeight = gridHeight;
+            this.designWidth = designWidth;
         }
     }
 

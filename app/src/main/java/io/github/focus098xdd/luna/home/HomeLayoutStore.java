@@ -5,6 +5,8 @@ import android.content.SharedPreferences;
 
 import io.github.focus098xdd.luna.apps.AppGridPager;
 import io.github.focus098xdd.luna.apps.LauncherApp;
+import io.github.focus098xdd.luna.widgets.PlacedWidget;
+import io.github.focus098xdd.luna.widgets.WidgetPlacement;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -22,7 +24,8 @@ import java.util.Set;
  * grid, and removing an app from the grid leaves its slot empty. The grid starts from a
  * small default set ({@link #hasGrid()} is false until then). The dock keeps its own list
  * (the home screen's automatic picks until edited). An app is in the dock or on the grid,
- * never both. Apps are keyed by component.
+ * never both. Apps are keyed by component. Widgets ({@link PlacedWidget}) are saved beside
+ * the apps, each covering a rectangle of slots that apps stay out of.
  */
 public final class HomeLayoutStore {
     static final int PAGE_SIZE = AppGridPager.PAGE_SIZE;
@@ -30,6 +33,7 @@ public final class HomeLayoutStore {
     private static final String PREFS = "home_layout";
     private static final String KEY_SLOTS = "slots";
     private static final String KEY_DOCK = "dock";
+    private static final String KEY_WIDGETS = "widgets";
     private static final String SEPARATOR = "\n";
     private static final String SLOT_SEPARATOR = "\t";
 
@@ -52,9 +56,10 @@ public final class HomeLayoutStore {
 
     /**
      * The home grid as a list of slots, {@code null} where a slot is empty, padded to whole
-     * pages (at least one). Uninstalled apps leave their slot empty; dock apps are left out.
+     * pages (at least one, and enough for {@code widgets}). Uninstalled apps leave their slot
+     * empty; dock apps and apps in a slot a widget covers are left out.
      */
-    List<LauncherApp> arrange(List<LauncherApp> all, List<LauncherApp> dock) {
+    List<LauncherApp> arrange(List<LauncherApp> all, List<LauncherApp> dock, List<PlacedWidget> widgets) {
         Map<String, LauncherApp> byKey = new HashMap<>();
         for (LauncherApp app : all) byKey.put(key(app), app);
         Set<String> excluded = new HashSet<>();
@@ -62,7 +67,14 @@ public final class HomeLayoutStore {
 
         Map<Integer, LauncherApp> slots = new HashMap<>();
         Set<String> placed = new HashSet<>();
+        Set<Integer> covered = new HashSet<>();
         int used = 0;
+        for (PlacedWidget widget : widgets) {
+            for (int slot : widget.slots()) {
+                covered.add(slot);
+                used = Math.max(used, slot + 1);
+            }
+        }
         for (String line : read(KEY_SLOTS)) {
             int split = line.lastIndexOf(SLOT_SEPARATOR);
             if (split <= 0) continue;
@@ -75,6 +87,7 @@ public final class HomeLayoutStore {
             }
             LauncherApp app = byKey.get(key);
             if (app == null || slot < 0 || excluded.contains(key) || slots.containsKey(slot)) continue;
+            if (covered.contains(slot)) continue;
             if (!placed.add(key)) continue;
             slots.put(slot, app);
             used = Math.max(used, slot + 1);
@@ -112,6 +125,31 @@ public final class HomeLayoutStore {
         if (lines.removeIf(line -> line.startsWith(prefix))) write(KEY_SLOTS, lines);
     }
 
+    /** The saved widgets, leaving out any that would leave its page or overlap an earlier one. */
+    List<PlacedWidget> widgets() {
+        List<PlacedWidget> widgets = new ArrayList<>();
+        boolean[] occupied = new boolean[0];
+        for (String line : read(KEY_WIDGETS)) {
+            PlacedWidget widget = PlacedWidget.decode(line);
+            if (widget == null || !WidgetPlacement.fits(occupied, widget.slot, widget.size.columns, widget.size.rows)) {
+                continue;
+            }
+            int[] slots = widget.slots();
+            int last = slots[slots.length - 1];
+            if (last >= occupied.length) occupied = Arrays.copyOf(occupied, last + 1);
+            for (int slot : slots) occupied[slot] = true;
+            widgets.add(widget);
+        }
+        return widgets;
+    }
+
+    /** Saves the widgets on the grid. */
+    void saveWidgets(List<PlacedWidget> widgets) {
+        List<String> lines = new ArrayList<>();
+        for (PlacedWidget widget : widgets) lines.add(widget.encode());
+        write(KEY_WIDGETS, lines);
+    }
+
     /** The saved dock (installed apps only), or {@code defaults} if it was never edited. */
     List<LauncherApp> dock(List<LauncherApp> all, List<LauncherApp> defaults) {
         if (!prefs.contains(KEY_DOCK)) return new ArrayList<>(defaults);
@@ -132,7 +170,7 @@ public final class HomeLayoutStore {
         write(KEY_DOCK, keys);
     }
 
-    /** Forgets the grid and dock, so the first-run layout comes back. */
+    /** Forgets the grid, dock and widgets, so the first-run layout comes back. */
     public void reset() {
         prefs.edit().clear().apply();
     }

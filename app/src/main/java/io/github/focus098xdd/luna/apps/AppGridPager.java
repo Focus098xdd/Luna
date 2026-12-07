@@ -13,6 +13,7 @@ import android.view.animation.Animation;
 import android.view.animation.AnimationSet;
 import android.view.animation.DecelerateInterpolator;
 import android.view.animation.TranslateAnimation;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ViewFlipper;
 
@@ -20,11 +21,15 @@ import io.github.focus098xdd.luna.R;
 import io.github.focus098xdd.luna.ui.DesignScale;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Fills a {@link ViewFlipper} with 6 x 4 pages of app icons and keeps its page dots in sync.
  * Used by both the home screen and the launchpad; their XML positions the grid via padding.
+ * A page can also carry views that span several cells ({@link #addSpanView}, the home
+ * screen's widgets), laid over the grid centred across the columns they cover.
  */
 public final class AppGridPager {
     public interface IconCreator {
@@ -32,7 +37,7 @@ public final class AppGridPager {
     }
 
     public static final int COLUMN_COUNT = 6;
-    private static final int ROW_COUNT = 4;
+    public static final int ROW_COUNT = 4;
     public static final int PAGE_SIZE = COLUMN_COUNT * ROW_COUNT;
     private static final int DOT_INACTIVE = 0x66FFFFFF;
 
@@ -90,8 +95,9 @@ public final class AppGridPager {
     private void addPage(List<LauncherApp> apps, int firstSlot) {
         int iconSize = icons.iconSizePx();
         int rowHeight = scale.dimen(R.dimen.home_grid_row_height);
-        LinearLayout page = new LinearLayout(context);
-        page.setOrientation(LinearLayout.VERTICAL);
+        Page page = new Page(context);
+        LinearLayout grid = new LinearLayout(context);
+        grid.setOrientation(LinearLayout.VERTICAL);
         for (int rowIndex = 0; rowIndex < ROW_COUNT; rowIndex++) {
             LinearLayout row = new LinearLayout(context);
             row.setGravity(Gravity.TOP);
@@ -102,9 +108,71 @@ public final class AppGridPager {
                 row.addView(cell, new LinearLayout.LayoutParams(0, cellHeight > 0 ? cellHeight : iconSize, 1));
                 cells.add(cell);
             }
-            page.addView(row, new LinearLayout.LayoutParams(-1, rowHeight));
+            grid.addView(row, new LinearLayout.LayoutParams(-1, rowHeight));
         }
+        page.addView(grid, new FrameLayout.LayoutParams(-1, -1));
         pages.addView(page, new ViewFlipper.LayoutParams(-1, -1));
+    }
+
+    /**
+     * Lays {@code view} over the grid at width x height px, covering columns x rows cells from
+     * {@code slot} (its top-left cell): centred across those columns, its top at the first
+     * row's icon top. The cells underneath should be blank.
+     */
+    public void addSpanView(View view, int slot, int columns, int rows, int width, int height) {
+        int last = slot + (rows - 1) * COLUMN_COUNT + columns - 1;
+        if (slot < 0 || last >= cells.size()) return;
+        Page page = (Page) pages.getChildAt(slot / PAGE_SIZE);
+        page.spans.put(view, new View[] { cells.get(slot), cells.get(slot + columns - 1) });
+        page.addView(view, new FrameLayout.LayoutParams(width, height));
+    }
+
+    /**
+     * The slot on the shown page whose cell's top-left corner is nearest to a screen point
+     * (where a dragged widget's span would snap to), or -1 before the pages exist.
+     */
+    public int slotNearest(float rawLeft, float rawTop) {
+        int first = currentPage() * PAGE_SIZE;
+        int end = Math.min(first + PAGE_SIZE, cells.size());
+        int nearest = -1;
+        double best = Double.MAX_VALUE;
+        for (int slot = first; slot < end; slot++) {
+            cells.get(slot).getLocationOnScreen(location);
+            double distance = Math.hypot(location[0] - rawLeft, location[1] - rawTop);
+            if (distance < best) {
+                best = distance;
+                nearest = slot;
+            }
+        }
+        return nearest;
+    }
+
+    /** One page: the icon grid, plus the views that span several of its cells on top. */
+    private static final class Page extends FrameLayout {
+        /** Spanning view -> the {first, last} cell of its top row. */
+        final Map<View, View[]> spans = new HashMap<>();
+
+        /** An empty page. */
+        Page(Context context) {
+            super(context);
+        }
+
+        /** Centres the spanning views across their columns, top-aligned with their first row. */
+        @Override protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+            super.onLayout(changed, left, top, right, bottom);
+            for (Map.Entry<View, View[]> span : spans.entrySet()) {
+                View first = span.getValue()[0];
+                View last = span.getValue()[1];
+                View row = (View) first.getParent();
+                View grid = (View) row.getParent();
+                View view = span.getKey();
+                int spanLeft = grid.getLeft() + row.getLeft() + first.getLeft();
+                int spanWidth = last.getRight() - first.getLeft();
+                int x = spanLeft + (spanWidth - view.getMeasuredWidth()) / 2;
+                int y = grid.getTop() + row.getTop() + first.getTop();
+                view.layout(x, y, x + view.getMeasuredWidth(), y + view.getMeasuredHeight());
+            }
+        }
     }
 
     // ---- Interactive paging (follows the finger, like iPadOS) ----

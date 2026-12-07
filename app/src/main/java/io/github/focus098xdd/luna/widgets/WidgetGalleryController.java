@@ -1,12 +1,9 @@
 package io.github.focus098xdd.luna.widgets;
 
 import android.app.Activity;
-import android.content.Intent;
-import android.content.IntentFilter;
 import android.content.res.ColorStateList;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.os.BatteryManager;
 import android.os.Build;
 import android.text.Editable;
 import android.text.InputType;
@@ -34,9 +31,7 @@ import io.github.focus098xdd.luna.controlcenter.ControlCenterController;
 import io.github.focus098xdd.luna.glass.LiquidGlass;
 import io.github.focus098xdd.luna.ui.DesignScale;
 
-import java.text.SimpleDateFormat;
 import java.util.ArrayList;
-import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 
@@ -46,8 +41,9 @@ import java.util.Locale;
  * name, description, a sample preview in the chosen size (Small / Medium / Large) and an
  * "Add Widget" button. The home screen behind is blurred (Android 12+) and dimmed.
  *
- * <p>UI only for now: "Add Widget" hands the choice to {@link Listener#onAddWidget}; placing
- * widgets on the home grid is not implemented yet. Built in code, sized in design units
+ * <p>The preview is the real widget view ({@link WidgetViews}) in preview mode, at a fraction
+ * of its home-screen size. "Add Widget" hands the choice to {@link Listener#onAddWidget},
+ * which places it on the home grid. Built in code, sized in design units
  * ({@link DesignScale}); colours are the themed {@code widget_*} resources.
  */
 public final class WidgetGalleryController {
@@ -63,9 +59,8 @@ public final class WidgetGalleryController {
     private static final float PADDING = 28f;
     private static final float LIST_WIDTH = 230f;
     private static final float PREVIEW_HEIGHT = 280f;
-    private static final float SMALL = 132f;
-    private static final float WIDE = 280f;
-    private static final float CARD_RADIUS = 26f;
+    /** The preview's size as a fraction of the widget's size on the home grid. */
+    private static final float PREVIEW_SCALE = 0.6f;
     private static final float BLUR = 20f;
     private static final int ACCENT = 0xFF007AFF;
 
@@ -77,7 +72,6 @@ public final class WidgetGalleryController {
     private final ControlCenterController.BackdropBlur blur;
     private final int textColor;
     private final int secondaryColor;
-    private final int cardColor;
     private final int selectedColor;
 
     private FrameLayout root;
@@ -104,7 +98,6 @@ public final class WidgetGalleryController {
         blur = ControlCenterController.blurView(blurTarget);
         textColor = activity.getColor(R.color.widget_text);
         secondaryColor = activity.getColor(R.color.widget_secondary);
-        cardColor = activity.getColor(R.color.widget_card);
         selectedColor = activity.getColor(R.color.widget_selected);
     }
 
@@ -174,74 +167,20 @@ public final class WidgetGalleryController {
         showPreview();
     }
 
-    /** Shows the selected kind's sample card at the selected size, popping it in. */
+    /** Shows the selected kind's widget at the selected size (scaled down), popping it in. */
     private void showPreview() {
         previewFrame.removeAllViews();
-        int width = scale.px(selectedSize == WidgetCatalog.Size.SMALL ? SMALL : WIDE);
-        int height = scale.px(selectedSize == WidgetCatalog.Size.LARGE ? WIDE : SMALL);
-        View card = previewCard(selectedKind);
+        int width = scale.px(selectedSize.gridWidth * PREVIEW_SCALE);
+        int height = scale.px(selectedSize.gridHeight * PREVIEW_SCALE);
+        WidgetView card = WidgetViews.create(activity, selectedKind, selectedSize);
+        card.setPreview(true);
+        card.setElevation(scale.px(6));
         previewFrame.addView(card, new FrameLayout.LayoutParams(width, height, Gravity.CENTER));
         card.setScaleX(0.9f);
         card.setScaleY(0.9f);
         card.setAlpha(0f);
         card.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(260)
                 .setInterpolator(new OvershootInterpolator(1.2f)).start();
-    }
-
-    /** A sample of the widget: icon at the top, a big value and a caption at the bottom. */
-    private View previewCard(WidgetCatalog.Kind kind) {
-        LinearLayout card = new LinearLayout(activity);
-        card.setOrientation(LinearLayout.VERTICAL);
-        int pad = scale.px(18);
-        card.setPadding(pad, pad, pad, pad);
-        card.setBackground(rounded(cardColor, CARD_RADIUS));
-        card.setElevation(scale.px(6));
-
-        ImageView icon = new ImageView(activity);
-        icon.setImageResource(kind.iconRes);
-        icon.setImageTintList(ColorStateList.valueOf(kind.color));
-        card.addView(icon, new LinearLayout.LayoutParams(scale.px(30), scale.px(30)));
-
-        View spacer = new View(activity);
-        card.addView(spacer, new LinearLayout.LayoutParams(1, 0, 1));
-
-        String[] sample = sampleText(kind);
-        if (!TextUtils.isEmpty(sample[0])) {
-            TextView value = label(sample[0], 30, textColor, true);
-            card.addView(value);
-        }
-        TextView caption = label(sample[1], 13, secondaryColor, false);
-        card.addView(caption);
-        return card;
-    }
-
-    /** {value, caption} shown in the preview. Live where it costs nothing, else a placeholder. */
-    private String[] sampleText(WidgetCatalog.Kind kind) {
-        Date now = new Date();
-        Locale locale = Locale.getDefault();
-        switch (kind) {
-            case CLOCK:
-                return new String[] { new SimpleDateFormat("HH:mm", locale).format(now),
-                        new SimpleDateFormat("EEE d MMM", locale).format(now) };
-            case BATTERY:
-                Intent battery = activity.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
-                int level = battery == null ? -1 : battery.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
-                int max = battery == null ? 100 : battery.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
-                String percent = level < 0 || max <= 0 ? "—"
-                        : activity.getString(R.string.island_percent, Math.round(level * 100f / max));
-                return new String[] { percent, activity.getString(R.string.widget_this_tablet) };
-            case CALENDAR:
-                return new String[] { new SimpleDateFormat("d", locale).format(now),
-                        new SimpleDateFormat("EEEE", locale).format(now) + " · "
-                                + activity.getString(R.string.widget_no_events) };
-            case WEATHER:
-                return new String[] { "—°", activity.getString(R.string.widget_weather_placeholder) };
-            case MUSIC:
-                return new String[] { null, activity.getString(R.string.control_not_playing) };
-            case PHOTOS:
-            default:
-                return new String[] { null, activity.getString(kind.nameRes) };
-        }
     }
 
     /** Small / Medium / Large as an iOS segmented control. */

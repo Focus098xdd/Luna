@@ -18,8 +18,11 @@ import android.graphics.Color;
 import android.graphics.PixelFormat;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.media.AudioManager;
+import android.media.AudioPlaybackConfiguration;
 import android.media.MediaMetadata;
 import android.media.session.MediaController;
+import android.media.session.MediaSession;
 import android.media.session.MediaSessionManager;
 import android.media.session.PlaybackState;
 import android.os.BatteryManager;
@@ -27,11 +30,13 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -46,6 +51,7 @@ import io.github.focus098xdd.luna.MediaListenerService;
 import io.github.focus098xdd.luna.R;
 import io.github.focus098xdd.luna.controlcenter.ControlCenterController;
 
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -64,6 +70,10 @@ import java.util.Set;
  *   <li>notifications: briefly the app icon, title and text of a new notification (tap to
  *       open it). Skipped while the device is locked, for silent / ongoing / filtered ones.</li>
  * </ul>
+ * Now playing follows every kind of playback it can see: all active media sessions (each one
+ * is watched, so whichever starts playing takes over), sessions that only show up through a
+ * media notification, and, as a last resort, plain audio from an app with no session at all
+ * (a game, an in-app video), shown without a cover and controlled with media keys.
  * Each kind can be switched off in Luna Settings → Dynamic Island ({@link #PREFS}). Now
  * playing and notifications need {@link MediaListenerService}'s notification access. The
  * window is exactly the pill's size, so it never blocks touches on the app around it.
@@ -91,6 +101,8 @@ public final class DynamicIsland implements MediaListenerService.Listener {
     private static final long CHARGING_MS = 3000;
     private static final long NOTIFICATION_MS = 4500;
     private static final long EXPANDED_IDLE_MS = 8000;
+    /** Session-less audio must last this long before it counts as playing (skips taps and blips). */
+    private static final long AUDIO_SETTLE_MS = 1500;
     private static final int CHARGING_GREEN = 0xFF34C759;
     private static final int SECONDARY_TEXT = 0xFFA0A0A8;
 
@@ -99,6 +111,7 @@ public final class DynamicIsland implements MediaListenerService.Listener {
     private final SharedPreferences prefs;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final MediaSessionManager sessionManager;
+    private final AudioManager audio;
     private final ComponentName listenerComponent;
 
     private FrameLayout pill;
@@ -131,6 +144,14 @@ public final class DynamicIsland implements MediaListenerService.Listener {
     private boolean sessionsTracked;
     private boolean accessRequested;
     private MediaController mediaController;
+    /** Every session being watched for playback: the active ones and those from media notifications. */
+    private final List<MediaController> watched = new ArrayList<>();
+    /** The active sessions as the system last reported them. */
+    private List<MediaController> activeSessions = new ArrayList<>();
+    /** Audio is playing but no session says so (an app without a media session). */
+    private boolean audioOnly;
+    private Object playbackCallback;
+    private final Runnable checkAudio = this::checkAudio;
     private final Set<String> alertedKeys = new HashSet<>();
 
     private final Runnable clearAlert = () -> {
@@ -143,10 +164,12 @@ public final class DynamicIsland implements MediaListenerService.Listener {
         update();
     };
 
-    private final MediaSessionManager.OnActiveSessionsChangedListener sessionsListener = this::chooseSession;
+    private final MediaSessionManager.OnActiveSessionsChangedListener sessionsListener = this::onActiveSessions;
+    /** Registered on every watched session: any of them may start or stop playing. */
     private final MediaController.Callback mediaCallback = new MediaController.Callback() {
         @Override public void onPlaybackStateChanged(PlaybackState state) {
-            update();
+            chooseSession();
+            scheduleAudioCheck();
         }
 
         @Override public void onMetadataChanged(MediaMetadata metadata) {
@@ -170,6 +193,7 @@ public final class DynamicIsland implements MediaListenerService.Listener {
         this.windowManager = windowManager;
         prefs = prefs(context);
         sessionManager = context.getSystemService(MediaSessionManager.class);
+        audio = context.getSystemService(AudioManager.class);
         listenerComponent = MediaListenerService.component(context);
     }
 
@@ -278,15 +302,15 @@ public final class DynamicIsland implements MediaListenerService.Listener {
 
     // ---- State ----
 
-    /** True if the followed session is playing. */
+    /** True if the followed session is playing, or audio plays without any session. */
     private boolean isPlaying() {
-        return mediaController != null && ControlCenterController.isPlaying(mediaController);
+        return audioOnly || (mediaController != null && ControlCenterController.isPlaying(mediaController));
     }
 
     /** What the pill should show now: an alert, the expanded player, the compact player or idle. */
     private int targetState() {
         if (alert >= 0) return alert;
-        boolean media = prefs.getBoolean(KEY_MEDIA, true) && mediaController != null;
+        boolean media = prefs.getBoolean(KEY_MEDIA, true) && (mediaController != null || audioOnly);
         if (expanded && media) return MEDIA_EXPANDED;
         if (media && isPlaying()) return MEDIA;
         return IDLE;
@@ -438,9 +462,15 @@ public final class DynamicIsland implements MediaListenerService.Listener {
         if (started && prefs.getBoolean(KEY_MEDIA, true)) trackSessions();
     }
 
+    /** A removed media notification may take its session with it. */
+    @Override public void onNotificationRemoved(StatusBarNotification removed) {
+        if (sessionsTracked && sessionToken(removed) != null) rewatch();
+    }
+
     /** Shows a new notification's icon, title and text if it should alert. */
     @Override public void onNotificationPosted(StatusBarNotification posted,
                                                NotificationListenerService.RankingMap ranking) {
+        if (sessionsTracked && sessionToken(posted) != null) rewatch(); // a player's media notification
         if (!started || !prefs.getBoolean(KEY_NOTIFICATIONS, true) || !shouldShow(posted, ranking)) return;
         Notification notification = posted.getNotification();
         Bundle extras = notification.extras;
@@ -494,22 +524,43 @@ public final class DynamicIsland implements MediaListenerService.Listener {
 
     // ---- Media sessions ----
 
-    /** Starts following media sessions (needs notification access). */
+    /** Starts following media sessions and plain audio playback (needs notification access). */
     private void trackSessions() {
         if (sessionManager == null || sessionsTracked || !MediaListenerService.hasAccess(context)) return;
         try {
             sessionManager.addOnActiveSessionsChangedListener(sessionsListener, listenerComponent, handler);
             sessionsTracked = true;
             reloadSessions();
-        } catch (SecurityException ignored) { }
+        } catch (SecurityException ignored) {
+            return;
+        }
+        if (audio != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && playbackCallback == null) {
+            AudioManager.AudioPlaybackCallback callback = new AudioManager.AudioPlaybackCallback() {
+                @Override public void onPlaybackConfigChanged(List<AudioPlaybackConfiguration> configs) {
+                    scheduleAudioCheck();
+                }
+            };
+            audio.registerAudioPlaybackCallback(callback, handler);
+            playbackCallback = callback;
+        }
+        scheduleAudioCheck();
     }
 
-    /** Stops following media sessions. */
+    /** Stops following media sessions and audio playback. */
     private void untrackSessions() {
         if (sessionsTracked) {
             sessionManager.removeOnActiveSessionsChangedListener(sessionsListener);
             sessionsTracked = false;
         }
+        if (playbackCallback != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            audio.unregisterAudioPlaybackCallback((AudioManager.AudioPlaybackCallback) playbackCallback);
+            playbackCallback = null;
+        }
+        handler.removeCallbacks(checkAudio);
+        audioOnly = false;
+        activeSessions = new ArrayList<>();
+        for (MediaController controller : watched) controller.unregisterCallback(mediaCallback);
+        watched.clear();
         setMediaController(null);
     }
 
@@ -517,54 +568,131 @@ public final class DynamicIsland implements MediaListenerService.Listener {
     private void reloadSessions() {
         if (!sessionsTracked) return;
         try {
-            chooseSession(sessionManager.getActiveSessions(listenerComponent));
+            onActiveSessions(sessionManager.getActiveSessions(listenerComponent));
         } catch (SecurityException e) {
-            setMediaController(null);
+            onActiveSessions(null);
         }
     }
 
-    /** The playing session; else keep the current one while it still exists (paused). */
-    private void chooseSession(List<MediaController> controllers) {
-        MediaController chosen = null;
-        if (controllers != null) {
-            for (MediaController controller : controllers) {
-                if (ControlCenterController.isPlaying(controller)) {
-                    chosen = controller;
-                    break;
-                }
-            }
-            if (chosen == null && mediaController != null) {
-                for (MediaController controller : controllers) {
-                    if (controller.getSessionToken().equals(mediaController.getSessionToken())) {
-                        chosen = controller;
-                        break;
-                    }
-                }
-            }
+    /** The system's list of active sessions changed. */
+    private void onActiveSessions(List<MediaController> controllers) {
+        activeSessions = controllers == null ? new ArrayList<>() : new ArrayList<>(controllers);
+        rewatch();
+    }
+
+    /** The media session a notification belongs to (players attach it to their notification), or null. */
+    private static MediaSession.Token sessionToken(StatusBarNotification posted) {
+        Bundle extras = posted.getNotification().extras;
+        Object token = extras == null ? null : extras.get(Notification.EXTRA_MEDIA_SESSION);
+        return token instanceof MediaSession.Token ? (MediaSession.Token) token : null;
+    }
+
+    /**
+     * Watches every session there is: the active ones plus any that only appear through a
+     * media notification. Each gets the callback, so whichever starts playing is noticed.
+     */
+    private void rewatch() {
+        List<MediaController> all = new ArrayList<>(activeSessions);
+        for (StatusBarNotification posted : MediaListenerService.active()) {
+            MediaSession.Token token = sessionToken(posted);
+            if (token == null) continue;
+            boolean known = false;
+            for (MediaController controller : all) known |= controller.getSessionToken().equals(token);
+            if (known) continue;
+            try {
+                all.add(new MediaController(context, token));
+            } catch (RuntimeException ignored) { } // the session just went away
         }
-        setMediaController(chosen);
+        // Keep the controllers already watched (their callback stays registered).
+        List<MediaController> next = new ArrayList<>();
+        for (MediaController controller : all) {
+            MediaController kept = null;
+            for (MediaController old : watched) {
+                if (old.getSessionToken().equals(controller.getSessionToken())) kept = old;
+            }
+            if (kept == null) {
+                controller.registerCallback(mediaCallback, handler);
+                kept = controller;
+            }
+            next.add(kept);
+        }
+        for (MediaController old : watched) {
+            if (!next.contains(old)) old.unregisterCallback(mediaCallback);
+        }
+        watched.clear();
+        watched.addAll(next);
+        chooseSession();
+        scheduleAudioCheck();
+    }
+
+    /**
+     * Follows the session that is playing: the current one if it still plays, else the first
+     * watched one that does; with nothing playing it keeps the current one (paused) while it
+     * still exists.
+     */
+    private void chooseSession() {
+        MediaController current = null;
+        MediaController playing = null;
+        for (MediaController controller : watched) {
+            boolean isCurrent = mediaController != null
+                    && controller.getSessionToken().equals(mediaController.getSessionToken());
+            if (isCurrent) current = controller;
+            if (ControlCenterController.isPlaying(controller) && (playing == null || isCurrent)) playing = controller;
+        }
+        setMediaController(playing != null ? playing : current);
+    }
+
+    /** Looks again, once things settle, at whether audio plays without a session. */
+    private void scheduleAudioCheck() {
+        handler.removeCallbacks(checkAudio);
+        handler.postDelayed(checkAudio, AUDIO_SETTLE_MS);
+    }
+
+    /** Audio that no watched session accounts for (a game, an in-app video) counts as now playing. */
+    private void checkAudio() {
+        boolean sessionPlaying = false;
+        for (MediaController controller : watched) sessionPlaying |= ControlCenterController.isPlaying(controller);
+        boolean now = sessionsTracked && !sessionPlaying && audio != null && audio.isMusicActive();
+        if (now == audioOnly) return;
+        audioOnly = now;
+        bindMedia();
     }
 
     /** Switches the followed session and refreshes the player views. */
     private void setMediaController(MediaController controller) {
-        boolean same = controller != null && mediaController != null
-                && controller.getSessionToken().equals(mediaController.getSessionToken());
-        if (!same) {
-            if (mediaController != null) mediaController.unregisterCallback(mediaCallback);
-            mediaController = controller;
-            if (controller != null) controller.registerCallback(mediaCallback, handler);
+        if (controller == mediaController) {
+            update(); // same session: only its playing state may have changed
+            return;
         }
+        mediaController = controller; // its callback is registered by rewatch()
         bindMedia();
     }
 
-    /** Shows the followed session's cover, colour, title and artist. */
+    /**
+     * Shows the followed session's cover (its app's icon when it has none), colour, title and
+     * artist; for audio without a session, a play glyph and "Playing".
+     */
     private void bindMedia() {
         if (!started) return;
         MediaController controller = mediaController;
+        if (audioOnly && (controller == null || !ControlCenterController.isPlaying(controller))) controller = null;
         MediaMetadata metadata = controller == null ? null : controller.getMetadata();
         Bitmap art = ControlCenterController.metadataBitmap(metadata);
-        compactArt.setImageBitmap(art);
-        expandedArt.setImageBitmap(art);
+        if (art != null) {
+            compactArt.setImageBitmap(art);
+            expandedArt.setImageBitmap(art);
+        } else if (controller != null) {
+            Drawable icon = null;
+            try {
+                icon = context.getPackageManager().getApplicationIcon(controller.getPackageName());
+            } catch (PackageManager.NameNotFoundException ignored) { }
+            compactArt.setImageDrawable(icon);
+            expandedArt.setImageDrawable(icon == null || icon.getConstantState() == null ? icon
+                    : icon.getConstantState().newDrawable());
+        } else {
+            compactArt.setImageResource(audioOnly ? R.drawable.ic_track_play : 0);
+            expandedArt.setImageResource(audioOnly ? R.drawable.ic_track_play : 0);
+        }
         int accent = artColor(art);
         compactBars.setColor(accent);
         expandedBars.setColor(accent);
@@ -573,6 +701,7 @@ public final class DynamicIsland implements MediaListenerService.Listener {
                 MediaMetadata.METADATA_KEY_TITLE, MediaMetadata.METADATA_KEY_DISPLAY_TITLE);
         String artist = ControlCenterController.metadataText(metadata,
                 MediaMetadata.METADATA_KEY_ARTIST, MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE);
+        if (controller == null && audioOnly) title = context.getString(R.string.island_playing);
         expandedTitle.setText(title != null ? title : player);
         expandedSubtitle.setText(artist != null ? artist : (title != null ? player : null));
         update();
@@ -589,10 +718,20 @@ public final class DynamicIsland implements MediaListenerService.Listener {
         return Color.HSVToColor(hsv);
     }
 
-    /** Previous (-1), play / pause (0) or next (1) on the followed session. */
+    /** Previous (-1), play / pause (0) or next (1) on the followed session (a media key without one). */
     private void sendMediaAction(int action) {
         MediaController controller = mediaController;
-        if (controller == null) return;
+        if (controller == null || (audioOnly && !ControlCenterController.isPlaying(controller))) {
+            if (audio == null) return;
+            int key = action < 0 ? KeyEvent.KEYCODE_MEDIA_PREVIOUS
+                    : action > 0 ? KeyEvent.KEYCODE_MEDIA_NEXT : KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE;
+            long now = SystemClock.uptimeMillis();
+            audio.dispatchMediaKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_DOWN, key, 0));
+            audio.dispatchMediaKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_UP, key, 0));
+            scheduleCollapse();
+            scheduleAudioCheck();
+            return;
+        }
         MediaController.TransportControls controls = controller.getTransportControls();
         if (action < 0) {
             controls.skipToPrevious();

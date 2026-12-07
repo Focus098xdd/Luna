@@ -32,7 +32,7 @@
 | **Liquid Glass** | 🟢 Works (Android 13+) | Clear, refractive glass for the dock, Control Center, menus and search; can be turned off |
 | **Light & Dark themes** | 🟢 Works | Chosen in Luna Settings, independent of the system theme |
 | **Luna Settings** | 🟢 Works | An iPad-style settings app for all of the above |
-| **Widgets** | 🟡 In progress | The widget gallery is there; placing widgets on the home screen is coming |
+| **Widgets** | 🟢 Works | Apple-style Clock, Batteries, Calendar, Weather (Open-Meteo, by city), Music and Photos widgets in Small / Medium / Large; add them from the gallery, hold to move or remove |
 
 ## 📋 Requirements
 

@@ -13,17 +13,26 @@ import io.github.focus098xdd.luna.apps.AppIconFactory;
 import io.github.focus098xdd.luna.apps.AppIconView;
 import io.github.focus098xdd.luna.apps.LauncherApp;
 import io.github.focus098xdd.luna.ui.DesignScale;
+import io.github.focus098xdd.luna.widgets.PlacedWidget;
+import io.github.focus098xdd.luna.widgets.WidgetCatalog;
+import io.github.focus098xdd.luna.widgets.WidgetPlacement;
+import io.github.focus098xdd.luna.widgets.WidgetView;
+import io.github.focus098xdd.luna.widgets.WidgetViews;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 /**
  * Builds the paged home grid, dock (with the launchpad button), and status widget. The grid
  * shows {@link #homeApps()}: the apps the user placed, by slot ({@link HomeLayoutStore}); it
  * starts with a few common apps in the bottom row ({@link #defaultGrid}) and every app is
  * always in the launchpad. The dock shows {@link #dockApps()} (saved, or automatic picks
- * until edited). Icon long-press actions and dragging come from {@link HomeEditController}.
+ * until edited). Widgets ({@link PlacedWidget}) lie over the grid, each covering a rectangle
+ * of slots that icons stay out of. Icon and widget long-press actions and dragging come from
+ * {@link HomeEditController}.
  */
 public final class HomeScreenController {
     private static final int DOCK_APP_COUNT = 7;
@@ -40,6 +49,11 @@ public final class HomeScreenController {
     private final HomeLayoutStore layout;
     private List<LauncherApp> homeApps = new ArrayList<>();
     private List<LauncherApp> dockApps = new ArrayList<>();
+    /** The widgets on the grid and, in the same order, their views. */
+    private List<PlacedWidget> widgets = new ArrayList<>();
+    private final List<WidgetView> widgetViews = new ArrayList<>();
+    /** Every slot a widget covers. */
+    private final Set<Integer> widgetSlots = new HashSet<>();
     /** The dock's app icons, in dock order (not the divider or launchpad button). */
     private final List<View> dockIcons = new ArrayList<>();
     private final int[] location = new int[2];
@@ -91,14 +105,106 @@ public final class HomeScreenController {
         pager.addEmptyPage();
     }
 
-    /** True if the page holds no apps. */
+    /** True if the page holds no apps and no widgets. */
     boolean isPageEmpty(int page) {
         int first = page * AppGridPager.PAGE_SIZE;
         int end = Math.min(first + AppGridPager.PAGE_SIZE, homeApps.size());
         for (int slot = first; slot < end; slot++) {
-            if (homeApps.get(slot) != null) return false;
+            if (homeApps.get(slot) != null || widgetSlots.contains(slot)) return false;
         }
         return true;
+    }
+
+    // ---- Widgets ----
+
+    /** The widgets on the grid. */
+    List<PlacedWidget> widgets() {
+        return widgets;
+    }
+
+    /** The widgets' views, in the order of {@link #widgets()}. */
+    List<WidgetView> widgetViews() {
+        return widgetViews;
+    }
+
+    /** True if a widget covers the slot (so no icon can go there). */
+    boolean isWidgetSlot(int slot) {
+        return widgetSlots.contains(slot);
+    }
+
+    /** Index in {@link #widgets()} of the widget shown under a screen point, or -1. */
+    int widgetIndexAt(float rawX, float rawY) {
+        for (int index = 0; index < widgetViews.size(); index++) {
+            View view = widgetViews.get(index);
+            if (!view.isShown()) continue; // on another page
+            view.getLocationOnScreen(location);
+            if (rawX >= location[0] && rawX < location[0] + view.getWidth()
+                    && rawY >= location[1] && rawY < location[1] + view.getHeight()) {
+                return index;
+            }
+        }
+        return -1;
+    }
+
+    /** Which slots are taken by an app or a widget, leaving out the widget {@code except} (or null). */
+    private boolean[] occupied(PlacedWidget except) {
+        boolean[] occupied = new boolean[homeApps.size()];
+        for (int slot = 0; slot < occupied.length; slot++) occupied[slot] = homeApps.get(slot) != null;
+        for (PlacedWidget widget : widgets) {
+            if (widget == except) continue;
+            for (int slot : widget.slots()) {
+                if (slot < occupied.length) occupied[slot] = true;
+            }
+        }
+        return occupied;
+    }
+
+    /** Puts a new widget in the first free space big enough (a new page if need be) and shows it. */
+    public void addWidget(WidgetCatalog.Kind kind, WidgetCatalog.Size size) {
+        int slot = WidgetPlacement.findSlot(occupied(null), size.columns, size.rows);
+        List<PlacedWidget> updated = new ArrayList<>(widgets);
+        updated.add(new PlacedWidget(kind, size, slot));
+        layout.saveWidgets(updated);
+        reloadHome(slot / AppGridPager.PAGE_SIZE);
+    }
+
+    /** Takes a widget off the grid. */
+    void removeWidget(PlacedWidget widget) {
+        List<PlacedWidget> updated = new ArrayList<>(widgets);
+        if (!updated.remove(widget)) return;
+        layout.saveWidgets(updated);
+        reloadHome(pager.currentPage());
+    }
+
+    /**
+     * Moves a widget so its top-left cell is {@code slot} (pulled back inside the page if it
+     * would stick out). Returns false, changing nothing, if apps or widgets are in the way.
+     */
+    boolean moveWidget(PlacedWidget widget, int slot) {
+        int target = WidgetPlacement.clampToPage(slot, widget.size.columns, widget.size.rows);
+        int index = widgets.indexOf(widget);
+        if (index < 0 || target == widget.slot
+                || !WidgetPlacement.fits(occupied(widget), target, widget.size.columns, widget.size.rows)) {
+            return false;
+        }
+        List<PlacedWidget> updated = new ArrayList<>(widgets);
+        updated.set(index, widget.movedTo(target));
+        layout.saveWidgets(updated);
+        return true;
+    }
+
+    /** Lays the saved widgets' views over the grid pages just built. */
+    private void placeWidgets() {
+        widgetViews.clear();
+        widgetSlots.clear();
+        for (PlacedWidget widget : widgets) {
+            for (int slot : widget.slots()) widgetSlots.add(slot);
+            WidgetView view = WidgetViews.create(activity, widget.kind, widget.size);
+            if (editor != null) editor.attachWidget(view, widget);
+            pager.addSpanView(view, widget.slot, widget.size.columns, widget.size.rows,
+                    scale.px(widget.size.gridWidth), scale.px(widget.size.gridHeight));
+            widgetViews.add(view);
+        }
     }
 
     /** The apps in the dock, in order. */
@@ -195,8 +301,10 @@ public final class HomeScreenController {
         if (root == null) return;
         dockApps = layout.dock(apps, getDockApps());
         if (!layout.hasGrid()) layout.saveGrid(defaultGrid(dockApps));
-        homeApps = layout.arrange(apps, dockApps);
+        widgets = layout.widgets();
+        homeApps = layout.arrange(apps, dockApps, widgets);
         pager.setApps(homeApps);
+        placeWidgets();
         populateDock(root.findViewById(R.id.app_dock));
     }
 

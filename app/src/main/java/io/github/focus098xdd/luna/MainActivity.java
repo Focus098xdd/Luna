@@ -15,7 +15,6 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
-import android.widget.Toast;
 import android.annotation.SuppressLint;
 
 import io.github.focus098xdd.luna.apps.AppIconFactory;
@@ -31,6 +30,7 @@ import io.github.focus098xdd.luna.launchpad.LaunchpadController;
 import io.github.focus098xdd.luna.ui.DesignScale;
 import io.github.focus098xdd.luna.ui.LunaTheme;
 import io.github.focus098xdd.luna.wallpaper.WallpaperController;
+import io.github.focus098xdd.luna.widgets.PhotoStore;
 import io.github.focus098xdd.luna.widgets.WidgetGalleryController;
 
 import java.util.List;
@@ -123,8 +123,8 @@ public class MainActivity extends Activity {
         setContentView(root);
         widgetGallery = new WidgetGalleryController(this, (ViewGroup) root, root.findViewById(R.id.home_content),
                 scale, (kind, size) -> {
-                    // TODO: place the widget on the home grid (WidgetCatalog.Size gives its cells).
-                    Toast.makeText(this, R.string.widget_coming_soon, Toast.LENGTH_SHORT).show();
+                    homeEdit.exitEditMode();
+                    homeScreen.addWidget(kind, size);
                 });
 
         // GestureDetector only reports a long press if the finger stays put, so swipes never trigger it.
@@ -181,9 +181,10 @@ public class MainActivity extends Activity {
                 } catch (ActivityNotFoundException ignored) { }
             });
 
-    /** Hands the photo picker's result to the wallpaper controller. */
+    /** Hands the photo picker's result to the Photos widget's store or the wallpaper controller. */
     @SuppressWarnings("deprecation") // Plain Activity has no ActivityResult API.
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (PhotoStore.onActivityResult(this, requestCode, resultCode, data)) return;
         if (wallpaper == null || !wallpaper.onActivityResult(requestCode, resultCode, data)) {
             super.onActivityResult(requestCode, resultCode, data);
         }
