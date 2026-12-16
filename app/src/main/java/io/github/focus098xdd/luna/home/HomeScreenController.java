@@ -36,9 +36,21 @@ import java.util.Set;
  */
 public final class HomeScreenController {
     private static final int DOCK_APP_COUNT = 7;
+    /** A phone's dock has 3 app slots plus the launchpad button. */
+    private static final int PHONE_DOCK_APP_COUNT = 3;
     /** App name under home-grid icons: text size and gap below the icon, in design units. */
     public static final float HOME_LABEL_TEXT = 13f;
     public static final float HOME_LABEL_GAP = 7f;
+
+    /** Text size of the name under a grid or launchpad icon, in pixels. */
+    public static float labelSizePx(DesignScale scale) {
+        return scale.px(HOME_LABEL_TEXT);
+    }
+
+    /** Gap between an icon and its name, in pixels. */
+    public static float labelGapPx(DesignScale scale) {
+        return scale.px(HOME_LABEL_GAP);
+    }
 
     private final Activity activity;
     private final AppIconFactory icons;
@@ -199,12 +211,28 @@ public final class HomeScreenController {
         widgetSlots.clear();
         for (PlacedWidget widget : widgets) {
             for (int slot : widget.slots()) widgetSlots.add(slot);
-            WidgetView view = WidgetViews.create(activity, widget.kind, widget.size);
+            WidgetView view = WidgetViews.create(activity, widget.kind, widget.size, widget.id);
             if (editor != null) editor.attachWidget(view, widget);
+            int[] size = widgetSpanPx(widget);
             pager.addSpanView(view, widget.slot, widget.size.columns, widget.size.rows,
-                    scale.px(widget.size.gridWidth), scale.px(widget.size.gridHeight));
+                    size[0], size[1]);
             widgetViews.add(view);
         }
+    }
+
+    /**
+     * A widget's width and height in pixels: its design size on a tablet, and on a phone the
+     * same shape fitted into the smaller 4-column cells it covers.
+     */
+    private int[] widgetSpanPx(PlacedWidget widget) {
+        if (!scale.isPhone()) {
+            return new int[] { scale.px(widget.size.gridWidth), scale.px(widget.size.gridHeight) };
+        }
+        float aspect = widget.size.gridWidth / widget.size.gridHeight;
+        float fitWidth = widget.size.columns * pager.columnWidthPx() * 0.92f;
+        float fitHeight = widget.size.rows * scale.dimen(R.dimen.home_grid_row_height_phone) * 0.92f;
+        float width = Math.min(fitWidth, fitHeight * aspect);
+        return new int[] { Math.round(width), Math.round(width / aspect) };
     }
 
     /** The apps in the dock, in order. */
@@ -219,7 +247,7 @@ public final class HomeScreenController {
 
     /** How many apps the dock holds (the launchpad button not counted). */
     int maxDockApps() {
-        return DOCK_APP_COUNT;
+        return scale.isPhone() ? PHONE_DOCK_APP_COUNT : DOCK_APP_COUNT;
     }
 
     /** True if a screen point is over the dock. */
@@ -270,16 +298,17 @@ public final class HomeScreenController {
         pager.showPage(page);
     }
 
-    /** Inflates home_screen.xml (which includes the launchpad overlay) scaled to this screen. */
+    /** Inflates the home layout for this screen (with the launchpad overlay), scaled to fit. */
     public View createView() {
-        root = activity.getLayoutInflater().inflate(R.layout.home_screen, null, false);
+        int layout = scale.isPhone() ? R.layout.home_screen_phone : R.layout.home_screen;
+        root = activity.getLayoutInflater().inflate(layout, null, false);
         scale.scaleInflatedTree(root);
         batteryWifi = root.findViewById(R.id.battery_wifi);
         ViewFlipper pages = root.findViewById(R.id.home_pages);
         LinearLayout pageDots = root.findViewById(R.id.page_dots);
         // Grid icons get their name underneath (the dock's don't), sizes in design units.
-        float labelSize = scale.px(HOME_LABEL_TEXT);
-        float labelGap = scale.px(HOME_LABEL_GAP);
+        float labelSize = labelSizePx(scale);
+        float labelGap = labelGapPx(scale);
         pager = new AppGridPager(activity, pages, pageDots, scale, icons, app -> {
             AppIconView icon = icons.createAppIcon(app, null);
             icon.setLabel(app.label, labelSize, labelGap);
@@ -313,6 +342,16 @@ public final class HomeScreenController {
         if (pager != null) pager.changePage(forward);
     }
 
+    /** Moves the visible grid page with a home screen swipe. */
+    public void dragPage(float dx) {
+        if (pager != null) pager.dragPage(dx);
+    }
+
+    /** Settles the visible grid page after a swipe. */
+    public void releasePage(float dx, float velocityX) {
+        if (pager != null) pager.releasePage(dx, velocityX);
+    }
+
     /** True if a screen point is on bare home background (not an icon, the dock or the status column). */
     public boolean isEmptyAt(float rawX, float rawY) {
         return root != null && !hitsContent(root, rawX, rawY);
@@ -339,27 +378,29 @@ public final class HomeScreenController {
         return false;
     }
 
-    /** Up to 7 apps, a divider, then the launchpad button in the right-most slot. */
+    /** Up to 7 apps (3 on a phone), then the launchpad button in the last slot. */
     private void populateDock(LinearLayout dock) {
         dock.removeAllViews();
         dockIcons.clear();
         int iconSize = icons.iconSizePx();
-        int gap = scale.dimen(R.dimen.home_dock_icon_gap);
-        List<LauncherApp> choices = dockApps;
+        int gap = scale.isPhone()
+                ? Math.max(0, pager.columnWidthPx() - icons.iconSizePx())
+                : scale.dimen(R.dimen.home_dock_icon_gap);
+        List<LauncherApp> choices = dockApps.subList(0, Math.min(dockApps.size(), maxDockApps()));
         for (int index = 0; index < choices.size(); index++) {
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(iconSize, iconSize);
             params.leftMargin = gap / 2;
-            // The divider fills the whole gap before the launchpad button, as in the design.
-            params.rightMargin = index == choices.size() - 1 ? 0 : gap - gap / 2;
+            params.rightMargin = scale.isPhone() || index != choices.size() - 1
+                    ? gap - gap / 2 : 0;
             AppIconView icon = icons.createAppIcon(choices.get(index), null);
             if (editor != null) editor.attachDockIcon(icon, choices.get(index));
             dock.addView(icon, params);
             dockIcons.add(icon);
         }
 
-        if (!choices.isEmpty()) addDockDivider(dock, gap);
+        if (!scale.isPhone() && !choices.isEmpty()) addDockDivider(dock, gap);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(iconSize, iconSize);
-        params.leftMargin = choices.isEmpty() ? gap / 2 : 0;
+        params.leftMargin = choices.isEmpty() || scale.isPhone() ? gap / 2 : 0;
         params.rightMargin = gap - gap / 2;
         dock.addView(icons.createButton(R.drawable.ic_launchpad,
                 activity.getString(R.string.launchpad), openLaunchpad), params);
@@ -380,8 +421,8 @@ public final class HomeScreenController {
         picks.removeAll(dock);
         List<LauncherApp> grid = new ArrayList<>();
         for (int slot = 0; slot < AppGridPager.PAGE_SIZE; slot++) grid.add(null);
-        int firstSlot = AppGridPager.PAGE_SIZE - AppGridPager.COLUMN_COUNT; // bottom row
-        for (int index = 0; index < picks.size() && index < AppGridPager.COLUMN_COUNT; index++) {
+        int firstSlot = AppGridPager.PAGE_SIZE - scale.gridColumns(); // bottom row
+        for (int index = 0; index < picks.size() && index < scale.gridColumns(); index++) {
             grid.set(firstSlot + index, picks.get(index));
         }
         return grid;
@@ -395,12 +436,12 @@ public final class HomeScreenController {
         addPreferred(choices, "chrome", "browser", "internet");
         addPreferred(choices, "camera");
         for (LauncherApp app : apps) {
-            if (choices.size() >= DOCK_APP_COUNT) break;
+            if (choices.size() >= maxDockApps()) break;
             if (!choices.contains(app) && !app.packageName.equals(activity.getPackageName())) {
                 choices.add(app);
             }
         }
-        return choices.size() > DOCK_APP_COUNT ? choices.subList(0, DOCK_APP_COUNT) : choices;
+        return choices.size() > maxDockApps() ? choices.subList(0, maxDockApps()) : choices;
     }
 
     /** Adds the first app matching any of terms (label or package) to choices. */

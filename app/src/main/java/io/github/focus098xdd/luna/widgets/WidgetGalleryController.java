@@ -52,7 +52,7 @@ public final class WidgetGalleryController {
         void onAddWidget(WidgetCatalog.Kind kind, WidgetCatalog.Size size);
     }
 
-    // Design units (1200-wide canvas).
+    // Design units (tablet's 1200 x 720 canvas; a phone's 440 x 980 canvas uses the panel below).
     private static final float PANEL_WIDTH = 840f;
     private static final float PANEL_HEIGHT = 660f;
     private static final float PANEL_RADIUS = 36f;
@@ -61,6 +61,9 @@ public final class WidgetGalleryController {
     private static final float PREVIEW_HEIGHT = 280f;
     /** The preview's size as a fraction of the widget's size on the home grid. */
     private static final float PREVIEW_SCALE = 0.6f;
+    private static final float PHONE_PANEL_WIDTH = 400f;
+    private static final float PHONE_PANEL_HEIGHT = 850f;
+    private static final float PHONE_LIST_HEIGHT = 200f;
     private static final float BLUR = 20f;
     private static final int ACCENT = 0xFF007AFF;
 
@@ -271,8 +274,10 @@ public final class WidgetGalleryController {
         searchParams.topMargin = scale.px(16);
         sheet.addView(search, searchParams);
 
-        // Body: list | details.
+        // Body: list | details side by side on a tablet; on a phone the list sits on top.
+        boolean phone = scale.isPhone();
         LinearLayout body = new LinearLayout(activity);
+        body.setOrientation(phone ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams bodyParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1);
         bodyParams.topMargin = scale.px(20);
         sheet.addView(body, bodyParams);
@@ -282,7 +287,9 @@ public final class WidgetGalleryController {
         list = new LinearLayout(activity);
         list.setOrientation(LinearLayout.VERTICAL);
         listScroll.addView(list);
-        body.addView(listScroll, new LinearLayout.LayoutParams(scale.px(LIST_WIDTH), ViewGroup.LayoutParams.MATCH_PARENT));
+        body.addView(listScroll, phone
+                ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, scale.px(PHONE_LIST_HEIGHT))
+                : new LinearLayout.LayoutParams(scale.px(LIST_WIDTH), ViewGroup.LayoutParams.MATCH_PARENT));
         for (WidgetCatalog.Kind kind : WidgetCatalog.Kind.values()) {
             View row = listRow(kind);
             rows.add(row);
@@ -292,8 +299,14 @@ public final class WidgetGalleryController {
         LinearLayout details = new LinearLayout(activity);
         details.setOrientation(LinearLayout.VERTICAL);
         details.setGravity(Gravity.CENTER_HORIZONTAL);
-        LinearLayout.LayoutParams detailsParams = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1);
-        detailsParams.setMarginStart(scale.px(28));
+        LinearLayout.LayoutParams detailsParams = phone
+                ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1)
+                : new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1);
+        if (phone) {
+            detailsParams.topMargin = scale.px(12);
+        } else {
+            detailsParams.setMarginStart(scale.px(28));
+        }
         body.addView(details, detailsParams);
 
         nameView = label("", 22, textColor, true);
@@ -332,7 +345,9 @@ public final class WidgetGalleryController {
         addParams.topMargin = scale.px(16);
         details.addView(add, addParams);
 
-        root.addView(sheet, new FrameLayout.LayoutParams(scale.px(PANEL_WIDTH), scale.px(PANEL_HEIGHT), Gravity.CENTER));
+        root.addView(sheet, new FrameLayout.LayoutParams(
+                scale.px(phone ? PHONE_PANEL_WIDTH : PANEL_WIDTH),
+                scale.px(phone ? PHONE_PANEL_HEIGHT : PANEL_HEIGHT), Gravity.CENTER));
         host.addView(root, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     }
 

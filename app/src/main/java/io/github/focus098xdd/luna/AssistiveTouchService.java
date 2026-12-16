@@ -40,7 +40,9 @@ import io.github.focus098xdd.luna.controlcenter.ControlCenterController;
 import io.github.focus098xdd.luna.controlcenter.ControlCenterLayout;
 import io.github.focus098xdd.luna.overlay.AssistiveTouchButton;
 import io.github.focus098xdd.luna.overlay.DynamicIsland;
+import io.github.focus098xdd.luna.overlay.StandbyMode;
 import io.github.focus098xdd.luna.system.RootShell;
+import io.github.focus098xdd.luna.system.ShizukuShell;
 import io.github.focus098xdd.luna.ui.DesignScale;
 import io.github.focus098xdd.luna.ui.LunaTheme;
 
@@ -90,11 +92,15 @@ public class AssistiveTouchService extends AccessibilityService {
     private View panel;
     private DynamicIsland island;
     private SharedPreferences islandPrefs;
+    private StandbyMode standby;
+    private SharedPreferences standbyPrefs;
     private final SharedPreferences.OnSharedPreferenceChangeListener prefsListener = (changed, key) -> {
         if (changed == prefs && PREF_BUTTON.equals(key)) {
             if (isButtonPref(this)) showButton(); else hideButton();
         } else if (changed == islandPrefs && island != null) {
             island.applyPrefs();
+        } else if (changed == standbyPrefs && standby != null) {
+            standby.refreshState();
         }
     };
     private ControlCenterLayout controlCenterRoot;
@@ -140,7 +146,7 @@ public class AssistiveTouchService extends AccessibilityService {
 
     /** The floating button's own switch (the service may still run for the Dynamic Island). */
     private static boolean isButtonPref(Context context) {
-        return context.getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(PREF_BUTTON, true);
+        return context.getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(PREF_BUTTON, false);
     }
 
     /** True if the floating button is shown (service enabled and its switch on). */
@@ -154,9 +160,10 @@ public class AssistiveTouchService extends AccessibilityService {
         sync(context);
     }
 
-    /** Runs the service while the button or the Dynamic Island is on, and stops it otherwise. */
+    /** Runs the service while AssistiveTouch, Dynamic Island or Standby mode is on. */
     static void sync(Context context) {
-        boolean wanted = isButtonPref(context) || DynamicIsland.isEnabled(context);
+        boolean wanted = isButtonPref(context) || DynamicIsland.isEnabled(context)
+                || StandbyMode.isEnabled(context);
         boolean enabled = isEnabled(context);
         if (wanted && !enabled) {
             enable(context);
@@ -193,15 +200,20 @@ public class AssistiveTouchService extends AccessibilityService {
         windowManager = getSystemService(WindowManager.class);
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         islandPrefs = DynamicIsland.prefs(this);
+        standbyPrefs = StandbyMode.prefs(this);
         prefs.registerOnSharedPreferenceChangeListener(prefsListener);
         islandPrefs.registerOnSharedPreferenceChangeListener(prefsListener);
+        standbyPrefs.registerOnSharedPreferenceChangeListener(prefsListener);
         if (isButtonPref(this)) showButton();
         island = new DynamicIsland(this, windowManager);
         island.applyPrefs();
+        standby = new StandbyMode(this, windowManager);
+        standby.start();
     }
 
     /** Another app or the home screen came to front: close the control center. */
     @Override public void onAccessibilityEvent(AccessibilityEvent event) {
+        if (standby != null) standby.onWindowChanged();
         if (controlCenter == null || event.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return;
         if (SystemClock.uptimeMillis() - controlCenterOpenedAt < CONTROL_CENTER_SETTLE_MS) return;
         CharSequence pkg = event.getPackageName();
@@ -225,6 +237,8 @@ public class AssistiveTouchService extends AccessibilityService {
             restorePosition();
             windowManager.updateViewLayout(button, buttonParams);
         }
+        if (island != null) island.onConfigurationChanged();
+        if (standby != null) standby.refreshState();
     }
 
     /** Service stopping: removes every overlay window and stops listening to preferences. */
@@ -234,8 +248,10 @@ public class AssistiveTouchService extends AccessibilityService {
         removeControlCenter();
         hideButton();
         if (island != null) island.stop();
+        if (standby != null) standby.stop();
         if (prefs != null) prefs.unregisterOnSharedPreferenceChangeListener(prefsListener);
         if (islandPrefs != null) islandPrefs.unregisterOnSharedPreferenceChangeListener(prefsListener);
+        if (standbyPrefs != null) standbyPrefs.unregisterOnSharedPreferenceChangeListener(prefsListener);
         if (instance == this) instance = null;
         super.onDestroy();
     }
@@ -587,10 +603,18 @@ public class AssistiveTouchService extends AccessibilityService {
      */
     private void openControlCenter(boolean notificationsOnly) {
         if (controlCenter != null) return;
+        if (!notificationsOnly && !RootShell.isSuInstalled() && !ShizukuShell.hasPermission()) {
+            ShizukuShell.requestPermission(granted -> {
+                if (granted) openControlCenter(false);
+            });
+            return;
+        }
         Context themed = new ContextThemeWrapper(
                 createConfigurationContext(LunaTheme.override(this)), R.style.Theme_Luna);
+        int layout = DesignScale.isPhoneScreen(themed)
+                ? R.layout.control_center_phone : R.layout.control_center;
         ControlCenterLayout root = (ControlCenterLayout) LayoutInflater.from(themed)
-                .inflate(R.layout.control_center, null, false);
+                .inflate(layout, null, false);
         DesignScale scale = new DesignScale(themed);
         scale.scaleInflatedTree(root);
         if (notificationsOnly) showNotificationsOnly(root, scale);
@@ -634,7 +658,8 @@ public class AssistiveTouchService extends AccessibilityService {
         for (int id : modules) root.findViewById(id).setVisibility(View.GONE);
         View column = root.findViewById(R.id.control_notifications);
         FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) column.getLayoutParams();
-        params.setMarginStart(Math.round((DesignScale.DESIGN_WIDTH * scale.factor() - params.width) / 2f));
+        int screenWidth = root.getResources().getDisplayMetrics().widthPixels;
+        params.setMarginStart(Math.max(0, (screenWidth - params.width) / 2));
         params.leftMargin = params.getMarginStart();
         column.setLayoutParams(params);
     }

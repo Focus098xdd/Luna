@@ -25,7 +25,7 @@
 | **LaunchPad** | 🟢 Works | Every app, with names and search, over a blurred wallpaper; drag apps onto the home screen |
 | **Wallpaper** | 🟢 Works | Luna's own wallpaper, independent of the system one, with recent wallpapers to switch back to |
 | **Status widget** | 🟢 Works | Clock plus a battery ring with Wi-Fi in the middle; the ring turns green while charging |
-| **Control Center** | 🟢 Works (root) | Wi-Fi, Bluetooth, now playing, brightness and volume; swipe down on the right of the home screen or tap the clock |
+| **Control Center** | 🟢 Works (root or Shizuku) | Wi-Fi, Bluetooth, now playing, brightness and volume; swipe down on the right of the home screen or tap the status area |
 | **Notification Center** | 🟢 Works | Your notifications next to the Control Center: tap to open, swipe to dismiss, Clear All |
 | **Dynamic Island** | 🟢 Works | A pill at the top of every app for now playing, charging and new notifications |
 | **AssistiveTouch** | 🟢 Works | A floating button over every app with Home, Back, Recents, Control Center, Notifications, screenshot, lock and volume |
@@ -36,9 +36,9 @@
 
 ## 📋 Requirements
 
-- An Android **tablet in landscape**, running **Android 7.0** or later
+- An Android device running **Android 7.0** or later (tablets use landscape; phones use portrait)
 - **Android 13+** for Liquid Glass (older versions keep a flat translucent look)
-- **Root** (Magisk or similar) for the Control Center's Wi-Fi and Bluetooth switches, the Wi-Fi name and one-tap setup. Without root, Luna asks you to turn things on in system settings instead
+- **Root** (Magisk or similar) or **Shizuku** for privileged Control Center actions. Without either, Luna uses Android's system settings for Wi-Fi and Bluetooth changes.
 - Optional permissions, each asked for only when you use the feature:
   - **Notification access**: Notification Center, Dynamic Island and the now-playing card
   - **Accessibility service**: AssistiveTouch and the Dynamic Island
@@ -49,6 +49,10 @@
 1. Download or build the APK and install it.
 2. Press Home and choose **Luna** as your default home app (or use Luna Settings → Default Home App).
 3. Open **Luna Settings** to pick a theme and wallpaper and to turn on the Dynamic Island and AssistiveTouch.
+
+### Shizuku access
+
+Install and start [Shizuku](https://shizuku.rikka.app/) first. On a non-rooted device, Shizuku must be started through Wireless debugging after each reboot. Return to Luna and tap the status area to open Control Center, then approve Luna's Shizuku permission request. A Shizuku session runs commands with Shizuku's shell or root identity, depending on how Shizuku was started.
 
 ## 🛠️ Building
 

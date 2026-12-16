@@ -12,19 +12,15 @@ import io.github.focus098xdd.luna.R;
 import io.github.focus098xdd.luna.ui.IosContextMenu;
 
 import java.io.File;
-import java.util.List;
 
 /**
- * Photos widget: the pictures the user picked ({@link PhotoStore}) filling the whole card,
- * cross-fading to the next one every 20 seconds or on a tap. With no pictures yet, a tap
- * opens the photo picker; "Choose Photos" in the long-press menu replaces the set.
+ * Photos widget: one independently selected image fills this widget's card. The long-press
+ * menu opens the photo picker for this widget only.
  */
 final class PhotosWidgetView extends WidgetView {
-    private static final long SHOW_MS = 20_000;
-
     private final Runnable onPhotosChanged = this::reload;
-    private List<File> photos;
-    private int index;
+    private final String widgetId;
+    private File photo;
     private Bitmap current;
     private Bitmap previous;
     private float fade = 1f;
@@ -33,15 +29,16 @@ final class PhotosWidgetView extends WidgetView {
     private int generation;
     private Shader placeholder;
 
-    /** A photos widget of the given size. */
-    PhotosWidgetView(Context context, WidgetCatalog.Size size) {
+    /** A photos widget of the given size and persistent identity. */
+    PhotosWidgetView(Context context, WidgetCatalog.Size size, String widgetId) {
         super(context, size);
+        this.widgetId = widgetId;
     }
 
     /** Follows the photo set, catching up if it changed while the widget was off screen. */
     @Override void onStart() {
         PhotoStore.addListener(onPhotosChanged);
-        if (!PhotoStore.photos(getContext()).equals(photos)) reload();
+        reload();
     }
 
     /** Stops following the photo set. */
@@ -49,59 +46,33 @@ final class PhotosWidgetView extends WidgetView {
         PhotoStore.removeListener(onPhotosChanged);
     }
 
-    /** Moves on to the next picture every 20 seconds. */
-    @Override long tickInterval() {
-        return preview ? 0 : SHOW_MS;
-    }
-
-    /** Shows the next picture. */
-    @Override void onTick() {
-        showNext();
-    }
-
-    /** No pictures: pick some. Otherwise: the next picture. */
-    @Override void onTap(float x, float y) {
-        if (photos == null || photos.isEmpty()) {
-            PhotoStore.pick(getContext());
-        } else {
-            showNext();
-            restartTicking();
-        }
-    }
-
     /** Adds "Choose Photos" to the long-press menu. */
     @Override public void addMenuItems(IosContextMenu menu) {
-        menu.addItem(R.drawable.ic_menu_wallpaper, R.string.photos_choose, false, () -> PhotoStore.pick(getContext()));
+        menu.addItem(R.drawable.ic_menu_wallpaper, R.string.photos_choose, false,
+                () -> PhotoStore.pick(getContext(), widgetId));
     }
 
     /** Loads the picture again at the new size. */
     @Override protected void onSizeChanged(int width, int height, int oldWidth, int oldHeight) {
         super.onSizeChanged(width, height, oldWidth, oldHeight);
         placeholder = null;
-        if (photos != null) show(index);
+        if (photo != null) show(photo);
     }
 
     /** Re-reads the saved pictures and starts again from the first. */
     private void reload() {
-        photos = PhotoStore.photos(getContext());
+        photo = PhotoStore.photo(getContext(), widgetId);
         previous = null;
         current = null;
-        show(0);
+        if (photo != null) show(photo);
         invalidate();
     }
 
-    /** Fades to the picture after the current one (if there is more than one). */
-    private void showNext() {
-        if (photos == null || photos.size() < 2) return;
-        show((index + 1) % photos.size());
-    }
-
-    /** Loads picture number {@code which} and fades it in over the one shown. */
-    private void show(int which) {
-        if (photos == null || photos.isEmpty() || getWidth() == 0) return;
-        index = which % photos.size();
+    /** Loads this widget's selected image and fades it over the previous one. */
+    private void show(File selected) {
+        if (getWidth() == 0) return;
         int request = ++generation;
-        PhotoStore.load(photos.get(index), getWidth(), getHeight(), bitmap -> {
+        PhotoStore.load(selected, getWidth(), getHeight(), bitmap -> {
             if (request != generation || bitmap == null) return;
             if (fader != null) fader.cancel();
             previous = current;

@@ -11,6 +11,7 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.res.Configuration;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
@@ -50,6 +51,7 @@ import android.widget.TextView;
 import io.github.focus098xdd.luna.MediaListenerService;
 import io.github.focus098xdd.luna.R;
 import io.github.focus098xdd.luna.controlcenter.ControlCenterController;
+import io.github.focus098xdd.luna.ui.DesignScale;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -57,8 +59,9 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * iOS-style Dynamic Island: a black pill at the top centre of the screen, over every app,
- * shown by {@link AssistiveTouchService} in its own accessibility overlay window. It morphs
+ * iOS-style Dynamic Island: a black horizontal pill at the top centre of phones and a vertical
+ * pill at the left edge of tablets, over every app. {@link AssistiveTouchService} shows it in
+ * its own accessibility overlay window. It morphs
  * (size and corner radius spring together) between:
  * <ul>
  *   <li>idle: a small pill;</li>
@@ -115,6 +118,7 @@ public final class DynamicIsland implements MediaListenerService.Listener {
     private final ComponentName listenerComponent;
 
     private FrameLayout pill;
+    private FrameLayout windowRoot;
     private GradientDrawable pillBackground;
     private WindowManager.LayoutParams params;
     private final View[] contents = new View[5];
@@ -256,8 +260,12 @@ public final class DynamicIsland implements MediaListenerService.Listener {
                         | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
                         | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
                 PixelFormat.TRANSLUCENT);
-        params.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
-        params.y = dp(TOP_DP);
+        windowRoot = new FrameLayout(context);
+        windowRoot.setClipChildren(false);
+        windowRoot.setLayoutParams(new ViewGroup.LayoutParams(params.width, params.height));
+        windowRoot.addView(pill, new FrameLayout.LayoutParams(size[0], size[1], Gravity.CENTER));
+        placeWindow();
+        updatePhoneLandscapeVisibility();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             params.setFitInsetsTypes(0);
             params.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
@@ -265,7 +273,7 @@ public final class DynamicIsland implements MediaListenerService.Listener {
             params.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
         }
         applySize(size[0], size[1]);
-        windowManager.addView(pill, params);
+        windowManager.addView(windowRoot, params);
         shownState = IDLE;
         contents[IDLE].setVisibility(View.VISIBLE);
 
@@ -287,8 +295,9 @@ public final class DynamicIsland implements MediaListenerService.Listener {
         untrackSessions();
         handler.removeCallbacksAndMessages(null);
         if (morph != null) morph.cancel();
-        if (pill.isAttachedToWindow()) windowManager.removeViewImmediate(pill);
+        if (windowRoot != null && windowRoot.isAttachedToWindow()) windowManager.removeViewImmediate(windowRoot);
         pill = null;
+        windowRoot = null;
         alert = -1;
         expanded = false;
         shownState = -1;
@@ -348,8 +357,9 @@ public final class DynamicIsland implements MediaListenerService.Listener {
         next.setAlpha(0f);
         next.animate().alpha(1f).setStartDelay(MORPH_MS / 3).setDuration(200).start();
 
-        int fromWidth = params.width;
-        int fromHeight = params.height;
+        ViewGroup.LayoutParams current = pill.getLayoutParams();
+        int fromWidth = current.width;
+        int fromHeight = current.height;
         int[] to = sizePx(state);
         if (morph != null) morph.cancel();
         morph = ValueAnimator.ofFloat(0f, 1f);
@@ -360,16 +370,63 @@ public final class DynamicIsland implements MediaListenerService.Listener {
             float f = (float) animation.getAnimatedValue();
             applySize(Math.round(fromWidth + (to[0] - fromWidth) * f),
                     Math.round(fromHeight + (to[1] - fromHeight) * f));
-            windowManager.updateViewLayout(pill, params);
+            windowManager.updateViewLayout(windowRoot, params);
         });
         morph.start();
     }
 
     /** Sets the window size and the matching corner radius. */
     private void applySize(int width, int height) {
-        params.width = Math.max(1, width);
-        params.height = Math.max(1, height);
-        pillBackground.setCornerRadius(Math.min(params.height / 2f, dp(MAX_RADIUS_DP)));
+        width = Math.max(1, width);
+        height = Math.max(1, height);
+        FrameLayout.LayoutParams contentParams = (FrameLayout.LayoutParams) pill.getLayoutParams();
+        contentParams.width = width;
+        contentParams.height = height;
+        pill.setLayoutParams(contentParams);
+        boolean vertical = isTablet();
+        params.width = vertical ? height : width;
+        params.height = vertical ? width : height;
+        pill.setRotation(vertical ? 90f : 0f);
+        windowRoot.getLayoutParams().width = params.width;
+        windowRoot.getLayoutParams().height = params.height;
+        pillBackground.setCornerRadius(Math.min(height / 2f, dp(MAX_RADIUS_DP)));
+    }
+
+    /** Keeps the phone island horizontal and places the tablet island vertically at the screen edge. */
+    private void placeWindow() {
+        if (isTablet()) {
+            params.gravity = Gravity.START | Gravity.CENTER_VERTICAL;
+            params.x = dp(TOP_DP);
+            params.y = 0;
+        } else {
+            params.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+            params.x = 0;
+            params.y = dp(TOP_DP);
+        }
+    }
+
+    /** Whether this display uses the tablet layout. */
+    private boolean isTablet() {
+        return !DesignScale.isPhoneScreen(context);
+    }
+
+    /** Repositions and resizes the island after the display rotates. */
+    public void onConfigurationChanged() {
+        if (!started || pill == null || windowRoot == null) return;
+        if (morph != null) morph.cancel();
+        int[] size = sizePx(Math.max(0, shownState));
+        placeWindow();
+        applySize(size[0], size[1]);
+        updatePhoneLandscapeVisibility();
+        windowManager.updateViewLayout(windowRoot, params);
+    }
+
+    /** A phone's physical camera remains at the portrait top; hide the overlay in landscape. */
+    private void updatePhoneLandscapeVisibility() {
+        if (windowRoot == null) return;
+        boolean landscape = context.getResources().getConfiguration().orientation
+                == Configuration.ORIENTATION_LANDSCAPE;
+        windowRoot.setVisibility(isTablet() || !landscape ? View.VISIBLE : View.GONE);
     }
 
     /** Width and height of a state in pixels. */

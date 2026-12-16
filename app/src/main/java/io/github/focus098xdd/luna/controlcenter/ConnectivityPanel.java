@@ -84,6 +84,8 @@ final class ConnectivityPanel {
     interface Host {
         boolean isWifiOn();
 
+        boolean isWifiSignInRequired();
+
         boolean isBluetoothOn();
 
         void setWifiOn(boolean on);
@@ -98,11 +100,7 @@ final class ConnectivityPanel {
         void closeControlCenter();
     }
 
-    // Design units (1200-wide canvas): the panel covers the module area.
-    private static final float LEFT = 760f;
-    private static final float TOP = 40f;
-    private static final float WIDTH = 400f;
-    private static final float HEIGHT = 640f;
+    // Design units: the panel covers the module area (see DesignScale.controlPanel*).
     private static final float RADIUS = 34f;
     private static final float ROW_HEIGHT = 50f;
     private static final int MAX_OTHER = 25;
@@ -219,8 +217,8 @@ final class ConnectivityPanel {
         }
         panel.setVisibility(View.VISIBLE);
         // Grow from the tapped module (the panel's own position is fixed, even before layout).
-        panel.setPivotX(from.getX() + from.getWidth() / 2f - scale.px(LEFT));
-        panel.setPivotY(from.getY() + from.getHeight() / 2f - scale.px(TOP));
+        panel.setPivotX(from.getX() + from.getWidth() / 2f - leftPx());
+        panel.setPivotY(from.getY() + from.getHeight() / 2f - scale.controlPanelTop());
         panel.setAlpha(0f);
         panel.setScaleX(0.5f);
         panel.setScaleY(0.5f);
@@ -327,6 +325,10 @@ final class ConnectivityPanel {
         if (currentSsid != null) {
             if (current == null) current = new Network(currentSsid);
             addWifiRow(current, true);
+            if (host.isWifiSignInRequired()) {
+                addMessage(context.getString(R.string.selector_wifi_sign_in_required),
+                        () -> host.openWifiSettings());
+            }
         }
         List<Network> mine = new ArrayList<>();
         List<Network> others = new ArrayList<>();
@@ -808,12 +810,18 @@ final class ConnectivityPanel {
         });
         column.addView(footer, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, scale.px(40)));
 
-        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(scale.px(WIDTH), scale.px(HEIGHT));
-        params.setMarginStart(scale.px(LEFT));
-        params.leftMargin = scale.px(LEFT);
-        params.topMargin = scale.px(TOP);
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+                scale.controlPanelWidth(), scale.controlPanelHeight());
+        params.setMarginStart(leftPx());
+        params.leftMargin = leftPx();
+        params.topMargin = scale.controlPanelTop();
         panel.setVisibility(View.GONE);
         root.addView(panel, params);
+    }
+
+    /** The panel's left edge: the module column's left, plus a phone's spare width beside the canvas. */
+    private int leftPx() {
+        return scale.controlPanelLeft() + scale.extraWidthPx();
     }
 
     /** An empty tappable list row with a rounded pressed highlight. */

@@ -15,13 +15,17 @@ public final class WidgetCatalog {
     /**
      * Widget sizes, sitting in the home grid the way app icons do: centred across their
      * columns, from the first row's icon top to the last row's icon bottom (the label line
-     * under them stays free). Small is a 200-unit square (1:1) on 2 x 2 cells, Medium is
-     * 400 x 200 (2:1) on 3 x 2 cells, and Large is 400 x 460 (two Mediums stacked) on 3 x 4.
+     * under them stays free). The standard sizes follow 2x2, 3x2 and 3x4 cells; Photos has
+     * its own 2x2, 3x2 and 4x2 variants.
      */
     public enum Size {
         SMALL(R.string.widget_size_small, 2, 2, 200f, 200f, 240f),
         MEDIUM(R.string.widget_size_medium, 3, 2, 400f, 200f, 480f),
-        LARGE(R.string.widget_size_large, 3, 4, 400f, 460f, 480f);
+        LARGE(R.string.widget_size_large, 3, 4, 400f, 460f, 480f),
+        // Appended so existing saved enum names remain valid; PHOTOS uses these variants only.
+        PHOTO_SMALL(R.string.widget_size_small, 2, 2, 200f, 200f, 240f),
+        PHOTO_MEDIUM(R.string.widget_size_medium, 3, 2, 330f, 200f, 360f),
+        PHOTO_LARGE(R.string.widget_size_large, 4, 2, 440f, 200f, 480f);
 
         final int labelRes;
         public final int columns;
@@ -66,7 +70,12 @@ public final class WidgetCatalog {
 
         /** The sizes this kind comes in. */
         List<Size> sizes() {
-            return Collections.unmodifiableList(Arrays.asList(Size.values()));
+            if (this == PHOTOS) {
+                return Collections.unmodifiableList(Arrays.asList(
+                        Size.PHOTO_SMALL, Size.PHOTO_MEDIUM, Size.PHOTO_LARGE));
+            }
+            return Collections.unmodifiableList(Arrays.asList(
+                    Size.SMALL, Size.MEDIUM, Size.LARGE));
         }
     }
 

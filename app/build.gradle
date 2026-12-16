@@ -29,6 +29,9 @@ android {
         sourceCompatibility JavaVersion.VERSION_11
         targetCompatibility JavaVersion.VERSION_11
     }
+    buildFeatures {
+        aidl true
+    }
     testOptions {
         // JVM unit tests touch classes whose static setup calls Android stubs (e.g. new Matrix()).
         unitTests.returnDefaultValues = true
@@ -38,6 +41,8 @@ android {
 dependencies {
     implementation libs.appcompat
     implementation libs.material
+    implementation libs.shizuku.api
+    implementation libs.shizuku.provider
     testImplementation libs.junit
     androidTestImplementation libs.espresso.core
     androidTestImplementation libs.ext.junit

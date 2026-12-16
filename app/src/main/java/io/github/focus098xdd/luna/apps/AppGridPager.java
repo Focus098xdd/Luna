@@ -19,6 +19,7 @@ import android.widget.ViewFlipper;
 
 import io.github.focus098xdd.luna.R;
 import io.github.focus098xdd.luna.ui.DesignScale;
+import io.github.focus098xdd.luna.widgets.WidgetPlacement;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -36,9 +37,8 @@ public final class AppGridPager {
         View create(LauncherApp app);
     }
 
-    public static final int COLUMN_COUNT = 6;
-    public static final int ROW_COUNT = 4;
-    public static final int PAGE_SIZE = COLUMN_COUNT * ROW_COUNT;
+    /** Slots on one page: 24 on a phone (4 x 6) and on a tablet (6 x 4). */
+    public static final int PAGE_SIZE = 24;
     private static final int DOT_INACTIVE = 0x66FFFFFF;
 
     private final Context context;
@@ -49,8 +49,13 @@ public final class AppGridPager {
     private final IconCreator iconCreator;
     /** Every grid cell in slot order (slot = page * 24 + row * 6 + column), placeholders included. */
     private final List<View> cells = new ArrayList<>();
-    /** Cell height in px; 0 = the icon size (no labels). */
+    /** Cells across and down, from the design canvas (4 x 6 on a phone, 6 x 4 on a tablet). */
+    private final int columns;
+    private final int rows;
+    /** Icon cell height in px; 0 = the icon size (no labels). */
     private int cellHeight;
+    /** Optional row height in px; 0 selects the default for the current screen. */
+    private int rowHeightPx;
     private final int[] location = new int[2];
 
     /** Pages are built into pages, with dots in pageDots; iconCreator makes the cell views. */
@@ -62,11 +67,36 @@ public final class AppGridPager {
         this.scale = scale;
         this.icons = icons;
         this.iconCreator = iconCreator;
+        columns = scale.gridColumns();
+        rows = scale.gridRows();
+        WidgetPlacement.setGrid(columns, rows); // widget slot maths follows the same grid
+    }
+
+    /** Cells across. */
+    public int columns() {
+        return columns;
+    }
+
+    /** Cells down. */
+    public int rows() {
+        return rows;
+    }
+
+    /** Width of one cell in pixels (from the pages view, or the screen before it is laid out). */
+    public int columnWidthPx() {
+        int width = pages.getWidth();
+        if (width <= 0) width = context.getResources().getDisplayMetrics().widthPixels;
+        return Math.max(0, width - pages.getPaddingLeft() - pages.getPaddingRight()) / columns;
     }
 
     /** Taller cells, for icons with their name underneath (home grid). Call before setApps. */
     public void setCellHeight(int px) {
         cellHeight = px;
+    }
+
+    /** Uses a custom row height, for a grid that fills a different vertical canvas area. */
+    public void setRowHeightPx(int px) {
+        rowHeightPx = Math.max(0, px);
     }
 
     /**
@@ -94,15 +124,16 @@ public final class AppGridPager {
     /** Builds one 6 x 4 page from apps starting at firstSlot (blank cells where there is no app). */
     private void addPage(List<LauncherApp> apps, int firstSlot) {
         int iconSize = icons.iconSizePx();
-        int rowHeight = scale.dimen(R.dimen.home_grid_row_height);
+        int rowHeight = rowHeightPx > 0 ? rowHeightPx : scale.dimen(scale.isPhone()
+                ? R.dimen.home_grid_row_height_phone : R.dimen.home_grid_row_height);
         Page page = new Page(context);
         LinearLayout grid = new LinearLayout(context);
         grid.setOrientation(LinearLayout.VERTICAL);
-        for (int rowIndex = 0; rowIndex < ROW_COUNT; rowIndex++) {
+        for (int rowIndex = 0; rowIndex < rows; rowIndex++) {
             LinearLayout row = new LinearLayout(context);
             row.setGravity(Gravity.TOP);
-            for (int column = 0; column < COLUMN_COUNT; column++) {
-                int slot = firstSlot + rowIndex * COLUMN_COUNT + column;
+            for (int column = 0; column < columns; column++) {
+                int slot = firstSlot + rowIndex * columns + column;
                 LauncherApp app = apps != null && slot < apps.size() ? apps.get(slot) : null;
                 View cell = app != null ? iconCreator.create(app) : new View(context);
                 row.addView(cell, new LinearLayout.LayoutParams(0, cellHeight > 0 ? cellHeight : iconSize, 1));
@@ -120,7 +151,7 @@ public final class AppGridPager {
      * row's icon top. The cells underneath should be blank.
      */
     public void addSpanView(View view, int slot, int columns, int rows, int width, int height) {
-        int last = slot + (rows - 1) * COLUMN_COUNT + columns - 1;
+        int last = slot + (rows - 1) * this.columns + columns - 1;
         if (slot < 0 || last >= cells.size()) return;
         Page page = (Page) pages.getChildAt(slot / PAGE_SIZE);
         page.spans.put(view, new View[] { cells.get(slot), cells.get(slot + columns - 1) });
@@ -205,8 +236,10 @@ public final class AppGridPager {
             neighbor = next;
             View page = pages.getChildAt(next);
             page.setVisibility(View.VISIBLE);
+            page.setLayerType(View.LAYER_TYPE_HARDWARE, null);
             page.setTranslationX(offset + (dx < 0 ? width : -width));
         }
+        pages.getChildAt(current).setLayerType(View.LAYER_TYPE_HARDWARE, null);
     }
 
     /**
@@ -216,6 +249,11 @@ public final class AppGridPager {
     public void releasePage(float dx, float velocityX) {
         if (pages.getChildCount() == 0) return;
         float width = pages.getWidth();
+        if (width <= 0f) {
+            showPage(pages.getDisplayedChild());
+            neighbor = -1;
+            return;
+        }
         int current = pages.getDisplayedChild();
         View currentPage = pages.getChildAt(current);
         float fling = FLING_DP_PER_S * context.getResources().getDisplayMetrics().density;
@@ -239,6 +277,8 @@ public final class AppGridPager {
             @Override public void onAnimationEnd(Animator animation) {
                 currentPage.setTranslationX(0f);
                 if (sliding != null) sliding.setTranslationX(0f);
+                currentPage.setLayerType(View.LAYER_TYPE_NONE, null);
+                if (sliding != null) sliding.setLayerType(View.LAYER_TYPE_NONE, null);
                 neighbor = -1;
                 pages.setInAnimation(null);
                 pages.setOutAnimation(null);
@@ -253,6 +293,7 @@ public final class AppGridPager {
     private void hideNeighbor() {
         View page = pages.getChildAt(neighbor);
         page.setTranslationX(0f);
+        page.setLayerType(View.LAYER_TYPE_NONE, null);
         page.setVisibility(View.GONE);
         neighbor = -1;
     }

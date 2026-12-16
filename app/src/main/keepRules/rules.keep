@@ -10,3 +10,6 @@
 #-keepclassmembers class fqcn.of.javascript.interface.for.webview {
 #   public *;
 #}
+
+# Shizuku loads this user-service class by name in its remote process.
+-keep class io.github.focus098xdd.luna.system.ShizukuCommandService { *; }

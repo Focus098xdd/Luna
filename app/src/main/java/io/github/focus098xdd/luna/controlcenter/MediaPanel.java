@@ -60,11 +60,9 @@ final class MediaPanel {
         String appLabel(String packageName);
     }
 
-    // Design units (1200-wide canvas): the panel covers the module area.
-    private static final float LEFT = 760f;
-    private static final float TOP = 40f;
+    // Design units for the artwork inside the panel; the panel itself covers the module area
+    // (see DesignScale.controlPanel*).
     private static final float WIDTH = 400f;
-    private static final float HEIGHT = 640f;
     private static final float RADIUS = 34f;
     private static final float PADDING = 28f;
     private static final long TICK_MS = 500;
@@ -132,8 +130,8 @@ final class MediaPanel {
                     }).start();
         }
         panel.setVisibility(View.VISIBLE);
-        panel.setPivotX(from.getX() + from.getWidth() / 2f - scale.px(LEFT));
-        panel.setPivotY(from.getY() + from.getHeight() / 2f - scale.px(TOP));
+        panel.setPivotX(from.getX() + from.getWidth() / 2f - leftPx());
+        panel.setPivotY(from.getY() + from.getHeight() / 2f - scale.controlPanelTop());
         panel.setAlpha(0f);
         panel.setScaleX(0.45f);
         panel.setScaleY(0.45f);
@@ -317,12 +315,18 @@ final class MediaPanel {
         controls.addView(transportButton(R.drawable.ic_track_next, 1, 40));
         column.addView(controls, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
 
-        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(scale.px(WIDTH), scale.px(HEIGHT));
-        params.setMarginStart(scale.px(LEFT));
-        params.leftMargin = scale.px(LEFT);
-        params.topMargin = scale.px(TOP);
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+                scale.controlPanelWidth(), scale.controlPanelHeight());
+        params.setMarginStart(leftPx());
+        params.leftMargin = leftPx();
+        params.topMargin = scale.controlPanelTop();
         panel.setVisibility(View.GONE);
         root.addView(panel, params);
+    }
+
+    /** The panel's left edge: the media card's left, plus a phone's spare width beside the canvas. */
+    private int leftPx() {
+        return scale.controlPanelLeft() + scale.extraWidthPx();
     }
 
     /** A previous / play-pause / next button with press feedback; action -1, 0 or 1. */

@@ -1,16 +1,26 @@
 package io.github.focus098xdd.luna.widgets;
 
 /**
- * Where a widget fits on the home grid (pages of 6 x 4 slots, slot = page * 24 + row * 6 +
- * column). A widget covers a rectangle of slots inside one page. Plain Java, unit-tested.
+ * Where a widget fits on the home grid (pages of 24 slots, slot = page * 24 + row * columns +
+ * column). A widget covers a rectangle of slots inside one page. The grid is 6 x 4 on a tablet
+ * and 4 x 6 on a phone, so it is set once per process by {@link #setGrid}. Plain Java,
+ * unit-tested.
  */
 public final class WidgetPlacement {
-    public static final int COLUMNS = 6;
-    public static final int ROWS = 4;
-    public static final int PAGE_SIZE = COLUMNS * ROWS;
+    public static final int PAGE_SIZE = 24;
+    /** Cells across and down; {@link #setGrid} sets these from the design canvas. */
+    public static int COLUMNS = 6;
+    public static int ROWS = 4;
 
     /** Static helpers only. */
     private WidgetPlacement() { }
+
+    /** Sets the grid shape (4 x 6 on a phone, 6 x 4 on a tablet); the page size stays 24. */
+    public static void setGrid(int columns, int rows) {
+        if (columns < 1 || rows < 1 || columns * rows != PAGE_SIZE) return;
+        COLUMNS = columns;
+        ROWS = rows;
+    }
 
     /** The slots covered by a columns x rows widget whose top-left cell is slot. */
     public static int[] covered(int slot, int columns, int rows) {

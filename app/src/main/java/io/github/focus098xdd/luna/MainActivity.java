@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
 import android.content.pm.LauncherApps;
 import android.os.Bundle;
 import android.os.Handler;
@@ -11,7 +12,9 @@ import android.os.Looper;
 import android.os.UserHandle;
 import android.view.GestureDetector;
 import android.view.MotionEvent;
+import android.view.VelocityTracker;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
@@ -29,13 +32,17 @@ import io.github.focus098xdd.luna.home.HomeScreenController;
 import io.github.focus098xdd.luna.launchpad.LaunchpadController;
 import io.github.focus098xdd.luna.ui.DesignScale;
 import io.github.focus098xdd.luna.ui.LunaTheme;
+import io.github.focus098xdd.luna.system.RootShell;
+import io.github.focus098xdd.luna.system.ShizukuShell;
 import io.github.focus098xdd.luna.wallpaper.WallpaperController;
 import io.github.focus098xdd.luna.widgets.PhotoStore;
+import io.github.focus098xdd.luna.widgets.WeatherStore;
 import io.github.focus098xdd.luna.widgets.WidgetGalleryController;
 
 import java.util.List;
 
 public class MainActivity extends Activity {
+    private static final int REQUEST_BLUETOOTH_STATUS_PERMISSION = 3301;
     private HomeScreenController homeScreen;
     private LaunchpadController launchpad;
     private ControlCenterController controlCenter;
@@ -71,8 +78,14 @@ public class MainActivity extends Activity {
         }
     };
     private GestureDetector longPressDetector;
-    private float touchStartX;
-    private float touchStartY;
+    private float homeSwipeStartX;
+    private float homeSwipeStartY;
+    private float homeSwipeDragStartX;
+    private float homeSwipeLastDx;
+    private int homeSwipeSlop;
+    private boolean homeSwipeCandidate;
+    private boolean homeSwipeOwned;
+    private VelocityTracker homeSwipeVelocity;
     /** Control center swipe: a downward drag that starts on the right half of the home screen. */
     private boolean controlSwipeCandidate;
     private boolean controlSwipeOwned;
@@ -88,7 +101,12 @@ public class MainActivity extends Activity {
     /** Builds the home screen, dock, launchpad, control center, wallpaper and widget gallery and wires them together. */
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        homeSwipeSlop = ViewConfiguration.get(this).getScaledTouchSlop();
         settingsStamp = SettingsActivity.changeStamp(this);
+        // Luna is portrait on a phone and landscape on a tablet.
+        setRequestedOrientation(DesignScale.isPhoneScreen(this)
+                ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                : ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
         configureWindow();
 
         appRepository = new LauncherAppRepository(this);
@@ -112,7 +130,7 @@ public class MainActivity extends Activity {
                     ControlCenterController.blurView(root.findViewById(R.id.home_content)), scale);
             root.findViewById(R.id.status_column).setOnClickListener(view -> {
                 homeEdit.exitEditMode();
-                controlCenter.open();
+                openPrivilegedControlCenter();
             });
         } else {
             root.findViewById(R.id.status_column).setClickable(false);
@@ -121,6 +139,7 @@ public class MainActivity extends Activity {
         wallpaper = new WallpaperController(this, root, scale);
         wallpaper.loadSaved();
         setContentView(root);
+        requestBluetoothStatusPermission();
         widgetGallery = new WidgetGalleryController(this, (ViewGroup) root, root.findViewById(R.id.home_content),
                 scale, (kind, size) -> {
                     homeEdit.exitEditMode();
@@ -137,6 +156,42 @@ public class MainActivity extends Activity {
         });
         LauncherApps launcherApps = getSystemService(LauncherApps.class);
         if (launcherApps != null) launcherApps.registerCallback(packageCallback, handler);
+    }
+
+    /** Bluetooth connection state requires runtime access on Android 12+. */
+    private void requestBluetoothStatusPermission() {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
+                && checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT)
+                != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[] { android.Manifest.permission.BLUETOOTH_CONNECT },
+                    REQUEST_BLUETOOTH_STATUS_PERMISSION);
+        }
+    }
+
+    @Override public void onRequestPermissionsResult(int requestCode, String[] permissions,
+                                                      int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQUEST_BLUETOOTH_STATUS_PERMISSION) {
+            io.github.focus098xdd.luna.home.BluetoothStatusIcon icon = findViewById(R.id.bluetooth_status);
+            if (icon != null) icon.refreshStatus();
+        }
+    }
+
+    /** Opens the control center after Shizuku grants its shell permission, when su is absent. */
+    private void openPrivilegedControlCenter() {
+        if (controlCenter == null) return;
+        if (RootShell.isSuInstalled()) {
+            controlCenter.open();
+            return;
+        }
+        ShizukuShell.requestPermission(granted -> {
+            if (granted && controlCenter != null) {
+                controlCenter.open();
+            } else {
+                android.widget.Toast.makeText(this, R.string.shizuku_permission_denied,
+                        android.widget.Toast.LENGTH_SHORT).show();
+            }
+        });
     }
 
     /** Stops listening for app installs and drops pending callbacks. */
@@ -198,7 +253,14 @@ public class MainActivity extends Activity {
             recreate();
             return;
         }
+        // PackageManager can briefly return an empty launcher list during boot/package scans.
+        // Re-query on resume so a transient startup result never leaves the launcher empty.
+        if (appRepository != null) scheduleReload();
         if (homeScreen != null) homeScreen.refreshBatteryWifi();
+        io.github.focus098xdd.luna.home.BluetoothStatusIcon bluetoothStatus =
+                findViewById(R.id.bluetooth_status);
+        if (bluetoothStatus != null) bluetoothStatus.refreshStatus();
+        WeatherStore.refreshTrackedLocation(this);
         if (controlCenter != null) controlCenter.onResume();
     }
 
@@ -239,7 +301,7 @@ public class MainActivity extends Activity {
         if (homeScreen != null && trackControlCenterSwipe(event)) return true;
         // The launchpad and control center handle their own touches while open.
         if (homeScreen != null && !isOverlayOpen()) {
-            handleHomeSwipe(event);
+            if (handleHomeSwipe(event)) return true;
             longPressDetector.onTouchEvent(event);
         }
         return super.dispatchTouchEvent(event);
@@ -355,18 +417,65 @@ public class MainActivity extends Activity {
                 | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
     }
 
-    /** Turns the home page on a horizontal swipe across the home screen. */
-    private void handleHomeSwipe(MotionEvent event) {
-        if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
-            touchStartX = event.getX();
-            touchStartY = event.getY();
-        } else if (event.getActionMasked() == MotionEvent.ACTION_UP) {
-            float deltaX = event.getX() - touchStartX;
-            float deltaY = event.getY() - touchStartY;
-            float minSwipe = 48f * getResources().getDisplayMetrics().density;
-            if (Math.abs(deltaX) > minSwipe && Math.abs(deltaX) > Math.abs(deltaY) * 1.25f) {
-                homeScreen.changePage(deltaX < 0);
+    /** Tracks phone and tablet page swipes so the grid follows the finger and settles on release. */
+    private boolean handleHomeSwipe(MotionEvent event) {
+        int action = event.getActionMasked();
+        if (homeSwipeOwned) {
+            if (action == MotionEvent.ACTION_MOVE) {
+                if (homeSwipeVelocity != null) homeSwipeVelocity.addMovement(event);
+                homeSwipeLastDx = event.getRawX() - homeSwipeDragStartX;
+                homeScreen.dragPage(homeSwipeLastDx);
+            } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                float velocity = 0f;
+                if (homeSwipeVelocity != null && action == MotionEvent.ACTION_UP) {
+                    homeSwipeVelocity.addMovement(event);
+                    homeSwipeVelocity.computeCurrentVelocity(1000);
+                    velocity = homeSwipeVelocity.getXVelocity();
+                    homeSwipeLastDx = event.getRawX() - homeSwipeDragStartX;
+                    homeScreen.dragPage(homeSwipeLastDx);
+                }
+                homeScreen.releasePage(action == MotionEvent.ACTION_UP ? homeSwipeLastDx : 0f, velocity);
+                finishHomeSwipe();
             }
+            return true;
         }
+
+        if (action == MotionEvent.ACTION_DOWN) {
+            homeSwipeCandidate = !homeEdit.isEditing();
+            homeSwipeStartX = event.getRawX();
+            homeSwipeStartY = event.getRawY();
+            homeSwipeLastDx = 0f;
+            if (homeSwipeVelocity == null) homeSwipeVelocity = VelocityTracker.obtain();
+            else homeSwipeVelocity.clear();
+            homeSwipeVelocity.addMovement(event);
+        } else if (action == MotionEvent.ACTION_MOVE && homeSwipeCandidate) {
+            if (homeSwipeVelocity != null) homeSwipeVelocity.addMovement(event);
+            float dx = event.getRawX() - homeSwipeStartX;
+            float dy = event.getRawY() - homeSwipeStartY;
+            if (Math.abs(dx) <= homeSwipeSlop || Math.abs(dx) <= Math.abs(dy) * 1.2f) return false;
+            homeSwipeOwned = true;
+            homeSwipeCandidate = false;
+            homeSwipeDragStartX = homeSwipeStartX + Math.signum(dx) * homeSwipeSlop;
+            MotionEvent cancel = MotionEvent.obtain(event);
+            cancel.setAction(MotionEvent.ACTION_CANCEL);
+            super.dispatchTouchEvent(cancel);
+            longPressDetector.onTouchEvent(cancel);
+            cancel.recycle();
+            homeSwipeLastDx = event.getRawX() - homeSwipeDragStartX;
+            homeScreen.dragPage(homeSwipeLastDx);
+            return true;
+        } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+            homeSwipeCandidate = false;
+            if (homeSwipeVelocity != null) homeSwipeVelocity.clear();
+        }
+        return false;
+    }
+
+    /** Releases gesture velocity state after the page pager takes over. */
+    private void finishHomeSwipe() {
+        homeSwipeOwned = false;
+        homeSwipeCandidate = false;
+        homeSwipeLastDx = 0f;
+        if (homeSwipeVelocity != null) homeSwipeVelocity.clear();
     }
 }

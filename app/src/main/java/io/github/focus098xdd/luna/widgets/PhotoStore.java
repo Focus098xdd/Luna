@@ -15,7 +15,6 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
-import android.provider.MediaStore;
 import android.util.Size;
 import android.widget.Toast;
 
@@ -35,14 +34,13 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 
 /**
- * The Photos widgets' pictures: the user picks them with the system photo picker (no storage
- * permission), and Luna keeps scaled-down copies in {@code files/widget_photos}. Picking
- * again replaces the set. Decoding and saving run off the main thread.
+ * Per-widget Photos images: the user picks an image with the system photo picker (no storage
+ * permission), and Luna keeps a scaled-down copy in {@code files/widget_photos}. Decoding and
+ * saving run off the main thread.
  */
 public final class PhotoStore {
     /** Request code of the photo picker; {@link #onActivityResult} handles its result. */
     private static final int REQUEST_PICK_PHOTOS = 4102;
-    private static final int MAX_PHOTOS = 12;
     /** Longest side of a saved copy, in pixels. */
     private static final int MAX_SIDE = 1280;
     private static final String DIRECTORY = "widget_photos";
@@ -56,6 +54,8 @@ public final class PhotoStore {
     private static final Executor executor = Executors.newSingleThreadExecutor();
     private static final Handler main = new Handler(Looper.getMainLooper());
     private static final List<Runnable> listeners = new CopyOnWriteArrayList<>();
+    /** Widget whose image picker is currently open. */
+    private static String pendingWidgetId;
 
     /** Static helpers only. */
     private PhotoStore() { }
@@ -72,26 +72,35 @@ public final class PhotoStore {
 
     /** The saved photos, in the order they were picked. */
     static List<File> photos(Context context) {
-        File[] files = directory(context).listFiles((dir, name) -> name.endsWith(".jpg"));
+        File[] files = directory(context).listFiles((dir, name) ->
+                name.endsWith(".jpg") && !name.startsWith("widget_"));
         List<File> photos = new ArrayList<>();
         if (files != null) photos.addAll(Arrays.asList(files));
         Collections.sort(photos, (left, right) -> left.getName().compareTo(right.getName()));
         return photos;
     }
 
-    /** Opens the system photo picker for several pictures. */
-    @SuppressLint("InlinedApi") // the extra is only read by the photo picker, which exists when its action is used
-    static void pick(Context context) {
+    /** The selected image for one widget, falling back to the old shared photo set if present. */
+    static File photo(Context context, String widgetId) {
+        if (widgetId != null) {
+            File selected = widgetPhoto(context, widgetId);
+            if (selected.isFile()) return selected;
+        }
+        List<File> legacy = photos(context);
+        return legacy.isEmpty() ? null : legacy.get(0);
+    }
+
+    /** Opens the system photo picker for this widget's single image. */
+    @SuppressLint("InlinedApi")
+    static void pick(Context context, String widgetId) {
         if (!(context instanceof Activity)) return;
         Intent intent = WallpaperController.createPickerIntent();
-        if (MediaStore.ACTION_PICK_IMAGES.equals(intent.getAction())) {
-            intent.putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, MAX_PHOTOS);
-        } else {
-            intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
-        }
+        intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, false);
         try {
+            pendingWidgetId = widgetId;
             ((Activity) context).startActivityForResult(intent, REQUEST_PICK_PHOTOS);
         } catch (ActivityNotFoundException e) {
+            pendingWidgetId = null;
             Toast.makeText(context, R.string.wallpaper_error, Toast.LENGTH_SHORT).show();
         }
     }
@@ -99,20 +108,20 @@ public final class PhotoStore {
     /** Takes the photo picker's result: true if the request was this store's. */
     public static boolean onActivityResult(Context context, int requestCode, int resultCode, Intent data) {
         if (requestCode != REQUEST_PICK_PHOTOS) return false;
+        String widgetId = pendingWidgetId;
+        pendingWidgetId = null;
         if (resultCode != Activity.RESULT_OK || data == null) return true;
         List<Uri> uris = new ArrayList<>();
         ClipData clip = data.getClipData();
-        if (clip != null) {
-            for (int index = 0; index < clip.getItemCount() && uris.size() < MAX_PHOTOS; index++) {
-                uris.add(clip.getItemAt(index).getUri());
-            }
+        if (clip != null && clip.getItemCount() > 0) {
+            uris.add(clip.getItemAt(0).getUri());
         } else if (data.getData() != null) {
             uris.add(data.getData());
         }
-        if (uris.isEmpty()) return true;
+        if (uris.isEmpty() || widgetId == null) return true;
         Context app = context.getApplicationContext();
         executor.execute(() -> {
-            boolean saved = replaceWith(app, uris);
+            boolean saved = saveWidgetPhoto(app, widgetId, uris.get(0));
             main.post(() -> {
                 if (!saved) Toast.makeText(app, R.string.wallpaper_error, Toast.LENGTH_SHORT).show();
                 for (Runnable listener : listeners) listener.run();
@@ -138,30 +147,26 @@ public final class PhotoStore {
         });
     }
 
-    /** Saves copies of the picked images and then removes the old ones; false if none could be read. */
-    private static boolean replaceWith(Context context, List<Uri> uris) {
+    /** Saves one widget's selected image without changing any other widget's image. */
+    private static boolean saveWidgetPhoto(Context context, String widgetId, Uri uri) {
         File directory = directory(context);
         if (!directory.exists() && !directory.mkdirs()) return false;
-        List<File> old = photos(context);
-        long stamp = System.currentTimeMillis();
-        int saved = 0;
-        for (Uri uri : uris) {
-            try {
-                Bitmap bitmap = decode(context, uri);
-                File target = new File(directory, (stamp + saved) + ".jpg");
-                try (FileOutputStream out = new FileOutputStream(target)) {
-                    bitmap.compress(Bitmap.CompressFormat.JPEG, 88, out);
-                }
-                bitmap.recycle();
-                saved++;
-            } catch (IOException | RuntimeException ignored) { }
+        try {
+            Bitmap bitmap = decode(context, uri);
+            File target = widgetPhoto(context, widgetId);
+            try (FileOutputStream out = new FileOutputStream(target)) {
+                bitmap.compress(Bitmap.CompressFormat.JPEG, 88, out);
+            }
+            bitmap.recycle();
+            return true;
+        } catch (IOException | RuntimeException ignored) {
+            return false;
         }
-        if (saved == 0) return false;
-        for (File file : old) {
-            //noinspection ResultOfMethodCallIgnored
-            file.delete();
-        }
-        return true;
+    }
+
+    private static File widgetPhoto(Context context, String widgetId) {
+        String safeId = widgetId.replaceAll("[^A-Za-z0-9_-]", "_");
+        return new File(directory(context), "widget_" + safeId + ".jpg");
     }
 
     /** Decodes a picked image upright, scaled so its longest side is at most {@link #MAX_SIDE}. */

@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
-    <!-- Weather widget: fetches the forecast for the city the user typed from Open-Meteo. -->
+    <!-- Weather widget: fetches forecasts and can use approximate location when requested. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <!-- Lets the icon menus open the system uninstall confirmation (Android 9+). -->
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <!-- Control center: reading Bluetooth on/off needs this only up to Android 11. -->
@@ -42,11 +43,19 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.Luna">
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:enabled="true"
+            android:exported="true"
+            android:multiprocess="false"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTask"
-            android:screenOrientation="sensorLandscape">
+            android:screenOrientation="unspecified"><!-- portrait on a phone, landscape on a tablet (set in onCreate) -->
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -65,7 +74,7 @@
             android:exported="true"
             android:icon="@drawable/ic_settings_app"
             android:label="@string/settings_app"
-            android:screenOrientation="sensorLandscape"
+            android:screenOrientation="unspecified"
             android:taskAffinity="io.github.focus098xdd.luna.settings">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

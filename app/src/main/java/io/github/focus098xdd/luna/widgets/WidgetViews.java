@@ -9,6 +9,12 @@ public final class WidgetViews {
 
     /** A new view for kind in size. */
     public static WidgetView create(Context context, WidgetCatalog.Kind kind, WidgetCatalog.Size size) {
+        return create(context, kind, size, null);
+    }
+
+    /** A new view for a saved widget, including its stable per-widget identity. */
+    public static WidgetView create(Context context, WidgetCatalog.Kind kind, WidgetCatalog.Size size,
+                                    String widgetId) {
         switch (kind) {
             case CLOCK:
                 return new ClockWidgetView(context, size);
@@ -22,7 +28,7 @@ public final class WidgetViews {
                 return new MusicWidgetView(context, size);
             case PHOTOS:
             default:
-                return new PhotosWidgetView(context, size);
+                return new PhotosWidgetView(context, size, widgetId);
         }
     }
 }

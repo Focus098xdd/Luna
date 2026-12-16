@@ -22,10 +22,8 @@ import android.widget.TextView;
 import io.github.focus098xdd.luna.R;
 
 /**
- * Battery + Wi-Fi status widget. Draws a radial battery ring behind its children (Wi-Fi icon
- * and percentage text, declared in home_screen.xml) and keeps all three current: battery via
- * ACTION_BATTERY_CHANGED, Wi-Fi via a default-network callback (connect / disconnect) plus
- * RSSI_CHANGED_ACTION (signal bars), all while attached to a window.
+ * Battery + network status widget. Draws a radial battery ring behind its children (network
+ * icon and percentage text, declared in the home layouts) and updates them while attached.
  */
 public class BatteryWifiView extends FrameLayout {
     // Ring geometry as fractions of the widget size (drawn at 68 design units; ratios from a 90 box, radius 30, stroke 4).
@@ -36,11 +34,11 @@ public class BatteryWifiView extends FrameLayout {
 
     private final Paint ringPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF ringBounds = new RectF();
-    private ImageView wifiIcon;
+    private ImageView networkIcon;
     private TextView batteryText;
     private int batteryLevel = -1;
     private boolean charging;
-    private int wifiIconRes;
+    private int networkIconRes;
     private boolean receiverRegistered;
     private ConnectivityManager.NetworkCallback networkCallback;
     private final BroadcastReceiver statusReceiver = new BroadcastReceiver() {
@@ -48,7 +46,7 @@ public class BatteryWifiView extends FrameLayout {
             if (Intent.ACTION_BATTERY_CHANGED.equals(intent.getAction())) {
                 updateBattery(intent);
             } else {
-                updateWifi();
+                updateNetwork();
             }
         }
     };
@@ -94,7 +92,7 @@ public class BatteryWifiView extends FrameLayout {
     /** Finds the Wi-Fi icon and percentage views and shows the current state. */
     @Override protected void onFinishInflate() {
         super.onFinishInflate();
-        wifiIcon = findViewById(R.id.wifi_icon);
+        networkIcon = findViewById(R.id.wifi_icon);
         batteryText = findViewById(R.id.battery_level);
         refresh();
     }
@@ -102,22 +100,25 @@ public class BatteryWifiView extends FrameLayout {
     /** Re-reads battery and Wi-Fi (on resume). */
     public void refresh() {
         updateBattery(getContext().registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED)));
-        updateWifi();
+        updateNetwork();
     }
 
-    /** Shows the Wi-Fi icon for the current connection and signal. */
-    private void updateWifi() {
-        int res = currentWifiIcon();
-        if (res == wifiIconRes || wifiIcon == null) return;
-        wifiIconRes = res;
-        wifiIcon.setImageResource(res);
+    /** Shows Wi-Fi or cellular, according to the active network. */
+    private void updateNetwork() {
+        int res = currentNetworkIcon();
+        if (res == networkIconRes || networkIcon == null) return;
+        networkIconRes = res;
+        networkIcon.setImageResource(res);
     }
 
-    /** The Wi-Fi drawable for the active network: error when not on Wi-Fi, else 1 to 4 bars. */
-    private int currentWifiIcon() {
+    /** The matching signal drawable for the active network transport. */
+    private int currentNetworkIcon() {
         ConnectivityManager cm = (ConnectivityManager) getContext().getSystemService(Context.CONNECTIVITY_SERVICE);
         Network active = cm == null ? null : cm.getActiveNetwork();
         NetworkCapabilities caps = active == null ? null : cm.getNetworkCapabilities(active);
+        if (caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) {
+            return R.drawable.cellular_5;
+        }
         if (caps == null || !caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) return R.drawable.wifi_error;
 
         int rssi = -100;
@@ -151,7 +152,7 @@ public class BatteryWifiView extends FrameLayout {
             updateBattery(sticky);
         }
         registerNetworkCallback();
-        updateWifi();
+        updateNetwork();
     }
 
     /** Stops every listener started when attached. */
@@ -170,15 +171,15 @@ public class BatteryWifiView extends FrameLayout {
         if (cm == null || networkCallback != null) return;
         networkCallback = new ConnectivityManager.NetworkCallback() {
             @Override public void onAvailable(Network network) {
-                post(BatteryWifiView.this::updateWifi);
+                post(BatteryWifiView.this::updateNetwork);
             }
 
             @Override public void onLost(Network network) {
-                post(BatteryWifiView.this::updateWifi);
+                post(BatteryWifiView.this::updateNetwork);
             }
 
             @Override public void onCapabilitiesChanged(Network network, NetworkCapabilities caps) {
-                post(BatteryWifiView.this::updateWifi);
+                post(BatteryWifiView.this::updateNetwork);
             }
         };
         try {

@@ -15,6 +15,7 @@ import android.os.Bundle;
 
 import io.github.focus098xdd.luna.MainActivity;
 import io.github.focus098xdd.luna.R;
+import io.github.focus098xdd.luna.ui.DesignScale;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -89,7 +90,10 @@ public final class LauncherAppRepository {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
             Bundle options = null;
             Rect tile = new Rect();
-            if (source != null && source.isAttachedToWindow() && source.computeTileBounds(tile)) {
+            if (DesignScale.isPhoneScreen(context)) {
+                options = ActivityOptions.makeCustomAnimation(context,
+                        R.anim.app_open_enter, R.anim.app_open_exit).toBundle();
+            } else if (source != null && source.isAttachedToWindow() && source.computeTileBounds(tile)) {
                 int[] onScreen = new int[2];
                 source.getLocationOnScreen(onScreen);
                 intent.setSourceBounds(new Rect(tile.left + onScreen[0], tile.top + onScreen[1],

@@ -1,10 +1,12 @@
 package io.github.focus098xdd.luna;
 
+import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
@@ -26,12 +28,17 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
+import android.window.OnBackInvokedDispatcher;
 
 import io.github.focus098xdd.luna.controlcenter.ControlCenterController;
 import io.github.focus098xdd.luna.glass.LiquidGlass;
 import io.github.focus098xdd.luna.home.HomeLayoutStore;
 import io.github.focus098xdd.luna.overlay.DynamicIsland;
+import io.github.focus098xdd.luna.overlay.StandbyMode;
 import io.github.focus098xdd.luna.settings.SettingsUi;
+import io.github.focus098xdd.luna.system.RootShell;
+import io.github.focus098xdd.luna.system.ShizukuShell;
+import io.github.focus098xdd.luna.ui.DesignScale;
 import io.github.focus098xdd.luna.ui.IosContextMenu;
 import io.github.focus098xdd.luna.ui.LunaTheme;
 import io.github.focus098xdd.luna.wallpaper.WallpaperController;
@@ -64,6 +71,7 @@ public class SettingsActivity extends Activity {
     private static final int DEFAULT_HOME = 5;
     private static final int ABOUT = 6;
     private static final int DYNAMIC_ISLAND = 7;
+    private static final int STANDBY_MODE = 8;
 
     // iOS Settings tile colours.
     private static final int BLUE = 0xFF007AFF;
@@ -79,6 +87,11 @@ public class SettingsActivity extends Activity {
     private final List<TextView> sidebarTitles = new ArrayList<>();
     private ScrollView detailScroll;
     private LinearLayout detail;
+    /** A phone shows one pane at a time: the section list, or the section itself. */
+    private boolean phone;
+    private boolean detailShown;
+    private ScrollView sidebarScroll;
+    private View sidebarDivider;
 
     /** The last time anything was changed here; MainActivity compares it on resume. */
     static long changeStamp(Context context) {
@@ -101,20 +114,28 @@ public class SettingsActivity extends Activity {
         super.onCreate(state);
         ui = new SettingsUi(this);
         if (state != null) section = state.getInt(STATE_SECTION, APPEARANCE);
+        // Portrait on a phone, landscape on a tablet, like the home screen.
+        setRequestedOrientation(DesignScale.isPhoneScreen(this)
+                ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                : ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
         configureWindow();
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.HORIZONTAL);
         root.setBackgroundColor(ui.background);
 
-        ScrollView sidebarScroll = new ScrollView(this);
+        phone = DesignScale.isPhoneScreen(this);
+        sidebarScroll = new ScrollView(this);
         sidebarScroll.setVerticalScrollBarEnabled(false);
         sidebarScroll.addView(buildSidebar());
-        root.addView(sidebarScroll, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.36f));
+        root.addView(sidebarScroll, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.MATCH_PARENT, phone ? 1f : 0.36f));
 
-        View divider = new View(this);
-        divider.setBackgroundColor(ui.separator);
-        root.addView(divider, new LinearLayout.LayoutParams(Math.max(1, ui.dp(0.33f)), ViewGroup.LayoutParams.MATCH_PARENT));
+        sidebarDivider = new View(this);
+        sidebarDivider.setBackgroundColor(ui.separator);
+        sidebarDivider.setVisibility(phone ? View.GONE : View.VISIBLE);
+        root.addView(sidebarDivider, new LinearLayout.LayoutParams(
+                phone ? 0 : Math.max(1, ui.dp(0.33f)), ViewGroup.LayoutParams.MATCH_PARENT));
 
         detailScroll = new ScrollView(this);
         detailScroll.setVerticalScrollBarEnabled(false);
@@ -122,17 +143,75 @@ public class SettingsActivity extends Activity {
         detail.setOrientation(LinearLayout.VERTICAL);
         detail.setPadding(0, 0, 0, ui.dp(40));
         detailScroll.addView(detail);
-        root.addView(detailScroll, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.64f));
+        root.addView(detailScroll, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.MATCH_PARENT, phone ? 0f : 0.64f));
 
         setContentView(root);
         select(section, false);
+        if (phone) showSections(); // a phone starts on the list of sections
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::handleBack);
+        }
+    }
+
+    /** Leaves a phone section before it leaves the screen. */
+    private void handleBack() {
+        if (phone && detailShown) {
+            showSections();
+        } else {
+            finish();
+        }
+    }
+
+    /** On a phone: hides the section list and shows the section full screen. */
+    private void showDetail() {
+        detailShown = true;
+        LinearLayout.LayoutParams sidebarParams =
+                (LinearLayout.LayoutParams) sidebarScroll.getLayoutParams();
+        sidebarParams.width = 0;
+        sidebarParams.weight = 0f;
+        sidebarScroll.setLayoutParams(sidebarParams);
+        sidebarDivider.setVisibility(View.GONE);
+        LinearLayout.LayoutParams detailParams =
+                (LinearLayout.LayoutParams) detailScroll.getLayoutParams();
+        detailParams.width = 0;
+        detailParams.weight = 1f;
+        detailScroll.setLayoutParams(detailParams);
+    }
+
+    /** On a phone: back to the list of sections. */
+    private void showSections() {
+        detailShown = false;
+        LinearLayout.LayoutParams sidebarParams =
+                (LinearLayout.LayoutParams) sidebarScroll.getLayoutParams();
+        sidebarParams.width = 0;
+        sidebarParams.weight = 1f;
+        sidebarScroll.setLayoutParams(sidebarParams);
+        LinearLayout.LayoutParams detailParams =
+                (LinearLayout.LayoutParams) detailScroll.getLayoutParams();
+        detailParams.width = 0;
+        detailParams.weight = 0f;
+        detailScroll.setLayoutParams(detailParams);
+    }
+
+    /** Android 12 and below: Back leaves a phone section before it leaves the screen. */
+    @SuppressLint("GestureBackNavigation") // Android 13+ uses the OnBackInvokedCallback above.
+    @SuppressWarnings("deprecation") // Plain Activity has no OnBackPressedDispatcher.
+    @Override public void onBackPressed() {
+        if (phone && detailShown) {
+            showSections();
+            return;
+        }
+        super.onBackPressed();
     }
 
     /** Rebuilds sections whose state can change outside this screen. */
     @Override protected void onResume() {
         super.onResume();
         // AssistiveTouch, notification access and the default home app can change outside this screen.
-        if (section == ASSISTIVE_TOUCH || section == DYNAMIC_ISLAND || section == DEFAULT_HOME) {
+        if (section == ASSISTIVE_TOUCH || section == DYNAMIC_ISLAND || section == STANDBY_MODE
+                || section == DEFAULT_HOME) {
             select(section, false);
         }
     }
@@ -187,7 +266,7 @@ public class SettingsActivity extends Activity {
         addSidebarGroup(column,
                 new int[] { APPEARANCE, HOME_SCREEN, WALLPAPER });
         addSidebarGroup(column,
-                new int[] { CONTROL_CENTER, DYNAMIC_ISLAND, ASSISTIVE_TOUCH });
+                new int[] { CONTROL_CENTER, DYNAMIC_ISLAND, ASSISTIVE_TOUCH, STANDBY_MODE });
         addSidebarGroup(column,
                 new int[] { DEFAULT_HOME, ABOUT });
         return column;
@@ -230,6 +309,7 @@ public class SettingsActivity extends Activity {
             case CONTROL_CENTER: return R.string.settings_control_center;
             case ASSISTIVE_TOUCH: return R.string.assistive_touch;
             case DYNAMIC_ISLAND: return R.string.dynamic_island;
+            case STANDBY_MODE: return R.string.standby_mode;
             case DEFAULT_HOME: return R.string.settings_default_home;
             default: return R.string.settings_about;
         }
@@ -244,6 +324,7 @@ public class SettingsActivity extends Activity {
             case CONTROL_CENTER: return R.drawable.ic_at_control_center;
             case ASSISTIVE_TOUCH: return R.drawable.ic_menu_assistive;
             case DYNAMIC_ISLAND: return R.drawable.ic_settings_island;
+            case STANDBY_MODE: return R.drawable.ic_settings_island;
             case DEFAULT_HOME: return R.drawable.ic_at_home;
             default: return R.drawable.ic_settings_info;
         }
@@ -257,6 +338,7 @@ public class SettingsActivity extends Activity {
             case WALLPAPER: return CYAN;
             case ASSISTIVE_TOUCH: return BLUE;
             case DYNAMIC_ISLAND: return DARK_GRAY;
+            case STANDBY_MODE: return 0xFFFF9F0A;
             case DEFAULT_HOME: return GREEN;
             default: return GRAY;
         }
@@ -278,6 +360,11 @@ public class SettingsActivity extends Activity {
             if (title != null) title.setTextColor(selected ? ui.selectedText : ui.text);
         }
         detail.removeAllViews();
+        if (phone) {
+            // A row back to the list of sections (the phone shows one pane at a time).
+            detail.addView(ui.actionRow(getString(R.string.settings_back), false, this::showSections),
+                    ui.groupParams());
+        }
         detail.addView(ui.navTitle(getString(sectionTitle(item))));
         switch (item) {
             case APPEARANCE: buildAppearance(); break;
@@ -286,6 +373,7 @@ public class SettingsActivity extends Activity {
             case CONTROL_CENTER: buildControlCenter(); break;
             case ASSISTIVE_TOUCH: buildAssistiveTouch(); break;
             case DYNAMIC_ISLAND: buildDynamicIsland(); break;
+            case STANDBY_MODE: buildStandbyMode(); break;
             case DEFAULT_HOME: buildDefaultHome(); break;
             default: buildAbout(); break;
         }
@@ -294,6 +382,7 @@ public class SettingsActivity extends Activity {
             detail.setAlpha(0f);
             detail.animate().alpha(1f).setDuration(160).start();
         }
+        if (phone) showDetail();
     }
 
     /** Adds a rounded group to the detail pane with an optional header and footer. */
@@ -584,6 +673,14 @@ public class SettingsActivity extends Activity {
                 }), inset);
         addGroup(null, main, getString(R.string.settings_island_footer));
 
+        LinearLayout interruptions = ui.group();
+        boolean headsUpDisabled = Settings.Global.getInt(getContentResolver(),
+                "heads_up_notifications_enabled", 1) == 0;
+        ui.addRow(interruptions, ui.switchRow(0, 0,
+                getString(R.string.settings_island_disable_heads_up), headsUpDisabled,
+                this::setHeadsUpNotificationsDisabled), inset);
+        addGroup(null, interruptions, getString(R.string.settings_island_heads_up_footer));
+
         LinearLayout shows = ui.group();
         addIslandSwitch(shows, R.string.settings_island_media, DynamicIsland.KEY_MEDIA);
         addIslandSwitch(shows, R.string.settings_island_charging, DynamicIsland.KEY_CHARGING);
@@ -598,6 +695,89 @@ public class SettingsActivity extends Activity {
                             if (!isDestroyed() && section == DYNAMIC_ISLAND) select(DYNAMIC_ISLAND, false);
                         })), inset);
         addGroup(null, access, getString(R.string.settings_notification_access_footer));
+    }
+
+    /** Standby mode trigger and appearance options. */
+    private void buildStandbyMode() {
+        LinearLayout enabled = ui.group();
+        ui.addRow(enabled, ui.switchRow(0, 0, getString(R.string.settings_standby_enable),
+                StandbyMode.isEnabled(this), on -> {
+                    StandbyMode.setEnabled(this, on);
+                    AssistiveTouchService.sync(this);
+                    markChanged();
+                }), SettingsUi.inset(false));
+        addGroup(null, enabled, getString(R.string.settings_standby_footer));
+
+        android.content.SharedPreferences prefs = StandbyMode.prefs(this);
+        LinearLayout appearance = ui.group();
+        ui.addRow(appearance, ui.switchRow(0, 0, getString(R.string.settings_standby_date),
+                prefs.getBoolean(StandbyMode.KEY_SHOW_DATE, true), on -> saveStandbyOption(
+                        StandbyMode.KEY_SHOW_DATE, on)), SettingsUi.inset(true));
+        ui.addRow(appearance, ui.switchRow(0, 0, getString(R.string.settings_standby_battery),
+                prefs.getBoolean(StandbyMode.KEY_SHOW_BATTERY, true), on -> saveStandbyOption(
+                        StandbyMode.KEY_SHOW_BATTERY, on)), SettingsUi.inset(true));
+        ui.addRow(appearance, ui.switchRow(0, 0, getString(R.string.settings_standby_large_clock),
+                prefs.getBoolean(StandbyMode.KEY_LARGE_CLOCK, true), on -> saveStandbyOption(
+                        StandbyMode.KEY_LARGE_CLOCK, on)), SettingsUi.inset(false));
+        addGroup(getString(R.string.settings_standby_appearance), appearance, null);
+
+        String[] colors = {
+                getString(R.string.settings_standby_color_amber),
+                getString(R.string.settings_standby_color_blue),
+                getString(R.string.settings_standby_color_red),
+                getString(R.string.settings_standby_color_purple),
+                getString(R.string.settings_standby_color_white),
+        };
+        int selected = prefs.getInt(StandbyMode.KEY_CLOCK_COLOR, 0);
+        LinearLayout colorGroup = ui.group();
+        ui.addRow(colorGroup, ui.actionRow(getString(R.string.settings_standby_clock_color)
+                        + ": " + colors[Math.max(0, Math.min(colors.length - 1, selected))], false, () -> {
+                    new AlertDialog.Builder(this)
+                            .setTitle(R.string.settings_standby_clock_color)
+                            .setSingleChoiceItems(colors, StandbyMode.prefs(this).getInt(
+                                    StandbyMode.KEY_CLOCK_COLOR, 0), (dialog, which) -> {
+                                StandbyMode.prefs(this).edit().putInt(
+                                        StandbyMode.KEY_CLOCK_COLOR, which).apply();
+                                AssistiveTouchService.sync(this);
+                                markChanged();
+                                dialog.dismiss();
+                                if (section == STANDBY_MODE) select(STANDBY_MODE, false);
+                            }).setNegativeButton(R.string.settings_cancel, null).show();
+                }), SettingsUi.inset(false));
+        addGroup(getString(R.string.settings_standby_customization), colorGroup, null);
+    }
+
+    /** Saves one standby appearance option and refreshes its running overlay. */
+    private void saveStandbyOption(String key, boolean value) {
+        StandbyMode.prefs(this).edit().putBoolean(key, value).apply();
+        AssistiveTouchService.sync(this);
+        markChanged();
+    }
+
+    /** Runs the system heads-up notification setting through root or an authorized Shizuku shell. */
+    private void setHeadsUpNotificationsDisabled(boolean disabled) {
+        Runnable write = () -> RootShell.run(
+                "settings put global heads_up_notifications_enabled " + (disabled ? "0" : "1"),
+                (success, output) -> {
+                    if (!success) {
+                        Toast.makeText(this, R.string.settings_island_heads_up_failed,
+                                Toast.LENGTH_LONG).show();
+                    }
+                    if (!isFinishing() && section == DYNAMIC_ISLAND) select(DYNAMIC_ISLAND, false);
+                });
+        if (RootShell.isSuInstalled()) {
+            write.run();
+            return;
+        }
+        ShizukuShell.requestPermission(granted -> {
+            if (granted) {
+                write.run();
+            } else {
+                Toast.makeText(this, R.string.settings_island_heads_up_requires_privilege,
+                        Toast.LENGTH_LONG).show();
+                if (!isFinishing() && section == DYNAMIC_ISLAND) select(DYNAMIC_ISLAND, false);
+            }
+        });
     }
 
     /** One Dynamic Island content switch (now playing, charging or notifications). */

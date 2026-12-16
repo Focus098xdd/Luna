@@ -1,7 +1,13 @@
 package io.github.focus098xdd.luna.widgets;
 
+import android.Manifest;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.location.Location;
+import android.location.LocationListener;
+import android.location.LocationManager;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 
@@ -22,18 +28,19 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 
 /**
- * The weather widgets' data: the city the user typed (looked up once with Open-Meteo's
- * geocoding API) and its forecast from the free, keyless Open-Meteo forecast API. Only the
- * city name and its coordinates leave the device. The last forecast is kept in the
+ * The weather widgets' data: a manually chosen city or the user's opted-in approximate
+ * location, and its forecast from the free, keyless Open-Meteo forecast API. The city name
+ * and coordinates used for the forecast leave the device. The last forecast is kept in the
  * "widget_weather" preferences, so widgets show something right away and offline.
  */
-final class WeatherStore {
+public final class WeatherStore {
     /** A forecast is fetched again once it is this old. */
     private static final long STALE_MS = 30 * 60_000L;
     private static final String PREFS = "widget_weather";
     private static final String KEY_CITY = "city";
     private static final String KEY_LATITUDE = "latitude";
     private static final String KEY_LONGITUDE = "longitude";
+    private static final String KEY_TRACK_LOCATION = "track_location";
     private static final String KEY_FORECAST = "forecast";
     private static final String KEY_FETCHED = "fetched";
     private static final String GEOCODE_URL = "https://geocoding-api.open-meteo.com/v1/search?count=1&format=json";
@@ -82,16 +89,21 @@ final class WeatherStore {
     private static WeatherStore instance;
 
     private final SharedPreferences prefs;
+    private final Context appContext;
     private final Executor executor = Executors.newSingleThreadExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
     private final List<Runnable> listeners = new CopyOnWriteArrayList<>();
     private Forecast forecast;
     private boolean loading;
     private long lastAttempt;
+    private long lastLocationAttempt;
+    private boolean locationPending;
+    private LocationListener locationListener;
 
     /** Loads the saved city and forecast. */
     private WeatherStore(Context context) {
-        prefs = context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        appContext = context.getApplicationContext();
+        prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         String saved = prefs.getString(KEY_FORECAST, null);
         if (saved != null) {
             try {
@@ -109,6 +121,29 @@ final class WeatherStore {
     /** The chosen city's name, or null if none was chosen yet. */
     String city() {
         return prefs.getString(KEY_CITY, null);
+    }
+
+    /** Starts location-based weather; the caller asks for permission first. */
+    void useCurrentLocation(Context context) {
+        prefs.edit().putBoolean(KEY_TRACK_LOCATION, true).apply();
+        refreshLocation(context, true);
+    }
+
+    /** Remembers the choice while the activity presents Android's location permission prompt. */
+    void beginLocationTracking() {
+        prefs.edit().putBoolean(KEY_TRACK_LOCATION, true).apply();
+    }
+
+    boolean isTrackingLocation() {
+        return prefs.getBoolean(KEY_TRACK_LOCATION, false);
+    }
+
+    /** Refreshes a saved location mode after the app returns from the system permission prompt. */
+    public static void refreshTrackedLocation(Context context) {
+        WeatherStore store = get(context);
+        if (store.prefs.getBoolean(KEY_TRACK_LOCATION, false)) {
+            store.refreshLocation(context, false);
+        }
     }
 
     /** The last forecast for the city, or null. */
@@ -142,7 +177,10 @@ final class WeatherStore {
                 JSONArray results = new JSONObject(download(url)).optJSONArray("results");
                 if (results != null && results.length() > 0) {
                     JSONObject place = results.getJSONObject(0);
-                    prefs.edit().putString(KEY_CITY, place.getString("name"))
+                    prefs.edit().putBoolean(KEY_TRACK_LOCATION, false).apply();
+                    cancelLocationRequest();
+                    prefs.edit().putBoolean(KEY_TRACK_LOCATION, false)
+                            .putString(KEY_CITY, place.getString("name"))
                             .putString(KEY_LATITUDE, String.valueOf(place.getDouble("latitude")))
                             .putString(KEY_LONGITUDE, String.valueOf(place.getDouble("longitude")))
                             .remove(KEY_FORECAST).remove(KEY_FETCHED).apply();
@@ -164,6 +202,104 @@ final class WeatherStore {
 
     /** Fetches the forecast if there is a city and the saved one is stale (or {@code force}). */
     void refresh(boolean force) {
+        if (prefs.getBoolean(KEY_TRACK_LOCATION, false)) {
+            refreshLocation(appContext, force);
+            return;
+        }
+        refreshForecast(force);
+    }
+
+    /** Uses the best cached network location immediately and requests one fresh coarse fix. */
+    private void refreshLocation(Context context, boolean force) {
+        if (context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)
+                != PackageManager.PERMISSION_GRANTED) return;
+        long now = System.currentTimeMillis();
+        if (locationPending || (!force && now - lastLocationAttempt < 2 * 60_000L)) return;
+        lastLocationAttempt = now;
+        LocationManager manager = (LocationManager) context.getSystemService(Context.LOCATION_SERVICE);
+        if (manager == null) return;
+
+        Location cached = null;
+        try {
+            if (manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
+                cached = manager.getLastKnownLocation(LocationManager.NETWORK_PROVIDER);
+            }
+        } catch (SecurityException | IllegalArgumentException ignored) { }
+        if (cached != null) updateLocation(cached, force);
+
+        // A network-provider fix is sufficient for a weather forecast and avoids continuous GPS.
+        try {
+            if (!manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) return;
+            LocationListener listener = new LocationListener() {
+                @Override public void onLocationChanged(Location location) {
+                    clearLocationRequest(manager, this);
+                    updateLocation(location, false);
+                }
+
+                @Override public void onStatusChanged(String provider, int status, Bundle extras) { }
+                @Override public void onProviderEnabled(String provider) { }
+                @Override public void onProviderDisabled(String provider) { }
+            };
+            locationListener = listener;
+            locationPending = true;
+            manager.requestSingleUpdate(LocationManager.NETWORK_PROVIDER, listener, main.getLooper());
+        } catch (SecurityException | IllegalArgumentException ignored) {
+            locationPending = false;
+            locationListener = null;
+        }
+    }
+
+    private void clearLocationRequest(LocationManager manager, LocationListener listener) {
+        try {
+            manager.removeUpdates(listener);
+        } catch (SecurityException | IllegalArgumentException ignored) { }
+        if (locationListener == listener) {
+            locationListener = null;
+            locationPending = false;
+        }
+    }
+
+    private void cancelLocationRequest() {
+        if (locationListener == null) return;
+        LocationManager manager = (LocationManager) appContext.getSystemService(Context.LOCATION_SERVICE);
+        if (manager != null) clearLocationRequest(manager, locationListener);
+    }
+
+    private void updateLocation(Location location, boolean force) {
+        String latitude = String.valueOf(location.getLatitude());
+        String longitude = String.valueOf(location.getLongitude());
+        String previousLatitude = prefs.getString(KEY_LATITUDE, null);
+        String previousLongitude = prefs.getString(KEY_LONGITUDE, null);
+        boolean changed = previousLatitude == null || previousLongitude == null;
+        if (!changed) {
+            try {
+                float[] distance = new float[1];
+                Location.distanceBetween(Double.parseDouble(previousLatitude),
+                        Double.parseDouble(previousLongitude), location.getLatitude(),
+                        location.getLongitude(), distance);
+                changed = distance[0] >= 1000f;
+            } catch (NumberFormatException ignored) {
+                changed = true;
+            }
+        }
+        if (!changed) {
+            latitude = previousLatitude;
+            longitude = previousLongitude;
+        }
+        prefs.edit().putBoolean(KEY_TRACK_LOCATION, true)
+                .putString(KEY_CITY, appContext.getString(io.github.focus098xdd.luna.R.string.weather_current_location))
+                .putString(KEY_LATITUDE, latitude).putString(KEY_LONGITUDE, longitude)
+                .apply();
+        if (changed) {
+            forecast = null;
+            prefs.edit().remove(KEY_FORECAST).remove(KEY_FETCHED).apply();
+            notifyListeners();
+        }
+        refreshForecast(force || changed);
+    }
+
+    /** Fetches the forecast for the currently saved coordinates. */
+    private void refreshForecast(boolean force) {
         String latitude = prefs.getString(KEY_LATITUDE, null);
         String longitude = prefs.getString(KEY_LONGITUDE, null);
         long now = System.currentTimeMillis();
@@ -188,7 +324,8 @@ final class WeatherStore {
             main.post(() -> {
                 loading = false;
                 // Ignore a forecast for a city that was replaced while it was on its way.
-                if (result != null && latitude.equals(prefs.getString(KEY_LATITUDE, null))) {
+                if (result != null && latitude.equals(prefs.getString(KEY_LATITUDE, null))
+                        && longitude.equals(prefs.getString(KEY_LONGITUDE, null))) {
                     forecast = result;
                     prefs.edit().putString(KEY_FORECAST, json).putLong(KEY_FETCHED, System.currentTimeMillis()).apply();
                 }

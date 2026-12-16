@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Home screen from the Figma frame. Every size below is the Figma px value written as dp
-     on a 1200 x 720 canvas; HomeScreenController scales the whole tree so 1200dp fills the
-     screen width. Preview on a 1200 x 720 dp device to match Figma 1:1. -->
+     on a 1200 x 720 canvas; HomeScreenController scales the whole tree so the canvas fits the
+     screen (width on a tablet, height on a phone). Preview on a 1200 x 720 dp device to match
+     Figma 1:1. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/home_page"

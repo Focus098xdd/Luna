@@ -57,27 +57,30 @@ public final class RootShell {
 
     /** Runs command with su on a background thread and calls back on the main thread. */
     public static void run(String command, Callback callback) {
-        if (suMissing) {
-            callback.onResult(false, "");
-            return;
-        }
         EXECUTOR.execute(() -> {
             boolean success = false;
             StringBuilder output = new StringBuilder();
-            try {
-                Process process = new ProcessBuilder("su", "-c", command)
-                        .redirectErrorStream(true)
-                        .start();
-                try (BufferedReader reader = new BufferedReader(
-                        new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
-                    String line;
-                    while ((line = reader.readLine()) != null) output.append(line).append('\n');
+            if (isSuInstalled()) {
+                try {
+                    Process process = new ProcessBuilder("su", "-c", command)
+                            .redirectErrorStream(true)
+                            .start();
+                    try (BufferedReader reader = new BufferedReader(
+                            new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
+                        String line;
+                        while ((line = reader.readLine()) != null) output.append(line).append('\n');
+                    }
+                    success = process.waitFor() == 0;
+                } catch (IOException e) {
+                    suMissing = true; // no su binary: try the Shizuku backend on the next call
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
                 }
-                success = process.waitFor() == 0;
-            } catch (IOException e) {
-                suMissing = true; // no su binary: not rooted
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
+            }
+            if (!success && !isSuInstalled() && ShizukuShell.isBinderAvailable()) {
+                ShizukuShell.CommandResult result = ShizukuShell.run(command);
+                success = result.success;
+                output.append(result.output);
             }
             boolean result = success;
             String text = output.toString();

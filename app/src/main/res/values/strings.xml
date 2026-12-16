@@ -15,6 +15,8 @@
     <string name="wallpaper_error">Couldn\'t load that image</string>
     <string name="control_wifi">Wi-Fi</string>
     <string name="control_bluetooth">Bluetooth</string>
+    <string name="control_cellular">Cellular</string>
+    <string name="control_airplane">Airplane Mode</string>
     <string name="control_on">On</string>
     <string name="control_off">Off</string>
     <string name="control_connected">Connected</string>
@@ -28,8 +30,23 @@
     <string name="control_volume">Volume</string>
     <string name="control_brightness_permission">Allow Luna to modify system settings to change brightness</string>
     <string name="assistive_touch">AssistiveTouch</string>
-    <string name="assistive_touch_description">Shows a floating button over every app. Tap it for Home, Back, recent apps, notifications, control center, lock screen, screenshot and volume. Also shows Luna\'s Dynamic Island when it is on.</string>
-    <string name="assistive_touch_enable_manually">Turn on Luna AssistiveTouch in Accessibility settings</string>
+    <string name="assistive_touch_description">Provides AssistiveTouch, Dynamic Island and Standby Mode overlays when enabled in Luna Settings.</string>
+    <string name="standby_mode">Standby Mode</string>
+    <string name="settings_standby_enable">Show while charging in landscape</string>
+    <string name="settings_standby_footer">Standby appears on the lock screen while the device is charging in landscape. It uses Luna\'s Accessibility service.</string>
+    <string name="settings_standby_appearance">Appearance</string>
+    <string name="settings_standby_date">Show date</string>
+    <string name="settings_standby_battery">Show battery level</string>
+    <string name="settings_standby_large_clock">Large clock</string>
+    <string name="settings_standby_customization">Customize</string>
+    <string name="settings_standby_clock_color">Clock color</string>
+    <string name="settings_standby_color_amber">Amber</string>
+    <string name="settings_standby_color_blue">Blue</string>
+    <string name="settings_standby_color_red">Red</string>
+    <string name="settings_standby_color_purple">Purple</string>
+    <string name="settings_standby_color_white">White</string>
+    <string name="standby_battery">Battery %1$d%%</string>
+    <string name="assistive_touch_enable_manually">Turn on Luna in Accessibility settings</string>
     <string name="at_home">Home</string>
     <string name="at_back">Back</string>
     <string name="at_recents">Recents</string>
@@ -56,6 +73,8 @@
     <string name="settings_reset_confirm_title">Reset Home Screen Layout?</string>
     <string name="settings_reset_confirm">Reset</string>
     <string name="settings_cancel">Cancel</string>
+    <!-- Phone: back from a section to the list of sections. -->
+    <string name="settings_back">‹ Settings</string>
     <string name="settings_wallpaper">Wallpaper</string>
     <string name="settings_choose_wallpaper">Choose a New Wallpaper</string>
     <string name="settings_no_wallpaper">No wallpaper set</string>
@@ -74,6 +93,10 @@
     <string name="settings_island_media">Now Playing</string>
     <string name="settings_island_charging">Charging</string>
     <string name="settings_island_notifications">Notifications</string>
+    <string name="settings_island_disable_heads_up">Disable heads-up notifications</string>
+    <string name="settings_island_heads_up_footer">When enabled, Luna sets the system global setting heads_up_notifications_enabled to 0. This requires root or Shizuku access.</string>
+    <string name="settings_island_heads_up_requires_privilege">Enable root or Shizuku access to change this system setting.</string>
+    <string name="settings_island_heads_up_failed">Could not change heads-up notifications. Check root or Shizuku access.</string>
     <string name="settings_notification_access">Notification Access</string>
     <string name="settings_notification_access_footer">Now Playing and Notifications need notification access. Luna turns it on with root, or opens the system screen. Notifications are never shown while the device is locked.</string>
     <string name="settings_default_home">Default Home App</string>
@@ -106,7 +129,7 @@
     <string name="widget_calendar">Calendar</string>
     <string name="widget_calendar_description">Today\'s date and this month.</string>
     <string name="widget_weather">Weather</string>
-    <string name="widget_weather_description">Current conditions and forecast for your city.</string>
+    <string name="widget_weather_description">Current conditions and forecast for a city or your location.</string>
     <string name="widget_music">Music</string>
     <string name="widget_music_description">What\'s playing, with playback controls.</string>
     <string name="widget_photos">Photos</string>
@@ -125,8 +148,11 @@
     <string name="weather_high_low">H:%1$d° L:%2$d°</string>
     <string name="weather_now">Now</string>
     <string name="weather_today">Today</string>
-    <string name="weather_choose_city">Tap to choose a city</string>
+    <string name="weather_choose_city">Tap to use current location</string>
     <string name="weather_change_city">Change City</string>
+    <string name="weather_use_location">Use Current Location</string>
+    <string name="weather_current_location">Current Location</string>
+    <string name="shizuku_permission_denied">Shizuku permission was not granted.</string>
     <string name="weather_city_title">Weather City</string>
     <string name="weather_city_hint">City name</string>
     <string name="weather_city_not_found">Couldn\'t find that city</string>
@@ -148,6 +174,7 @@
     <string name="selector_searching">Searching…</string>
     <string name="selector_no_networks">No networks found</string>
     <string name="selector_wifi_off">Wi-Fi is off</string>
+    <string name="selector_wifi_sign_in_required">Sign in to this Wi-Fi network</string>
     <string name="selector_wifi_settings">Wi-Fi Settings…</string>
     <string name="selector_password_title">Enter the password for “%1$s”</string>
     <string name="selector_password_hint">Password</string>

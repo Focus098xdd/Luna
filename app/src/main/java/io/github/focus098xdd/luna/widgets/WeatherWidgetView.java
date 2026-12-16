@@ -1,7 +1,10 @@
 package io.github.focus098xdd.luna.widgets;
 
+import android.Manifest;
+import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
+import android.content.pm.PackageManager;
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
@@ -26,9 +29,10 @@ import java.util.TimeZone;
  * Weather widget on a sky-coloured card (blue by day, navy at night, greyer when overcast).
  * Small: city, temperature, condition and today's high / low. Medium: adds the next six
  * hours. Large: adds the next five days with their temperature ranges. Data comes from
- * {@link WeatherStore}; tapping the widget asks for the city the first time, then refreshes.
+ * {@link WeatherStore}; tapping an unset widget offers location weather, then refreshes it.
  */
 final class WeatherWidgetView extends WidgetView {
+    private static final int LOCATION_PERMISSION_REQUEST = 7304;
     private static final int WHITE = 0xFFFFFFFF;
     private static final int FAINT = 0xB3FFFFFF;
     private static final int SUN = 0xFFFFD60A;
@@ -73,10 +77,10 @@ final class WeatherWidgetView extends WidgetView {
         invalidate();
     }
 
-    /** First tap: choose the city. Later taps: refresh. */
+    /** A tap starts location weather or refreshes the existing forecast. */
     @Override void onTap(float x, float y) {
-        if (store.city() == null) {
-            askCity();
+        if (store.city() == null || store.isTrackingLocation()) {
+            useCurrentLocation();
         } else {
             store.refresh(true);
         }
@@ -84,7 +88,23 @@ final class WeatherWidgetView extends WidgetView {
 
     /** Adds "Change City" to the long-press menu. */
     @Override public void addMenuItems(IosContextMenu menu) {
+        menu.addItem(R.drawable.ic_settings_grid, R.string.weather_use_location, false, this::useCurrentLocation);
         menu.addItem(R.drawable.ic_menu_settings, R.string.weather_change_city, false, this::askCity);
+    }
+
+    /** Requests approximate location only after the user chooses to use their location. */
+    private void useCurrentLocation() {
+        Context context = getContext();
+        if (context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)
+                == PackageManager.PERMISSION_GRANTED) {
+            store.useCurrentLocation(context);
+            return;
+        }
+        store.beginLocationTracking();
+        if (context instanceof Activity) {
+            ((Activity) context).requestPermissions(
+                    new String[] { Manifest.permission.ACCESS_COARSE_LOCATION }, LOCATION_PERMISSION_REQUEST);
+        }
     }
 
     /** Asks for a city name and looks it up. */

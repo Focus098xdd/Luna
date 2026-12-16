@@ -44,6 +44,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.provider.Settings;
+import android.telephony.TelephonyManager;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
 import android.text.TextUtils;
@@ -53,10 +54,12 @@ import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.ViewConfiguration;
 import android.view.animation.AccelerateInterpolator;
 import android.view.animation.DecelerateInterpolator;
 import android.view.animation.OvershootInterpolator;
+import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -67,6 +70,7 @@ import android.window.OnBackInvokedDispatcher;
 import io.github.focus098xdd.luna.MediaListenerService;
 import io.github.focus098xdd.luna.R;
 import io.github.focus098xdd.luna.system.RootShell;
+import io.github.focus098xdd.luna.system.ShizukuShell;
 import io.github.focus098xdd.luna.ui.DesignScale;
 
 import java.util.ArrayList;
@@ -169,6 +173,10 @@ public final class ControlCenterController implements ControlCenterLayout.Listen
     private final TextView wifiStatus;
     private final ImageView bluetoothToggle;
     private final TextView bluetoothStatus;
+    private final ImageView cellularToggle;
+    private final TextView cellularStatus;
+    private final ImageView airplaneToggle;
+    private final TextView airplaneStatus;
     private final TextView mediaTitle;
     private final TextView mediaPlayer;
     private final ImageView mediaArtwork;
@@ -182,6 +190,7 @@ public final class ControlCenterController implements ControlCenterLayout.Listen
     private final WifiManager wifiManager;
     private final ConnectivityManager connectivity;
     private final BluetoothAdapter bluetooth;
+    private final TelephonyManager telephony;
     private final ContentResolver resolver;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
@@ -215,6 +224,8 @@ public final class ControlCenterController implements ControlCenterLayout.Listen
     /** Optimistic toggle states between a tap and the system confirming it (null = none). */
     private Boolean pendingWifi;
     private Boolean pendingBluetooth;
+    private Boolean pendingCellular;
+    private Boolean pendingAirplane;
     /** Wi-Fi name read through root, for {@link #ssidNetwork}. */
     private Network ssidNetwork;
     private String rootSsid;
@@ -229,6 +240,9 @@ public final class ControlCenterController implements ControlCenterLayout.Listen
                 refreshWifi();
             } else if (BluetoothAdapter.ACTION_STATE_CHANGED.equals(action)) {
                 refreshBluetooth();
+            } else if (Intent.ACTION_AIRPLANE_MODE_CHANGED.equals(action)) {
+                pendingAirplane = null;
+                refreshAirplaneMode();
             } else if (VOLUME_CHANGED_ACTION.equals(action)) {
                 refreshVolume();
             }
@@ -257,15 +271,45 @@ public final class ControlCenterController implements ControlCenterLayout.Listen
         if (blur == null) {
             backdrop.setBackgroundColor(context.getColor(R.color.control_backdrop_no_blur));
         }
+        this.scale = scale;
+        FrameLayout cellularModule = quickToggleModule(R.string.control_cellular, R.drawable.cellular_5);
+        FrameLayout airplaneModule = quickToggleModule(R.string.control_airplane, R.drawable.ic_airplane);
+        root.addView(cellularModule, quickToggleParams(scale.isPhone() ? 195 : 200,
+                scale.isPhone() ? 20 : 760, scale.isPhone() ? 512 : 440));
+        root.addView(airplaneModule, quickToggleParams(scale.isPhone() ? 195 : 200,
+                scale.isPhone() ? 225 : 760, scale.isPhone() ? 512 : 540));
+        if (scale.isPhone()) {
+            // Make room for the two extra quick toggles above the media card and sliders.
+            for (int id : new int[] { R.id.control_media, R.id.control_brightness_module,
+                    R.id.control_volume_module }) {
+                View module = root.findViewById(id);
+                FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) module.getLayoutParams();
+                params.topMargin += scale.px(92);
+                module.setLayoutParams(params);
+            }
+        }
         modules = new View[] {
                 root.findViewById(R.id.control_wifi),
                 root.findViewById(R.id.control_bluetooth),
+                cellularModule,
+                airplaneModule,
                 root.findViewById(R.id.control_media),
                 root.findViewById(R.id.control_brightness_module),
                 root.findViewById(R.id.control_volume_module),
                 root.findViewById(R.id.control_notifications),
         };
-        this.scale = scale;
+        // On a phone the design canvas is narrower than the screen: pin the module column to
+        // the right edge (the notification column stays on the left).
+        int extraWidth = scale.extraWidthPx();
+        if (extraWidth > 0) {
+            for (int index = 0; index < modules.length - 1; index++) {
+                FrameLayout.LayoutParams params =
+                        (FrameLayout.LayoutParams) modules[index].getLayoutParams();
+                params.setMarginStart(params.getMarginStart() + extraWidth);
+                params.leftMargin = params.getMarginStart();
+                modules[index].setLayoutParams(params);
+            }
+        }
         notificationList = root.findViewById(R.id.control_notification_list);
         notificationEmpty = root.findViewById(R.id.control_notification_empty);
         clearAll = root.findViewById(R.id.control_notification_clear);
@@ -275,6 +319,10 @@ public final class ControlCenterController implements ControlCenterLayout.Listen
         wifiStatus = root.findViewById(R.id.control_wifi_status);
         bluetoothToggle = root.findViewById(R.id.control_bluetooth_toggle);
         bluetoothStatus = root.findViewById(R.id.control_bluetooth_status);
+        cellularToggle = (ImageView) cellularModule.getChildAt(0);
+        cellularStatus = (TextView) cellularModule.getChildAt(2);
+        airplaneToggle = (ImageView) airplaneModule.getChildAt(0);
+        airplaneStatus = (TextView) airplaneModule.getChildAt(2);
         mediaTitle = root.findViewById(R.id.control_media_title);
         mediaPlayer = root.findViewById(R.id.control_media_player);
         mediaArtwork = root.findViewById(R.id.control_media_artwork);
@@ -292,6 +340,7 @@ public final class ControlCenterController implements ControlCenterLayout.Listen
         connectivity = context.getSystemService(ConnectivityManager.class);
         BluetoothManager bluetoothManager = context.getSystemService(BluetoothManager.class);
         bluetooth = bluetoothManager == null ? null : bluetoothManager.getAdapter();
+        telephony = context.getSystemService(TelephonyManager.class);
         resolver = context.getContentResolver();
 
         root.setListener(this);
@@ -306,6 +355,10 @@ public final class ControlCenterController implements ControlCenterLayout.Listen
         selector = new ConnectivityPanel(context, root, scale, new ConnectivityPanel.Host() {
             @Override public boolean isWifiOn() {
                 return pendingWifi != null ? pendingWifi : ControlCenterController.this.isWifiOn();
+            }
+
+            @Override public boolean isWifiSignInRequired() {
+                return ControlCenterController.this.isWifiSignInRequired();
             }
 
             @Override public boolean isBluetoothOn() {
@@ -331,9 +384,11 @@ public final class ControlCenterController implements ControlCenterLayout.Listen
             @Override public void closeControlCenter() {
                 close();
             }
-        }, overApps, blur == null, java.util.Arrays.copyOf(modules, 5));
+        }, overApps, blur == null, java.util.Arrays.copyOf(modules, 7));
         modules[0].setOnClickListener(view -> selector.open(ConnectivityPanel.WIFI, modules[0]));
         modules[1].setOnClickListener(view -> selector.open(ConnectivityPanel.BLUETOOTH, modules[1]));
+        modules[2].setOnClickListener(view -> toggleCellular());
+        modules[3].setOnClickListener(view -> toggleAirplaneMode());
         // Tapping the media card (not its buttons) opens the big Now Playing view.
         mediaPanel = new MediaPanel(context, root, scale, new MediaPanel.Host() {
             @Override public MediaController controller() {
@@ -358,16 +413,72 @@ public final class ControlCenterController implements ControlCenterLayout.Listen
             @Override public String appLabel(String packageName) {
                 return ControlCenterController.this.appLabel(packageName);
             }
-        }, blur == null, java.util.Arrays.copyOf(modules, 5));
-        modules[2].setOnClickListener(view -> mediaPanel.open(modules[2]));
+        }, blur == null, java.util.Arrays.copyOf(modules, 7));
+        modules[4].setOnClickListener(view -> mediaPanel.open(modules[4]));
         wifiToggle.setOnClickListener(view -> toggleWifi());
         bluetoothToggle.setOnClickListener(view -> toggleBluetooth());
         addPressFeedback(wifiToggle, wifiToggle);
         addPressFeedback(bluetoothToggle, bluetoothToggle);
+        cellularToggle.setOnClickListener(view -> toggleCellular());
+        airplaneToggle.setOnClickListener(view -> toggleAirplaneMode());
+        addPressFeedback(cellularToggle, modules[2]);
+        addPressFeedback(airplaneToggle, modules[3]);
 
         bindMediaButton(R.id.control_media_previous, KeyEvent.KEYCODE_MEDIA_PREVIOUS);
         bindMediaButton(R.id.control_media_play, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
         bindMediaButton(R.id.control_media_next, KeyEvent.KEYCODE_MEDIA_NEXT);
+    }
+
+    /** Creates a quick-toggle tile with an iOS-style circle and a two-line label. */
+    private FrameLayout quickToggleModule(int titleRes, int iconRes) {
+        FrameLayout module = new FrameLayout(context);
+        module.setBackgroundResource(R.drawable.control_module_pill);
+        module.setClickable(true);
+        module.setFocusable(true);
+
+        ImageView toggle = new ImageView(context);
+        toggle.setImageResource(iconRes);
+        toggle.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        toggle.setPadding(scale.px(17), scale.px(17), scale.px(17), scale.px(17));
+        FrameLayout.LayoutParams toggleParams = new FrameLayout.LayoutParams(scale.px(60), scale.px(60));
+        toggleParams.setMarginStart(scale.px(10));
+        toggleParams.leftMargin = scale.px(10);
+        toggleParams.topMargin = scale.px(10);
+        module.addView(toggle, toggleParams);
+
+        TextView title = new TextView(context);
+        title.setText(titleRes);
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(TypedValue.COMPLEX_UNIT_PX, scale.px(16));
+        title.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        title.setGravity(Gravity.CENTER_VERTICAL);
+        title.setSingleLine(true);
+        FrameLayout.LayoutParams titleParams = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, scale.px(24));
+        titleParams.setMarginStart(scale.px(82));
+        titleParams.leftMargin = scale.px(82);
+        titleParams.topMargin = scale.px(18);
+        module.addView(title, titleParams);
+
+        TextView status = new TextView(context);
+        status.setTextColor(context.getColor(R.color.control_secondary_text));
+        status.setTextSize(TypedValue.COMPLEX_UNIT_PX, scale.px(10));
+        FrameLayout.LayoutParams statusParams = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, scale.px(14));
+        statusParams.setMarginStart(scale.px(82));
+        statusParams.leftMargin = scale.px(82);
+        statusParams.topMargin = scale.px(47);
+        module.addView(status, statusParams);
+        return module;
+    }
+
+    /** Positions a generated quick-toggle tile on its device canvas. */
+    private FrameLayout.LayoutParams quickToggleParams(int width, int left, int top) {
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(scale.px(width), scale.px(80));
+        params.setMarginStart(scale.px(left));
+        params.leftMargin = scale.px(left);
+        params.topMargin = scale.px(top);
+        return params;
     }
 
     /** Blurs {@code view} itself with a RenderEffect (Android 12+; null below). */
@@ -389,7 +500,7 @@ public final class ControlCenterController implements ControlCenterLayout.Listen
 
     /** The control center is only offered on rooted devices (an {@code su} binary exists). */
     public static boolean isAvailable() {
-        return RootShell.isSuInstalled();
+        return RootShell.isSuInstalled() || ShizukuShell.isBinderAvailable();
     }
 
     /** True while the control center is shown. */
@@ -560,6 +671,8 @@ public final class ControlCenterController implements ControlCenterLayout.Listen
         refreshNotifications();
         refreshWifi();
         refreshBluetooth();
+        refreshCellular();
+        refreshAirplaneMode();
         refreshMedia();
         refreshBrightness();
         refreshVolume();
@@ -599,6 +712,25 @@ public final class ControlCenterController implements ControlCenterLayout.Listen
         return caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ? active : null;
     }
 
+    /** Whether Android has identified a connected Wi-Fi network as requiring captive-portal sign-in. */
+    private boolean isWifiSignInRequired() {
+        if (connectivity == null) return false;
+        Network active = connectivity.getActiveNetwork();
+        if (requiresWifiSignIn(active)) return true;
+        for (Network network : connectivity.getAllNetworks()) {
+            if (requiresWifiSignIn(network)) return true;
+        }
+        return false;
+    }
+
+    /** Whether the given network is Wi-Fi and has an unresolved captive portal. */
+    private boolean requiresWifiSignIn(Network network) {
+        if (network == null) return false;
+        NetworkCapabilities caps = connectivity.getNetworkCapabilities(network);
+        return caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+                && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL);
+    }
+
     /** The Wi-Fi name from {@code cmd wifi status}, asked through root once per network. */
     private String rootSsidFor(Network network) {
         if (network.equals(ssidNetwork)) return rootSsid;
@@ -632,6 +764,7 @@ public final class ControlCenterController implements ControlCenterLayout.Listen
     /** Joined or left a network: update the module and the open Wi-Fi selector's checkmark. */
     private void onNetworkSwitched() {
         refreshWifi();
+        refreshCellular();
         selector.onWifiNetworkChanged();
     }
 
@@ -644,6 +777,37 @@ public final class ControlCenterController implements ControlCenterLayout.Listen
         bluetoothToggle.setImageResource(enabled ? R.drawable.ic_bluetooth_on : R.drawable.ic_bluetooth_off);
         bluetoothStatus.setText(enabled ? R.string.control_on : R.string.control_off);
         if (selector != null) selector.onRadiosChanged();
+    }
+
+    /** Updates the mobile data tile. */
+    private void refreshCellular() {
+        boolean enabled = pendingCellular != null ? pendingCellular : isCellularOn();
+        setToggle(cellularToggle, enabled);
+        cellularToggle.setImageResource(R.drawable.cellular_5);
+        cellularStatus.setText(enabled ? R.string.control_on : R.string.control_off);
+    }
+
+    /** Updates the airplane mode tile. */
+    private void refreshAirplaneMode() {
+        boolean enabled = pendingAirplane != null ? pendingAirplane : isAirplaneModeOn();
+        setToggle(airplaneToggle, enabled);
+        airplaneStatus.setText(enabled ? R.string.control_on : R.string.control_off);
+    }
+
+    /** Whether mobile data is enabled, using the public API when the device permits it. */
+    @SuppressLint("MissingPermission")
+    private boolean isCellularOn() {
+        try {
+            if (telephony != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                return telephony.isDataEnabled();
+            }
+        } catch (SecurityException ignored) { }
+        return Settings.Global.getInt(resolver, "mobile_data", 1) != 0;
+    }
+
+    /** Whether airplane mode is enabled. */
+    private boolean isAirplaneModeOn() {
+        return Settings.Global.getInt(resolver, Settings.Global.AIRPLANE_MODE_ON, 0) != 0;
     }
 
     /** On or turning on. */
@@ -827,6 +991,7 @@ public final class ControlCenterController implements ControlCenterLayout.Listen
         if (!receiverRegistered) {
             IntentFilter filter = new IntentFilter(WifiManager.WIFI_STATE_CHANGED_ACTION);
             filter.addAction(BluetoothAdapter.ACTION_STATE_CHANGED);
+            filter.addAction(Intent.ACTION_AIRPLANE_MODE_CHANGED);
             filter.addAction(VOLUME_CHANGED_ACTION);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 context.registerReceiver(stateReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
@@ -849,7 +1014,10 @@ public final class ControlCenterController implements ControlCenterLayout.Listen
                 }
 
                 @Override public void onCapabilitiesChanged(Network network, NetworkCapabilities caps) {
-                    mainHandler.post(ControlCenterController.this::refreshWifi);
+                    mainHandler.post(() -> {
+                        refreshWifi();
+                        refreshCellular();
+                    });
                 }
             };
             try {
@@ -1159,6 +1327,57 @@ public final class ControlCenterController implements ControlCenterLayout.Listen
                 refreshBluetooth();
             }, PENDING_TOGGLE_MS);
         });
+    }
+
+    /** Switches mobile data through root or Shizuku and updates the tile optimistically. */
+    private void toggleCellular() {
+        boolean target = !(pendingCellular != null ? pendingCellular : isCellularOn());
+        pendingCellular = target;
+        refreshCellular();
+        RootShell.run("svc data " + (target ? "enable" : "disable"), (success, output) -> {
+            if (!success) {
+                pendingCellular = null;
+                refreshCellular();
+                openConnectivitySettings();
+                return;
+            }
+            mainHandler.postDelayed(() -> {
+                pendingCellular = null;
+                refreshCellular();
+            }, PENDING_TOGGLE_MS);
+        });
+    }
+
+    /** Switches airplane mode through root or Shizuku so Android can update every radio. */
+    private void toggleAirplaneMode() {
+        boolean target = !(pendingAirplane != null ? pendingAirplane : isAirplaneModeOn());
+        pendingAirplane = target;
+        refreshAirplaneMode();
+        String state = target ? "true" : "false";
+        RootShell.run("settings put global airplane_mode_on " + (target ? "1" : "0")
+                + "; am broadcast -a android.intent.action.AIRPLANE_MODE --ez state " + state,
+                (success, output) -> {
+                    if (!success) {
+                        pendingAirplane = null;
+                        refreshAirplaneMode();
+                        openConnectivitySettings();
+                        return;
+                    }
+                    mainHandler.postDelayed(() -> {
+                        pendingAirplane = null;
+                        refreshAirplaneMode();
+                        refreshWifi();
+                        refreshBluetooth();
+                    }, PENDING_TOGGLE_MS);
+                });
+    }
+
+    /** Opens the Android Internet panel when a radio toggle cannot be changed here. */
+    private void openConnectivitySettings() {
+        Intent intent = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+                ? new Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY)
+                : new Intent(Settings.ACTION_WIRELESS_SETTINGS);
+        startSafely(intent);
     }
 
     /** Opens the system Bluetooth settings. */
