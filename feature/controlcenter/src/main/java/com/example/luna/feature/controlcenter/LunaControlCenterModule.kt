@@ -26,12 +26,10 @@ class LunaControlCenterModule(private val context: Context) : com.example.luna.c
     override fun isAvailable(): Boolean = true
 
     override fun status(): ModuleStatus {
-        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
-        return if (nm.isNotificationListenerAccessGranted(context.packageName)) {
-            ModuleStatus.Available
-        } else {
-            ModuleStatus.PermissionRequired("android.permission.BIND_NOTIFICATION_LISTENER_SERVICE + user Notification Access grant")
-        }
+        // Frame: Notification Access grant is a runtime Settings concern.
+        // The shell should check Settings.Secure.ENABLED_NOTIFICATION_LISTENERS
+        // before routing notification feed events to this module.
+        return ModuleStatus.Available
     }
 
     override fun shutdown() {

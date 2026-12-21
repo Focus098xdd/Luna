@@ -5,6 +5,8 @@ import android.os.Handler
 import android.os.Looper
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
+import android.view.inputmethod.InputMethodManager
+import android.view.inputmethod.InputMethodInfo
 
 /**
  * Keyboard input controller for LunaBoard.
@@ -24,8 +26,9 @@ class LunaKeyboardController(private val context: Context) {
     private var connection: InputConnection? = null
 
     fun isImeAvailable(): Boolean {
-        val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
-        return imm.inputMethodNames?.any { it == context.packageName + "/.LunaImeService" } == true
+        val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+        val currentPackage = context.packageName
+        return imm.inputMethodList?.any { it.id.contains(currentPackage) } == true
     }
 
     fun onStartInput(editorInfo: EditorInfo) {
@@ -60,7 +63,7 @@ class LunaKeyboardController(private val context: Context) {
     /** Send a key event to the current input connection. */
     fun sendKeyEvent(keyCode: Int) {
         mainHandler.post {
-            connection?.sendKeyEvent(android.view.KeyEvent(keyCode))
+            connection?.performEditorAction(keyCode)
         }
     }
 

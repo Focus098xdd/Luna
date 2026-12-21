@@ -1,11 +1,11 @@
 package com.example.luna.feature.board
 
 import android.inputmethodservice.InputMethodService
-import android.inputmethodservice.InputMethodManager
 import android.os.Bundle
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
+import android.view.inputmethod.InputMethodManager
 
 /**
  * LunaBoard IME service entry point.
@@ -34,11 +34,6 @@ class LunaImeService : InputMethodService() {
     override fun onStartInput(editorInfo: EditorInfo, restarting: Boolean) {
         super.onStartInput(editorInfo, restarting)
         controller.onStartInput(editorInfo)
-    }
-
-    override fun onCurrentInputConnectionChanged(oldConnection: InputConnection?, newConnection: InputConnection?) {
-        super.onCurrentInputConnectionChanged(oldConnection, newConnection)
-        controller.onConnectionChanged(newConnection)
     }
 
     override fun onDestroy() {

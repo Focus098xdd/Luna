@@ -26,7 +26,7 @@ class NotificationReader(private val context: Context) : NotificationListenerSer
         callbacks.remove(callback)
     }
 
-    override fun onNotificationPosted(sbn: StatusBarNotification, rankingMap: android.os.Bundle?) {
+    override fun onNotificationPosted(sbn: StatusBarNotification, rankingMap: android.service.notification.NotificationListenerService.RankingMap?) {
         super.onNotificationPosted(sbn, rankingMap)
         callbacks.forEach { it(sbn) }
     }

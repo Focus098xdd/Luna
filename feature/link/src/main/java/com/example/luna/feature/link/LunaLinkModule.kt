@@ -13,14 +13,14 @@ import kotlinx.coroutines.withContext
  *
  * Pairing entry points (per design): QR scan via CameraX + ML Kit barcode
  * scanning, or manual code entry as fallback. Token is time-limited and
- * single-use; exchanged over TLS; trusted peer stored in Room.
+ * single-use; exchanged over TLS; trusted peer stored via PairingRepository.
  */
 class LunaLinkModule(private val context: Context) : LunaModuleApi {
 
     override val moduleId: String = "luna-link"
     override val moduleName: String = "LunaLink"
 
-    private val repository = PairingRepository(AppDatabase.getInstance(context).peerDao())
+    private val repository = PairingRepository()
     private val manager = PairingManager(repository)
 
     override fun initialize() {

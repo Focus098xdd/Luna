@@ -1,5 +1,7 @@
 package com.example.luna.feature.link
 
+import com.example.luna.common.PairingToken
+
 /**
  * QR scan integration point.
  *

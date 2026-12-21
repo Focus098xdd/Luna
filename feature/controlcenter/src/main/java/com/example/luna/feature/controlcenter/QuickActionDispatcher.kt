@@ -18,7 +18,7 @@ class QuickActionDispatcher(private val context: Context) {
 
     /** Dismiss a posted notification by key (public API). */
     fun cancelNotification(key: String) {
-        notificationManager.cancel(key.hashCode().toInt(), 0)
+        notificationManager.cancel(key.hashCode().toInt())
     }
 
     /** Fire a documented intent action if the device can resolve it. */
