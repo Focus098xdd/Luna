@@ -1,49 +1,44 @@
 plugins {
-    alias(libs.plugins.android.application)
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
 }
 
 android {
-    namespace 'io.github.focus098xdd.luna'
-    compileSdk {
-        version = release(37)
-    }
+    namespace = 'com.example.simpleapp'
+    compileSdk = 35
 
     defaultConfig {
-        applicationId "io.github.focus098xdd.luna"
-        minSdk 24
-        targetSdk 37
-        versionCode 1
-        versionName "1.0"
-
-        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        applicationId = 'com.example.simpleapp'
+        minSdk = 24
+        targetSdk = 35
+        versionCode = 1
+        versionName = '1.0'
     }
 
     buildTypes {
         release {
-            optimization {
-                enable false
-            }
+            minifyEnabled = false
         }
     }
+
     compileOptions {
-        sourceCompatibility JavaVersion.VERSION_11
-        targetCompatibility JavaVersion.VERSION_11
+        sourceCompatibility = JavaVersion.VERSION_1_8
+        targetCompatibility = JavaVersion.VERSION_1_8
     }
+
+    kotlinOptions {
+        jvmTarget = '1.8'
+    }
+
     buildFeatures {
-        aidl true
-    }
-    testOptions {
-        // JVM unit tests touch classes whose static setup calls Android stubs (e.g. new Matrix()).
-        unitTests.returnDefaultValues = true
+        viewBinding = true
     }
 }
 
 dependencies {
-    implementation libs.appcompat
-    implementation libs.material
-    implementation libs.shizuku.api
-    implementation libs.shizuku.provider
-    testImplementation libs.junit
-    androidTestImplementation libs.espresso.core
-    androidTestImplementation libs.ext.junit
+    implementation 'androidx.core:core-ktx:1.13.1'
+    implementation 'androidx.appcompat:appcompat:1.7.0'
+    implementation 'com.google.android.material:material:1.12.0'
+    implementation 'androidx.constraintlayout:constraintlayout:2.2.0'
+    implementation 'org.jetbrains.kotlin:kotlin-stdlib:2.0.20'
 }
