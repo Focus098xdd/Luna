@@ -4,11 +4,11 @@ plugins {
 }
 
 android {
-    namespace = 'com.example.simpleapp'
+    namespace = 'com.example.luna'
     compileSdk = 35
 
     defaultConfig {
-        applicationId = 'com.example.simpleapp'
+        applicationId = 'com.example.luna'
         minSdk = 24
         targetSdk = 35
         versionCode = 1
@@ -30,15 +30,21 @@ android {
         jvmTarget = '1.8'
     }
 
+    // Frame only: no UI layouts are implemented in this phase.
     buildFeatures {
-        viewBinding = true
+        viewBinding = false
+        dataBinding = false
     }
 }
 
 dependencies {
+    implementation project(':core:common')
+    implementation project(':feature:link')
+    implementation project(':feature:board')
+    implementation project(':feature:controlcenter')
+    implementation project(':feature:dynamicisland')
+
     implementation 'androidx.core:core-ktx:1.13.1'
-    implementation 'androidx.appcompat:appcompat:1.7.0'
-    implementation 'com.google.android.material:material:1.12.0'
-    implementation 'androidx.constraintlayout:constraintlayout:2.2.0'
     implementation 'org.jetbrains.kotlin:kotlin-stdlib:2.0.20'
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.0'
 }
