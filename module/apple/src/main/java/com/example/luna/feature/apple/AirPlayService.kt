@@ -212,12 +212,20 @@ class AirPlayService : Service(), RaopCallbackHandler, LogListener {
     // ---- From the native server, on its threads ----
 
     override fun onDisplayPin(pin: String) {
-        if (code == pin) return
+        main.removeCallbacks(expireCode)
+        main.postDelayed(expireCode, CODE_MS)
         code = pin
         changed(show = true)
     }
 
+    /**
+     * The sender hangs up after asking for a code and connects again once it is typed, so a closed
+     * connection does not mean it gave up: the code stays until it is used or this runs.
+     */
+    private val expireCode = Runnable { clearCode() }
+
     private fun clearCode() {
+        main.removeCallbacks(expireCode)
         if (code == null) return
         code = null
         changed(show = false)
@@ -261,7 +269,6 @@ class AirPlayService : Service(), RaopCallbackHandler, LogListener {
         if (connections > 0) return
         NativeBridge.nativeServerAudioStop(handle)
         wakeLock.release()
-        clearCode()
     }
 
     override fun onLog(msg: String) {
@@ -287,6 +294,7 @@ class AirPlayService : Service(), RaopCallbackHandler, LogListener {
         private const val NOTIFICATION = 7100
         private const val PORT = 7000
         private const val FPS = 60
+        private const val CODE_MS = 120_000L
         private const val ACTION_TURN_OFF = "com.example.luna.feature.apple.AIRPLAY_OFF"
 
         /** The running receiver, or null. Main thread. */
