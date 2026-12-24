@@ -488,6 +488,8 @@ public final class LunaBoardService extends InputMethodService
 
     /** Shows the emoji panel in place of the keys, or the keys again. */
     private void showEmoji(boolean show) {
+        // As tall as the keys: left to itself the panel grows with its emoji, up to the whole screen.
+        if (show) emoji.getLayoutParams().height = keyboard.getHeight();
         emoji.setVisibility(show ? View.VISIBLE : View.GONE);
         keyboard.setVisibility(show ? View.INVISIBLE : View.VISIBLE);
     }

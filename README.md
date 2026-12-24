@@ -78,7 +78,8 @@ On Windows, use `gradlew.bat` instead of `./gradlew`.
 | `module/auto`, `module/aap` | Luna Auto, and the Android Auto protocol it speaks. Not in the app until its rework |
 | `module/apple` | AirPods and the AirPlay receiver (see its [README](module/apple/README.md)) |
 | `module/link` | LunaLink: links Luna devices on the same Wi-Fi with a QR or typed code (Luna Settings → LunaLink). For now a link can only say hello; other features will use it |
-| `module/board`, `controlcenter`, `dynamicisland` | Frames for later: they start and report their state in Luna Settings → Luna Modules, but do little yet |
+| `module/board` | LunaBoard: the iPad-style keyboard, from [Focus098xdd/LunaBoard](https://github.com/Focus098xdd/LunaBoard) (Luna Settings → LunaBoard) |
+| `module/controlcenter`, `dynamicisland` | Frames for later: they start and report their state in Luna Settings → Luna Modules, but do little yet |
 | `module/common` | What the modules share |
 
 ## 🙏 Credits

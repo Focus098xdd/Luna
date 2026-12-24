@@ -83,6 +83,16 @@
             </intent-filter>
         </activity>
 
+        <!-- LunaBoard's settings button in Android's keyboard list (module/board, method.xml). -->
+        <activity-alias
+            android:name=".BoardSettings"
+            android:exported="true"
+            android:targetActivity=".SettingsActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+            </intent-filter>
+        </activity-alias>
+
         <!-- AssistiveTouch floating button over every app (see AssistiveTouchService). -->
         <service
             android:name=".AssistiveTouchService"

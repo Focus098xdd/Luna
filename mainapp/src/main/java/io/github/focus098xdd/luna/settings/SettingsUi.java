@@ -259,7 +259,7 @@ public final class SettingsUi {
     }
 
     /** A row with a blue checkmark on the right while {@code checked}. */
-    View checkRow(CharSequence title, boolean checked, Runnable onClick) {
+    public View checkRow(CharSequence title, boolean checked, Runnable onClick) {
         LinearLayout row = baseRow(onClick);
         addTitle(row, title, text);
         ImageView check = new ImageView(context);

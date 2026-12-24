@@ -11,7 +11,7 @@ Needs JDK 17+ and the Android SDK (`local.properties` → `sdk.dir`). minSdk is 
 ```sh
 ./gradlew assembleDebug      # APK in mainapp/build/outputs/apk/debug
 ./gradlew installDebug       # build and install on a connected device
-./gradlew :mainapp:testDebugUnitTest :module:auto:testDebugUnitTest :module:aap:test :module:apple:testDebugUnitTest :module:link:testDebugUnitTest   # all tests (JVM only)
+./gradlew :mainapp:testDebugUnitTest :module:auto:testDebugUnitTest :module:aap:test :module:apple:testDebugUnitTest :module:link:testDebugUnitTest :module:board:testDebugUnitTest   # all tests (JVM only)
 ./gradlew :mainapp:testDebugUnitTest --tests '*WifiShellTest'                          # one test class
 ./gradlew :module:aap:test --tests '*FrameIoTest'                                      # aap is pure JVM: "test", no variant
 ./gradlew :mainapp:lintDebug
@@ -26,8 +26,9 @@ Needs JDK 17+ and the Android SDK (`local.properties` → `sdk.dir`). minSdk is 
 **Two generations of code live side by side.** The working launcher is plain Java with Views in `mainapp` (`io.github.focus098xdd.luna`, no Compose). `module/*` is Kotlin (`com.example.luna.*`) behind the `LunaModuleApi` contract in `module/common`.
 
 - `LunaModules` (mainapp) creates every module and starts them from `MainActivity`; Luna Settings lists each one's `status()`. A new module needs: `settings.gradle`, `mainapp/build.gradle`, `LunaModules`.
-- `module/board`, `controlcenter` and `dynamicisland` are mostly frames with placeholders. **The real control center and Dynamic Island are in `mainapp`** (`controlcenter/`, `overlay/DynamicIsland`); change those, not the modules of the same name. `LunaEvent` is declared but nothing publishes it.
+- `module/controlcenter` and `dynamicisland` are mostly frames with placeholders. **The real control center and Dynamic Island are in `mainapp`** (`controlcenter/`, `overlay/DynamicIsland`); change those, not the modules of the same name. `LunaEvent` is declared but nothing publishes it.
 - `module/auto` (Compose, package `net.prototux.aare`) and `module/aap` (the Android Auto Projection protocol, *not* Apple) are imported from AARE / F-Auto. Keep the upstream package names so upstream changes still cherry-pick. They are GPL-3.0-or-later, so the whole app is distributed under the GPL.
+- `module/board` is real: the LunaBoard keyboard, imported Java that keeps its upstream package `io.github.focus098xdd.lunaboard` (don't rename `LunaBoardService`: Android stores it). Its settings are in `SettingsActivity.buildBoard`. See `module/board/README.md`.
 - `module/link` is real: `LunaLink` (Android: key store, mDNS, settings state) around `LinkNode` (plain Kotlin: one mutual-TLS connection per request, trust by public key id). Linking takes a one-time code, scanned (`ScanActivity`) or typed. `LinkNodeTest` runs two devices on the JVM.
 - `module/apple` is real, not a frame: `AirPods` (battery, ear detection, noise control; the launcher's widget, island and Bluetooth list read it) and `AirPlayService`/`AirPlayActivity` (screen mirroring and audio receiver, off by default). `src/main/cpp` and `io.github.jqssun.airplay` are imported; the JNI names depend on that package name. See `module/apple/README.md`.
 - **Luna Auto (`module/auto`, `module/aap`) is disabled until its rework**: still in `settings.gradle`, so it builds and its tests run, but `mainapp` doesn't depend on it. `module/auto/README.md` says how to turn it on again.

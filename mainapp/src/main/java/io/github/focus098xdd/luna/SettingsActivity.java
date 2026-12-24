@@ -25,6 +25,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
@@ -41,6 +42,7 @@ import com.example.luna.feature.apple.ApplePrefs;
 import com.example.luna.common.LunaModuleApi;
 import com.example.luna.common.ModuleStatus;
 import com.example.luna.common.Peer;
+import com.example.luna.feature.board.LunaBoardModule;
 import com.example.luna.feature.link.LinkInvite;
 import com.example.luna.feature.link.LinkNode;
 import com.example.luna.feature.link.LinkResult;
@@ -61,6 +63,8 @@ import io.github.focus098xdd.luna.ui.IosContextMenu;
 import io.github.focus098xdd.luna.ui.LunaTheme;
 import io.github.focus098xdd.luna.wallpaper.WallpaperController;
 import io.github.focus098xdd.luna.wallpaper.WallpaperStore;
+import io.github.focus098xdd.lunaboard.keyboard.Language;
+import io.github.focus098xdd.lunaboard.settings.BoardPrefs;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -96,6 +100,9 @@ public class SettingsActivity extends Activity {
     private static final int MODULES = 9;
     private static final int APPLE = 10;
     private static final int LINK = 11;
+    private static final int BOARD = 12;
+    /** The manifest alias behind the keyboard's settings button in Android. */
+    private static final String BOARD_ALIAS = "io.github.focus098xdd.luna.BoardSettings";
 
     // iOS Settings tile colours.
     private static final int BLUE = 0xFF007AFF;
@@ -139,6 +146,8 @@ public class SettingsActivity extends Activity {
         ui = new SettingsUi(this);
         LunaLink.sync(this); // the home screen may not have run yet
         if (state != null) section = state.getInt(STATE_SECTION, APPEARANCE);
+        boolean toBoard = state == null && getComponentName().getClassName().equals(BOARD_ALIAS);
+        if (toBoard) section = BOARD;
         // Portrait on a phone, landscape on a tablet, like the home screen.
         setRequestedOrientation(DesignScale.isPhoneScreen(this)
                 ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
@@ -164,6 +173,9 @@ public class SettingsActivity extends Activity {
 
         detailScroll = new ScrollView(this);
         detailScroll.setVerticalScrollBarEnabled(false);
+        // Takes the first focus, so a text field on a page doesn't scroll to itself.
+        detailScroll.setFocusableInTouchMode(true);
+        detailScroll.setDescendantFocusability(ViewGroup.FOCUS_BEFORE_DESCENDANTS);
         detail = new LinearLayout(this);
         detail.setOrientation(LinearLayout.VERTICAL);
         detail.setPadding(0, 0, 0, ui.dp(40));
@@ -173,7 +185,7 @@ public class SettingsActivity extends Activity {
 
         setContentView(root);
         select(section, false);
-        if (phone) showSections(); // a phone starts on the list of sections
+        if (phone && !toBoard) showSections(); // a phone starts on the list of sections
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
                     OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::handleBack);
@@ -238,8 +250,17 @@ public class SettingsActivity extends Activity {
         // AssistiveTouch, notification access and the default home app can change outside this screen.
         if (section == ASSISTIVE_TOUCH || section == DYNAMIC_ISLAND || section == STANDBY_MODE
                 || section == DEFAULT_HOME || section == MODULES || section == APPLE
-                || (section == LINK && (!phone || detailShown))) {
+                || ((section == LINK || section == BOARD) && (!phone || detailShown))) {
             select(section, false);
+        }
+    }
+
+    /** The keyboard picker is a dialog: when it closes, only the focus comes back. */
+    @Override public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus && section == BOARD && (!phone || detailShown)
+                && boardSelected != LunaBoardModule.isSelected(this)) {
+            select(BOARD, false);
         }
     }
 
@@ -301,7 +322,7 @@ public class SettingsActivity extends Activity {
         addSidebarGroup(column,
                 new int[] { CONTROL_CENTER, DYNAMIC_ISLAND, ASSISTIVE_TOUCH, STANDBY_MODE });
         addSidebarGroup(column,
-                new int[] { LINK, APPLE, MODULES });
+                new int[] { BOARD, LINK, APPLE, MODULES });
         addSidebarGroup(column,
                 new int[] { DEFAULT_HOME, ABOUT });
         return column;
@@ -349,6 +370,7 @@ public class SettingsActivity extends Activity {
             case MODULES: return R.string.settings_modules;
             case APPLE: return R.string.settings_apple;
             case LINK: return R.string.settings_link;
+            case BOARD: return R.string.settings_board;
             default: return R.string.settings_about;
         }
     }
@@ -367,6 +389,7 @@ public class SettingsActivity extends Activity {
             case MODULES: return R.drawable.ic_settings_car;
             case APPLE: return R.drawable.ic_bluetooth_on;
             case LINK: return R.drawable.ic_settings_link;
+            case BOARD: return R.drawable.ic_settings_keyboard;
             default: return R.drawable.ic_settings_info;
         }
     }
@@ -384,6 +407,7 @@ public class SettingsActivity extends Activity {
             case MODULES: return BLUE;
             case APPLE: return DARK_GRAY;
             case LINK: return GREEN;
+            case BOARD: return GRAY;
             default: return GRAY;
         }
     }
@@ -423,6 +447,7 @@ public class SettingsActivity extends Activity {
             case MODULES: buildModules(); break;
             case APPLE: buildApple(); break;
             case LINK: buildLink(); break;
+            case BOARD: buildBoard(); break;
             default: buildAbout(); break;
         }
         if (animate) {
@@ -936,6 +961,79 @@ public class SettingsActivity extends Activity {
         AirPods.sync(this);
         AirPlayService.sync(this);
         if (section == APPLE) select(APPLE, false);
+    }
+
+    // ---- LunaBoard ----
+
+    /** Whether LunaBoard was the current keyboard when its page was built. */
+    private boolean boardSelected;
+
+    /** LunaBoard: turning the keyboard on, a field to try it, and its languages and options. */
+    private void buildBoard() {
+        float inset = SettingsUi.inset(false);
+        BoardPrefs prefs = new BoardPrefs(this);
+        boardSelected = LunaBoardModule.isSelected(this);
+        LinearLayout setup = ui.group();
+        ui.addRow(setup, ui.row(0, 0, getString(R.string.settings_board_enable),
+                getString(LunaBoardModule.isEnabled(this) ? R.string.control_on : R.string.control_off),
+                () -> startActivity(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))), inset);
+        ui.addRow(setup, ui.row(0, 0, getString(R.string.settings_board_select),
+                getString(boardSelected ? R.string.settings_board_selected : R.string.settings_board_not_selected),
+                () -> getSystemService(InputMethodManager.class).showInputMethodPicker()), inset);
+        addGroup(null, setup, getString(R.string.settings_board_footer));
+
+        LinearLayout trial = ui.group();
+        EditText field = new EditText(this);
+        field.setHint(R.string.settings_board_try_hint);
+        field.setBackground(null);
+        field.setTextSize(17);
+        field.setTextColor(ui.text);
+        field.setHintTextColor(ui.secondary);
+        field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+                | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        field.setPadding(ui.dp(16), ui.dp(12), ui.dp(16), ui.dp(12));
+        ui.addRow(trial, field, inset);
+        addGroup(getString(R.string.settings_board_try), trial, null);
+
+        LinearLayout languages = ui.group();
+        for (Language language : Language.all()) {
+            String name = language.name.equals(language.englishName)
+                    ? language.name : language.name + "  ·  " + language.englishName;
+            ui.addRow(languages, ui.switchRow(0, 0, name, prefs.languages().contains(language), on -> {
+                if (!prefs.setLanguageOn(language, on)) select(BOARD, false); // the last one stays on
+            }), inset);
+        }
+        addGroup(getString(R.string.settings_board_languages), languages, getString(R.string.settings_board_languages_footer));
+
+        LinearLayout typing = ui.group();
+        addBoardSwitch(typing, prefs, R.string.settings_board_capitalize, BoardPrefs.AUTO_CAPITALIZE);
+        addBoardSwitch(typing, prefs, R.string.settings_board_correct, BoardPrefs.AUTO_CORRECT);
+        addBoardSwitch(typing, prefs, R.string.settings_board_predictive, BoardPrefs.PREDICTIVE);
+        addBoardSwitch(typing, prefs, R.string.settings_board_double_space, BoardPrefs.DOUBLE_SPACE);
+        addBoardSwitch(typing, prefs, R.string.settings_board_flicks, BoardPrefs.FLICKS);
+        addGroup(getString(R.string.settings_board_typing), typing, getString(R.string.settings_board_typing_footer));
+
+        LinearLayout feedback = ui.group();
+        addBoardSwitch(feedback, prefs, R.string.settings_board_sound, BoardPrefs.SOUND);
+        addBoardSwitch(feedback, prefs, R.string.settings_board_haptics, BoardPrefs.HAPTICS);
+        addGroup(getString(R.string.settings_board_feedback), feedback, null);
+
+        LinearLayout appearance = ui.group();
+        int[] themes = { R.string.settings_board_automatic, R.string.settings_light, R.string.settings_dark };
+        for (int theme = 0; theme < themes.length; theme++) { // in the order of BoardPrefs.THEME_*
+            int chosen = theme;
+            ui.addRow(appearance, ui.checkRow(getString(themes[theme]), prefs.theme() == theme, () -> {
+                prefs.setTheme(chosen);
+                select(BOARD, false);
+            }), inset);
+        }
+        addGroup(getString(R.string.settings_appearance), appearance, null);
+    }
+
+    /** One of LunaBoard's switches; the keyboard reads it the next time it opens. */
+    private void addBoardSwitch(LinearLayout group, BoardPrefs prefs, int titleRes, String key) {
+        ui.addRow(group, ui.switchRow(0, 0, getString(titleRes), prefs.isOn(key), on -> prefs.set(key, on)),
+                SettingsUi.inset(false));
     }
 
     // ---- LunaLink ----
