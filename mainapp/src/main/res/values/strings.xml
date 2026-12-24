@@ -206,7 +206,7 @@
     <string name="settings_apple_allow_footer">Luna needs these permissions for the features you turned on below.</string>
     <string name="settings_airpods_battery">Battery and Controls</string>
     <string name="settings_airpods_ear">Automatic Ear Detection</string>
-    <string name="settings_airpods_footer">Shows each AirPod and the case in the Batteries widget, and pauses when you take one out. Noise control is in the Control Center: tap Bluetooth, with your AirPods connected. It only appears where Android\'s Bluetooth can reach it: some phones with Android 16, and newer versions.</string>
+    <string name="settings_airpods_footer">Shows each AirPod and the case in the Batteries widget, and pauses when you take one out. Both need the AirPods to broadcast their state; if yours don\'t, Luna only shows that they are connected. Noise control is in the Control Center: tap Bluetooth, with your AirPods connected. It only appears where Android\'s Bluetooth can reach it: some phones with Android 16, and newer versions.</string>
     <string name="settings_airplay_header">AirPlay</string>
     <string name="settings_airplay">AirPlay Receiver</string>
     <string name="settings_airplay_code">Require Code</string>

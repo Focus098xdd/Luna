@@ -19,6 +19,7 @@ import android.graphics.Color;
 import android.graphics.PixelFormat;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.hardware.display.DisplayManager;
 import android.media.AudioManager;
 import android.media.AudioPlaybackConfiguration;
 import android.media.MediaMetadata;
@@ -36,6 +37,7 @@ import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
 import android.text.TextUtils;
 import android.util.TypedValue;
+import android.view.DisplayCutout;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
@@ -62,8 +64,8 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * iOS-style Dynamic Island: a black horizontal pill at the top centre of phones and a vertical
- * pill at the left edge of tablets, over every app. {@link AssistiveTouchService} shows it in
+ * iOS-style Dynamic Island: a black horizontal pill at the top centre, over every app. On a phone
+ * held sideways it stands vertically around the camera notch. {@link AssistiveTouchService} shows it in
  * its own accessibility overlay window. It morphs
  * (size and corner radius spring together) between:
  * <ul>
@@ -121,6 +123,19 @@ public final class DynamicIsland implements MediaListenerService.Listener {
     private final AudioManager audio;
     private final ComponentName listenerComponent;
 
+    /** Where the notch of a phone held sideways is (Gravity.LEFT / RIGHT); 0 = the island is horizontal. */
+    private int notchSide;
+    /** Turning a phone from one side to the other moves the notch without a configuration change. */
+    private final DisplayManager.DisplayListener displayListener = new DisplayManager.DisplayListener() {
+        @Override public void onDisplayAdded(int displayId) { }
+
+        @Override public void onDisplayRemoved(int displayId) { }
+
+        @Override public void onDisplayChanged(int displayId) {
+            if (DesignScale.isPhoneScreen(context) && findNotchSide() != notchSide) onConfigurationChanged();
+        }
+    };
+
     private FrameLayout pill;
     private FrameLayout windowRoot;
     private GradientDrawable pillBackground;
@@ -149,6 +164,8 @@ public final class DynamicIsland implements MediaListenerService.Listener {
     private boolean started;
     private boolean expanded;
     /** The connected AirPods were announced already. */
+    /** The AirPods whose connection was announced, or null; and whether their battery was too. */
+    private String airPodsConnected;
     private boolean airPodsShown;
     private final Runnable airPodsListener = this::onAirPods;
     /** A short-lived CHARGING / NOTIFICATION state over the base state, or -1. */
@@ -273,7 +290,6 @@ public final class DynamicIsland implements MediaListenerService.Listener {
         windowRoot.setLayoutParams(new ViewGroup.LayoutParams(params.width, params.height));
         windowRoot.addView(pill, new FrameLayout.LayoutParams(size[0], size[1], Gravity.CENTER));
         placeWindow();
-        updatePhoneLandscapeVisibility();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             params.setFitInsetsTypes(0);
             params.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
@@ -292,6 +308,8 @@ public final class DynamicIsland implements MediaListenerService.Listener {
             context.registerReceiver(powerReceiver, power);
         }
         MediaListenerService.addListener(this);
+        context.getSystemService(DisplayManager.class).registerDisplayListener(displayListener, handler);
+        airPodsConnected = AirPods.getAddress();
         airPodsShown = AirPods.getStatus() != null;
         AirPods.addListener(airPodsListener);
     }
@@ -303,6 +321,7 @@ public final class DynamicIsland implements MediaListenerService.Listener {
         MediaListenerService.removeListener(this);
         AirPods.removeListener(airPodsListener);
         context.unregisterReceiver(powerReceiver);
+        context.getSystemService(DisplayManager.class).unregisterDisplayListener(displayListener);
         untrackSessions();
         handler.removeCallbacksAndMessages(null);
         if (morph != null) morph.cancel();
@@ -394,31 +413,32 @@ public final class DynamicIsland implements MediaListenerService.Listener {
         contentParams.width = width;
         contentParams.height = height;
         pill.setLayoutParams(contentParams);
-        boolean vertical = isTablet();
+        boolean vertical = notchSide != 0;
         params.width = vertical ? height : width;
         params.height = vertical ? width : height;
-        pill.setRotation(vertical ? 90f : 0f);
+        pill.setRotation(notchSide == Gravity.LEFT ? -90f : vertical ? 90f : 0f); // turns with the phone
         windowRoot.getLayoutParams().width = params.width;
         windowRoot.getLayoutParams().height = params.height;
         pillBackground.setCornerRadius(Math.min(height / 2f, dp(MAX_RADIUS_DP)));
     }
 
-    /** Keeps the phone island horizontal and places the tablet island vertically at the screen edge. */
+    /** Top centre, or beside the notch of a phone held sideways; hidden on a sideways phone without one. */
     private void placeWindow() {
-        if (isTablet()) {
-            params.gravity = Gravity.START | Gravity.CENTER_VERTICAL;
-            params.x = dp(TOP_DP);
-            params.y = 0;
-        } else {
-            params.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
-            params.x = 0;
-            params.y = dp(TOP_DP);
-        }
+        boolean sideways = DesignScale.isPhoneScreen(context) && context.getResources().getConfiguration().orientation
+                == Configuration.ORIENTATION_LANDSCAPE;
+        notchSide = sideways ? findNotchSide() : 0;
+        params.gravity = notchSide == 0 ? Gravity.TOP | Gravity.CENTER_HORIZONTAL : notchSide | Gravity.CENTER_VERTICAL;
+        params.x = notchSide == 0 ? 0 : dp(TOP_DP);
+        params.y = notchSide == 0 ? dp(TOP_DP) : 0;
+        windowRoot.setVisibility(sideways && notchSide == 0 ? View.GONE : View.VISIBLE);
     }
 
-    /** Whether this display uses the tablet layout. */
-    private boolean isTablet() {
-        return !DesignScale.isPhoneScreen(context);
+    /** The screen side the camera notch is on now: Gravity.LEFT, Gravity.RIGHT, or 0 for neither. */
+    private int findNotchSide() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return 0;
+        DisplayCutout cutout = windowManager.getDefaultDisplay().getCutout();
+        if (cutout == null) return 0;
+        return cutout.getSafeInsetLeft() > 0 ? Gravity.LEFT : cutout.getSafeInsetRight() > 0 ? Gravity.RIGHT : 0;
     }
 
     /** Repositions and resizes the island after the display rotates. */
@@ -428,16 +448,7 @@ public final class DynamicIsland implements MediaListenerService.Listener {
         int[] size = sizePx(Math.max(0, shownState));
         placeWindow();
         applySize(size[0], size[1]);
-        updatePhoneLandscapeVisibility();
         windowManager.updateViewLayout(windowRoot, params);
-    }
-
-    /** A phone's physical camera remains at the portrait top; hide the overlay in landscape. */
-    private void updatePhoneLandscapeVisibility() {
-        if (windowRoot == null) return;
-        boolean landscape = context.getResources().getConfiguration().orientation
-                == Configuration.ORIENTATION_LANDSCAPE;
-        windowRoot.setVisibility(isTablet() || !landscape ? View.VISIBLE : View.GONE);
     }
 
     /** Width and height of a state in pixels. */
@@ -511,18 +522,23 @@ public final class DynamicIsland implements MediaListenerService.Listener {
         showAlert(CHARGING, CHARGING_MS);
     }
 
-    /** Shows the AirPods' battery (the emptier pod) for a few seconds, once per connection. */
+    /**
+     * Shows the AirPods for a few seconds, once when they connect and once when their battery (the
+     * emptier pod) is known: some never tell Android their battery.
+     */
     private void onAirPods() {
+        String address = AirPods.getAddress();
         AirPodsStatus status = AirPods.getStatus();
-        if (status == null) {
-            airPodsShown = false;
-            return;
-        }
-        if (airPodsShown || status.getLowest() == null) return;
-        airPodsShown = true;
+        Integer level = status == null ? null : status.getLowest();
+        boolean connected = address != null && !address.equals(airPodsConnected);
+        airPodsConnected = address;
+        if (status == null) airPodsShown = false;
+        if (!connected && (airPodsShown || level == null)) return;
+        airPodsShown = level != null;
         if (!prefs.getBoolean(KEY_AIRPODS, true)) return;
         chargingLabel.setText(R.string.airpods);
-        chargingLevel.setText(context.getString(R.string.island_percent, status.getLowest()));
+        chargingLevel.setText(level == null ? context.getString(R.string.selector_connected)
+                : context.getString(R.string.island_percent, level));
         showAlert(CHARGING, CHARGING_MS);
     }
 

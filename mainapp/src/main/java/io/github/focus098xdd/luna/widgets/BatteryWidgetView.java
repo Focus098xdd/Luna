@@ -146,6 +146,8 @@ final class BatteryWidgetView extends WidgetView {
             addPod(devices, airPods.getSingle() ? R.string.airpods : R.string.airpods_left, airPods.getLeft());
             addPod(devices, R.string.airpods_right, airPods.getRight());
             addPod(devices, R.string.airpods_case, airPods.getCase());
+        } else if (AirPods.getAddress() != null && !bluetooth.containsKey(AirPods.getAddress())) {
+            devices.add(new Device(getContext().getString(R.string.airpods), -1, false, false)); // connected, level unknown
         }
         for (Map.Entry<String, Object[]> entry : bluetooth.entrySet()) {
             if (airPods != null && entry.getKey().equals(AirPods.getAddress())) continue;
