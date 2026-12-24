@@ -1,0 +1,5 @@
+<!-- "Config" from the LunaAA Figma page. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp" android:height="48dp" android:viewportWidth="48" android:viewportHeight="48">
+    <path android:fillColor="#252525" android:pathData="M37.84,12.02C37.44,10.84 36.32,10 35,10H13C11.68,10 10.58,10.84 10.16,12.02L6,24V39C6,40.66 7.34,42 9,42C10.66,42 12,40.66 12,39V38H36V39C36,40.64 37.34,42 39,42C40.64,42 42,40.66 42,39V24L37.84,12.02ZM15,32C13.34,32 12,30.66 12,29C12,27.34 13.34,26 15,26C16.66,26 18,27.34 18,29C18,30.66 16.66,32 15,32ZM33,32C31.34,32 30,30.66 30,29C30,27.34 31.34,26 33,26C34.66,26 36,27.34 36,29C36,30.66 34.66,32 33,32ZM11.62,20L13.7,14H34.28L36.36,20H11.62Z" />
+</vector>

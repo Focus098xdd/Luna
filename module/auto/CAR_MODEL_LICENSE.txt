@@ -1,0 +1,14 @@
+Luna's own car: src/main/assets/luna_car.glb and src/main/res/drawable-nodpi/luna_car_*.png
+
+Made from "Car Concept", from the Khronos glTF Sample Assets:
+https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept
+(c) 2024 Darmstadt Graphics Group GmbH, model by Eric Chadwick.
+Licensed under Creative Commons Attribution 4.0 International: https://creativecommons.org/licenses/by/4.0/legalcode
+
+Changed for Luna:
+- All logos are removed (the license leaves them out), and textures too fine for a small screen.
+- Parts are named for their doors and lids. The rear turn signal is split into a left and a right one.
+- Headlights, fog, brake, reverse and turn signal lamps are added.
+- Compressed vertex data and material extensions are removed or simplified. The app colours the paint.
+
+The authors don't endorse Luna.

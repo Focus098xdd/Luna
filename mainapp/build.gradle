@@ -1,0 +1,60 @@
+plugins {
+    alias(libs.plugins.android.application)
+}
+
+// The version is the build's date and time. The code counts minutes, so a newer build always updates an older one.
+// shortcut: read while Gradle configures the build, so with the configuration cache on it would stay the same
+def buildTime = java.time.ZonedDateTime.now()
+
+android {
+    namespace = 'io.github.focus098xdd.luna'
+    compileSdk = 37
+
+    defaultConfig {
+        applicationId = 'io.github.focus098xdd.luna'
+        minSdk = 26 // the modules need Android 8
+        targetSdk = 37
+        versionCode = (int) buildTime.toEpochSecond().intdiv(60)
+        versionName = buildTime.format('yyyy.MM.dd.HHmm')
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled = false // Luna Auto starts classes by name through app_process
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    buildFeatures {
+        aidl = true
+    }
+
+    packaging {
+        resources.excludes += ['META-INF/*.kotlin_module', 'META-INF/versions/**']
+    }
+
+    testOptions {
+        // JVM unit tests touch classes whose static setup calls Android stubs (e.g. new Matrix()).
+        unitTests.returnDefaultValues = true
+    }
+}
+
+dependencies {
+    implementation project(':module:common')
+    implementation project(':module:link')
+    implementation project(':module:board')
+    implementation project(':module:controlcenter')
+    implementation project(':module:dynamicisland')
+    // Luna Auto (module/auto) is off until its rework; how to turn it on again: module/auto/README.md
+    implementation project(':module:apple')
+
+    implementation libs.appcompat
+    implementation libs.material
+    implementation libs.shizuku.api
+    implementation libs.shizuku.provider
+    testImplementation libs.junit
+}

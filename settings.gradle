@@ -15,9 +15,12 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "Luna"
-include ':app'
-include ':core:common'
-include ':feature:link'
-include ':feature:board'
-include ':feature:controlcenter'
-include ':feature:dynamicisland'
+include ':mainapp'
+include ':module:common'
+include ':module:link'
+include ':module:board'
+include ':module:controlcenter'
+include ':module:dynamicisland'
+include ':module:auto'
+include ':module:aap'
+include ':module:apple'

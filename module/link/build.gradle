@@ -1,0 +1,33 @@
+plugins {
+    alias(libs.plugins.android.library)
+}
+
+android {
+    namespace = 'com.example.luna.feature.link'
+    compileSdk = 37
+
+    defaultConfig {
+        minSdk = 26
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    testOptions {
+        unitTests.returnDefaultValues = true
+    }
+}
+
+dependencies {
+    implementation project(':module:common')
+    implementation libs.androidx.core.ktx
+    // The QR scan. ZXing also draws the code; neither needs Google Play services.
+    implementation libs.androidx.activity
+    implementation libs.camera.camera2
+    implementation libs.camera.view
+    implementation libs.zxing
+    testImplementation libs.junit
+    testImplementation libs.json // Android's own org.json is empty in unit tests
+}

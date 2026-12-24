@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="airplay_channel">AirPlay</string>
+    <string name="airplay_ready">AirPlay is ready</string>
+    <string name="airplay_ready_text">Choose “%1$s” in Screen Mirroring on your iPhone, iPad or Mac.</string>
+    <string name="airplay_connected">AirPlay is in use</string>
+    <string name="airplay_open">Tap to see the picture.</string>
+    <string name="airplay_code">AirPlay code: %1$s</string>
+    <string name="airplay_code_text">Enter this code on the device that wants to connect.</string>
+    <string name="airplay_turn_off">Turn off</string>
+</resources>

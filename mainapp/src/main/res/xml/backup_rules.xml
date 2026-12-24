@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- LunaLink's linked devices, the words LunaBoard learned, and Luna Auto's settings, pairing codes, keys and 3D cars stay on this device. -->
+<full-backup-content>
+    <exclude domain="sharedpref" path="luna_link.xml" />
+    <exclude domain="sharedpref" path="learned_words_en.xml" />
+    <exclude domain="sharedpref" path="learned_words_es.xml" />
+    <exclude domain="sharedpref" path="learned_words_fr.xml" />
+    <exclude domain="sharedpref" path="learned_words_de.xml" />
+    <exclude domain="sharedpref" path="settings.xml" />
+    <exclude domain="sharedpref" path="head_unit_pins.xml" />
+    <exclude domain="sharedpref" path="driving_mode.xml" />
+    <exclude domain="file" path="certs" />
+    <exclude domain="file" path="cars" />
+    <exclude domain="file" path="connection.log" />
+</full-backup-content>

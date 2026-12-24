@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="purple_200">#FFBB86FC</color>
+    <color name="purple_500">#FF6200EE</color>
+    <color name="purple_700">#FF3700B3</color>
+    <color name="teal_200">#FF03DAC5</color>
+    <color name="teal_700">#FF018786</color>
+    <color name="black">#FF000000</color>
+    <color name="white">#FFFFFFFF</color>
+    <color name="home_white">#FFFFFFFF</color>
+    <color name="home_muted">#FFE0E7F5</color>
+    <color name="home_accent">#FFFFE0A1</color>
+    <color name="home_search_text">#FFEFF3FC</color>
+    <color name="home_link">#FFD8E2FF</color>
+    <color name="home_hint">#FFD0D8E8</color>
+    <color name="home_background">#FF4E4E4E</color>
+    <color name="home_dock_divider">#40FFFFFF</color>
+    <color name="home_battery_track">#66FFFFFF</color>
+    <color name="home_battery_fill">#FFF4F4F4</color>
+    <color name="home_battery_charging">#FF34C759</color>
+    <color name="home_launchpad_hint">#80FFFFFF</color>
+    <color name="home_wallpaper_scrim">#1A000000</color>
+    <color name="launchpad_wallpaper_scrim">#59000000</color>
+    <!-- Dim over the blurred home screen; darker where there is no blur (Android 11 and older). -->
+    <color name="control_backdrop">#33000000</color>
+    <color name="control_backdrop_no_blur">#99000000</color>
+    <color name="control_secondary_text">#BFFFFFFF</color>
+    <!-- Icon colour inside an "on" toggle circle. -->
+    <color name="control_accent">#FF0095FF</color>
+
+    <!-- Theme colours (light here; dark variants in values-night/colors.xml). Luna picks the
+         theme itself (LunaTheme), so these follow its Dark Mode switch, not the system. -->
+    <color name="menu_background">#FAF5F5F7</color>
+    <color name="menu_text">#FF000000</color>
+    <color name="menu_separator">#2E3C3C43</color>
+    <color name="menu_pressed">#14000000</color>
+    <color name="menu_destructive">#FFFF3B30</color>
+    <color name="dock_glass_top">#40FFFFFF</color>
+    <color name="dock_glass_bottom">#59FFFFFF</color>
+    <color name="control_glass_top">#21FFFFFF</color>
+    <color name="control_glass_bottom">#2BFFFFFF</color>
+    <!-- Luna Settings (iOS Settings palette). -->
+    <color name="settings_background">#FFF2F2F7</color>
+    <color name="settings_cell">#FFFFFFFF</color>
+    <color name="settings_cell_pressed">#FFD1D1D6</color>
+    <color name="settings_separator">#FFC6C6C8</color>
+    <color name="settings_text">#FF000000</color>
+    <color name="settings_secondary">#FF8E8E93</color>
+    <color name="settings_accent">#FF007AFF</color>
+    <color name="settings_destructive">#FFFF3B30</color>
+    <color name="settings_switch_on">#FF34C759</color>
+    <color name="settings_switch_off">#FFE9E9EA</color>
+    <color name="settings_selected_text">#FFFFFFFF</color>
+    <!-- Widget gallery (themed; dark values in values-night). -->
+    <color name="widget_sheet">#FFF2F2F7</color>
+    <color name="widget_card">#FFFFFFFF</color>
+    <color name="widget_text">#FF000000</color>
+    <color name="widget_secondary">#FF8E8E93</color>
+    <color name="widget_selected">#29767680</color>
+    <color name="widget_search">#1F767680</color>
+    <color name="widget_scrim">#59000000</color>
+    <color name="widget_segment_selected">#FFFFFFFF</color>
+    <!-- Clock widget: a dark card in both themes; the face is white (light) or black (dark). -->
+    <color name="widget_clock_card">#FF1C1C1E</color>
+    <color name="widget_clock_face">#FFFFFFFF</color>
+    <color name="widget_clock_ink">#FF000000</color>
+    <!-- Liquid Glass tints (rgb mixed in by alpha); the glass tint is the CSS frost hsl(0 0% 0% / .1). -->
+    <color name="liquid_glass_tint">#1A000000</color>
+    <color name="liquid_glass_menu_tint">#B8F5F5F7</color>
+</resources>

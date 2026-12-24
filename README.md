@@ -1,0 +1,88 @@
+<div align="center">
+
+  <img src="imgs/logo.png" alt="Luna logo" width="100" height="auto" />
+  <h1>Luna</h1>
+  <p>An iPadOS-inspired Android launcher that turns your tablet's home screen into something more beautiful, intuitive and productive.</p>
+
+  <p>
+    <a href="https://github.com/Focus098xdd/Luna/commits/main">
+      <img src="https://img.shields.io/github/last-commit/Focus098xdd/Luna" alt="last commit" />
+    </a>
+    <a href="https://github.com/Focus098xdd/Luna/issues">
+      <img src="https://img.shields.io/github/issues/Focus098xdd/Luna" alt="open issues" />
+    </a>
+    <img src="https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white" alt="Android 8.0+" />
+  </p>
+
+</div>
+
+## ✨ Features
+
+| Feature | Status | What it does |
+|---|---|---|
+| **Home Screen** | 🟢 Works | 6 × 4 pages of apps with their names, swipe between pages, long-press to move, remove or uninstall, drag icons between pages and into the dock |
+| **Dock** | 🟢 Works | Up to 7 apps plus the launchpad button, reorder by dragging |
+| **LaunchPad** | 🟢 Works | Every app, with names and search, over a blurred wallpaper; drag apps onto the home screen |
+| **Wallpaper** | 🟢 Works | Luna's own wallpaper, independent of the system one, with recent wallpapers to switch back to |
+| **Status widget** | 🟢 Works | Clock plus a battery ring with Wi-Fi in the middle; the ring turns green while charging |
+| **Control Center** | 🟢 Works (root or Shizuku) | Wi-Fi, Bluetooth, now playing, brightness and volume; swipe down on the right of the home screen or tap the status area |
+| **Notification Center** | 🟢 Works | Your notifications next to the Control Center: tap to open, swipe to dismiss, Clear All |
+| **Dynamic Island** | 🟢 Works | A pill at the top of every app for now playing, charging and new notifications |
+| **AssistiveTouch** | 🟢 Works | A floating button over every app with Home, Back, Recents, Control Center, Notifications, screenshot, lock and volume |
+| **Liquid Glass** | 🟢 Works (Android 13+) | Clear, refractive glass for the dock, Control Center, menus and search; can be turned off |
+| **Light & Dark themes** | 🟢 Works | Chosen in Luna Settings, independent of the system theme |
+| **Luna Settings** | 🟢 Works | An iPad-style settings app for all of the above |
+| **Luna Auto** | ⏸️ Not in the app for now, will be reworked | The phone side of Android Auto with Luna's own car screen: live 3D car, OpenStreetMap, LunaCast (your phone's screen in the car) and a test drive page. See [`module/auto`](module/auto/README.md) |
+| **AirPods** | 🟡 Not yet tried with real AirPods | Battery of each pod and the case, pause when you take one out, noise control from the Bluetooth list |
+| **AirPlay** | 🟡 Not yet tried with a real iPhone | Shows an iPhone, iPad or Mac screen on your device and plays its sound; turn it on in Luna Settings → Apple Devices |
+| **Widgets** | 🟢 Works | Apple-style Clock, Batteries, Calendar, Weather (Open-Meteo, by city), Music and Photos widgets in Small / Medium / Large; add them from the gallery, hold to move or remove |
+
+## 📋 Requirements
+
+- An Android device running **Android 8.0** or later (tablets use landscape; phones use portrait)
+- **Android 13+** for Liquid Glass (older versions keep a flat translucent look)
+- **Root** (Magisk or similar) or **Shizuku** for privileged Control Center actions. Without either, Luna uses Android's system settings for Wi-Fi and Bluetooth changes.
+- Optional permissions, each asked for only when you use the feature:
+  - **Notification access**: Notification Center, Dynamic Island and the now-playing card
+  - **Accessibility service**: AssistiveTouch and the Dynamic Island
+  - **Modify system settings**: the brightness slider
+
+## 🚀 Getting started
+
+1. Download or build the APK and install it.
+2. Press Home and choose **Luna** as your default home app (or use Luna Settings → Default Home App).
+3. Open **Luna Settings** to pick a theme and wallpaper and to turn on the Dynamic Island and AssistiveTouch.
+
+### Shizuku access
+
+Install and start [Shizuku](https://shizuku.rikka.app/) first. On a non-rooted device, Shizuku must be started through Wireless debugging after each reboot. Return to Luna and tap the status area to open Control Center, then approve Luna's Shizuku permission request. A Shizuku session runs commands with Shizuku's shell or root identity, depending on how Shizuku was started.
+
+## 🛠️ Building
+
+The launcher is plain Java; Luna Auto and the other modules are Kotlin. You need JDK 17 or later and the Android SDK.
+
+```sh
+git clone https://github.com/Focus098xdd/Luna.git
+cd Luna
+./gradlew assembleDebug    # build the APK (mainapp/build/outputs/apk/debug)
+./gradlew installDebug     # build and install on a connected device
+```
+
+On Windows, use `gradlew.bat` instead of `./gradlew`.
+
+### Folders
+
+| Folder | What it is |
+|---|---|
+| `mainapp/` | The launcher, and the app you install |
+| `module/auto`, `module/aap` | Luna Auto, and the Android Auto protocol it speaks. Not in the app until its rework |
+| `module/apple` | AirPods and the AirPlay receiver (see its [README](module/apple/README.md)) |
+| `module/link` | LunaLink: links Luna devices on the same Wi-Fi with a QR or typed code (Luna Settings → LunaLink). For now a link can only say hello; other features will use it |
+| `module/board`, `controlcenter`, `dynamicisland` | Frames for later: they start and report their state in Luna Settings → Luna Modules, but do little yet |
+| `module/common` | What the modules share |
+
+## 🙏 Credits
+
+- [Inter](https://rsms.me/inter/) by Rasmus Andersson, under the SIL Open Font License (see [`licenses/Inter-OFL.txt`](licenses/Inter-OFL.txt))
+- Luna Auto: [AARE](https://github.com/prototux/aare) and F-Auto, GPL-3.0-or-later, so the whole app is distributed under the GPL; its other credits are in [`module/auto/README.md`](module/auto/README.md)
+- Design inspired by Apple's iPadOS

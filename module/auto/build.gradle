@@ -1,0 +1,71 @@
+plugins {
+    alias(libs.plugins.android.library)
+    alias(libs.plugins.kotlin.compose)
+}
+
+def autoVersionCode = 1
+def autoVersionName = '1.0.0'
+
+android {
+    // Upstream's package, so AARE and F-Auto changes still cherry-pick.
+    namespace = 'net.prototux.aare'
+    compileSdk = 37
+
+    defaultConfig {
+        minSdk = 26
+        // Libraries get no version in BuildConfig. Raise the code when a Shizuku service changes:
+        // Shizuku keeps running the old one otherwise.
+        buildConfigField 'int', 'VERSION_CODE', "$autoVersionCode"
+        buildConfigField 'String', 'VERSION_NAME', "\"$autoVersionName\""
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    buildFeatures {
+        compose = true
+        buildConfig = true
+        aidl = true
+    }
+
+    testOptions {
+        unitTests.returnDefaultValues = true
+    }
+
+    lint {
+        disable 'ProtectedPermissions', 'QueryAllPackagesPermission'
+    }
+}
+
+dependencies {
+    implementation project(':module:common')
+    implementation project(':module:aap')
+    implementation platform(libs.androidx.compose.bom)
+    implementation libs.androidx.activity.compose
+    implementation libs.androidx.compose.material3
+    implementation libs.androidx.compose.material.icons
+    implementation libs.androidx.compose.ui
+    implementation libs.androidx.compose.ui.graphics
+    implementation libs.androidx.compose.ui.tooling.preview
+    implementation libs.androidx.core.ktx
+    implementation libs.androidx.lifecycle.runtime.ktx
+    implementation libs.androidx.lifecycle.service
+    implementation libs.androidx.car.app
+    implementation libs.androidx.car.app.projected
+    implementation libs.media3.session
+    implementation libs.kotlinx.coroutines.android
+    // Car audio without the screen-capture prompt, through Shizuku or root.
+    implementation libs.shizuku.api
+    implementation libs.shizuku.provider
+    implementation libs.hiddenapibypass
+    // Offline OpenStreetMap rendering.
+    implementation libs.mapsforge.map.android
+    implementation libs.mapsforge.themes
+    // Draws a picture of the car from a 3D model (.glb).
+    implementation libs.filament.utils
+    testImplementation libs.junit
+    testImplementation libs.json // Android's own org.json is empty in unit tests
+    debugImplementation libs.androidx.compose.ui.tooling
+}

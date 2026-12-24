@@ -13,10 +13,10 @@ bin/
 gen/
 out/
 build/
+.cxx/
 
 # Gradle files
 .gradle/
-gradle-wrapper.jar
 
 # Local configuration file (sdk path, etc.)
 local.properties

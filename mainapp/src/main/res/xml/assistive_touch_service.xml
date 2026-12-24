@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AssistiveTouch: a floating button (accessibility overlay) with a menu of system actions.
+     It reads no window content and listens to no events; it only needs the overlay and
+     performGlobalAction(). -->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeWindowStateChanged"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:canRetrieveWindowContent="false"
+    android:description="@string/assistive_touch_description"
+    android:notificationTimeout="0" />

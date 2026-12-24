@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- No subtypes: languages are chosen in Luna Settings and switched with the globe key.
+     The settings activity is an alias in mainapp that opens Luna Settings at LunaBoard. -->
+<input-method xmlns:android="http://schemas.android.com/apk/res/android"
+    android:settingsActivity="io.github.focus098xdd.luna.BoardSettings"
+    android:supportsSwitchingToNextInputMethod="true" />

@@ -1,0 +1,159 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Home screen for a phone held upright, from a 440 x 980 design canvas (one unit is about
+     one dp). HomeScreenController scales the whole tree so the canvas fits the screen.
+     The grid is 4 columns x 6 rows here (6 x 4 on the tablet layout); a page is 24 slots. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/home_page"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/home_background">
+
+    <!-- Everything on the home screen itself; the control center blurs this container. -->
+    <FrameLayout
+        android:id="@+id/home_content"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+
+        <ImageView
+            android:id="@+id/home_wallpaper"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:importantForAccessibility="no"
+            android:scaleType="centerCrop"
+            android:visibility="gone" />
+
+        <View
+            android:id="@+id/home_wallpaper_scrim"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@color/home_wallpaper_scrim"
+            android:visibility="gone" />
+
+        <!-- App grid: 4 columns from x=26 to 414, 6 rows of 105 from y=122 (rows end at 752). -->
+        <ViewFlipper
+            android:id="@+id/home_pages"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:animateFirstView="false"
+            android:paddingStart="26dp"
+            android:paddingTop="122dp"
+            android:paddingEnd="26dp" />
+
+        <!-- Page indicator, in the gap between the grid (y=752) and the dock (y=882). -->
+        <LinearLayout
+            android:id="@+id/page_dots"
+            android:layout_width="wrap_content"
+            android:layout_height="12dp"
+            android:layout_gravity="center_horizontal|bottom"
+            android:layout_marginBottom="196dp"
+            android:gravity="center"
+            android:orientation="horizontal" />
+
+        <!-- Dock: up to 5 apps, a divider and the launchpad button; icons are 56 units. -->
+        <LinearLayout
+            android:id="@+id/app_dock"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_horizontal|bottom"
+            android:layout_marginBottom="14dp"
+            android:background="@drawable/glass_dock"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="10dp"
+            android:paddingTop="14dp"
+            android:paddingEnd="10dp"
+            android:paddingBottom="14dp" />
+
+        <!-- Time is centred against the status widget on the right; Bluetooth appears when connected. -->
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|start"
+            android:layout_marginStart="14dp"
+            android:layout_marginTop="43dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <io.github.focus098xdd.luna.home.BluetoothStatusIcon
+                android:id="@+id/bluetooth_status"
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:layout_marginEnd="5dp"
+                android:importantForAccessibility="no"
+                android:tint="@color/settings_accent" />
+
+            <TextClock
+                android:id="@+id/time"
+                android:layout_width="wrap_content"
+                android:layout_height="26dp"
+                android:fontFamily="@font/inter"
+                android:format12Hour="hh:mm"
+                android:format24Hour="HH:mm"
+                android:gravity="center_vertical|start"
+                android:includeFontPadding="false"
+                android:textColor="@color/white"
+                android:textFontWeight="700"
+                android:textSize="20sp"
+                android:textStyle="bold"
+                tools:targetApi="p" />
+        </LinearLayout>
+
+        <!-- Battery ring and Wi-Fi stay at the top right. -->
+        <LinearLayout
+            android:id="@+id/status_column"
+            android:layout_width="68dp"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|end"
+            android:layout_marginTop="22dp"
+            android:layout_marginEnd="14dp"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_horizontal"
+            android:orientation="vertical">
+
+            <io.github.focus098xdd.luna.home.BatteryWifiView
+                android:id="@+id/battery_wifi"
+                android:layout_width="68dp"
+                android:layout_height="68dp">
+
+                <ImageView
+                    android:id="@+id/wifi_icon"
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
+                    android:layout_gravity="top|center_horizontal"
+                    android:layout_marginTop="25dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/wifi_4" />
+
+                <TextView
+                    android:id="@+id/battery_level"
+                    android:layout_width="wrap_content"
+                    android:layout_height="11dp"
+                    android:layout_gravity="top|center_horizontal"
+                    android:layout_marginTop="45dp"
+                    android:fontFamily="@font/inter"
+                    android:gravity="center"
+                    android:importantForAccessibility="no"
+                    android:includeFontPadding="false"
+                    android:textColor="@color/white"
+                    android:textFontWeight="700"
+                    android:textSize="11sp"
+                    android:textStyle="bold"
+                    tools:targetApi="p"
+                    tools:text="50" />
+            </io.github.focus098xdd.luna.home.BatteryWifiView>
+        </LinearLayout>
+    </FrameLayout>
+
+    <!-- Invisible point the wallpaper menu pops up from; moved to the long-press position. -->
+    <View
+        android:id="@+id/wallpaper_menu_anchor"
+        android:layout_width="1dp"
+        android:layout_height="1dp" />
+
+    <include layout="@layout/launchpad_phone" />
+
+    <include layout="@layout/control_center_phone" />
+
+</FrameLayout>

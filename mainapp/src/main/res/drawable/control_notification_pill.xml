@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Notification Center "Clear All" pill (glass when Liquid Glass is on). -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/control_glass_bottom" />
+    <corners android:radius="100dp" />
+</shape>

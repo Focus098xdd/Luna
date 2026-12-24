@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="link_linked">Linked with %1$s</string>
+    <string name="link_unlinked">%1$s is no longer linked</string>
+    <string name="link_hello">Hello from %1$s</string>
+    <string name="link_scan_hint">Point the camera at the LunaLink code on the other device</string>
+    <string name="link_scan_other">This isn\'t a LunaLink code. On the other device, open Luna Settings → LunaLink → Show Code.</string>
+    <string name="link_scan_no_camera">Luna needs the camera to scan. You can also type the code: tap the device under Nearby.</string>
+</resources>
