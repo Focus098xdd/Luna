@@ -137,7 +137,7 @@ public abstract class WidgetView extends View {
     /** Stops when removed from the screen. */
     @Override protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
-        updateActive();
+        setActive(false); // the view still reports itself attached and shown at this point
     }
 
     /** Follows the window (Luna going to the background stops the widget). */
@@ -154,7 +154,11 @@ public abstract class WidgetView extends View {
 
     /** Starts or stops the widget when it appears on or leaves the screen. */
     private void updateActive() {
-        boolean now = isAttachedToWindow() && getWindowVisibility() == VISIBLE && isShown();
+        setActive(isAttachedToWindow() && getWindowVisibility() == VISIBLE && isShown());
+    }
+
+    /** Runs {@link #onStart} or {@link #onStop} and the timer when the state changes. */
+    private void setActive(boolean now) {
         if (now == active) return;
         active = now;
         removeCallbacks(tick);

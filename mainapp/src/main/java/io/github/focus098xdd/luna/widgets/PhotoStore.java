@@ -130,7 +130,7 @@ public final class PhotoStore {
         return true;
     }
 
-    /** Decodes a saved photo for a width x height view, off the main thread. */
+    /** Decodes a saved photo, just large enough to cover a width x height view, off the main thread. */
     static void load(File photo, int width, int height, BitmapCallback callback) {
         executor.execute(() -> {
             BitmapFactory.Options options = new BitmapFactory.Options();
@@ -142,9 +142,19 @@ public final class PhotoStore {
                 options.inSampleSize *= 2;
             }
             options.inJustDecodeBounds = false;
-            Bitmap bitmap = BitmapFactory.decodeFile(photo.getPath(), options);
+            Bitmap bitmap = cover(BitmapFactory.decodeFile(photo.getPath(), options), width, height);
+            if (bitmap != null) bitmap.prepareToDraw(); // upload to the GPU before the first frame needs it
             main.post(() -> callback.onResult(bitmap));
         });
+    }
+
+    /** Shrinks {@code bitmap} to the smallest size that still covers width x height; never enlarges it. */
+    private static Bitmap cover(Bitmap bitmap, int width, int height) {
+        if (bitmap == null) return null;
+        float scale = Math.max(width / (float) bitmap.getWidth(), height / (float) bitmap.getHeight());
+        if (scale >= 1f) return bitmap;
+        return Bitmap.createScaledBitmap(bitmap, Math.round(bitmap.getWidth() * scale),
+                Math.round(bitmap.getHeight() * scale), true);
     }
 
     /** Saves one widget's selected image without changing any other widget's image. */

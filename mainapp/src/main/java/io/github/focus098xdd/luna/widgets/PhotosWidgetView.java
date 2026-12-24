@@ -21,6 +21,8 @@ final class PhotosWidgetView extends WidgetView {
     private final Runnable onPhotosChanged = this::reload;
     private final String widgetId;
     private File photo;
+    /** {@link #photo}'s modification time when it was loaded: a newly picked image keeps the same file name. */
+    private long photoStamp;
     private Bitmap current;
     private Bitmap previous;
     private float fade = 1f;
@@ -59,12 +61,20 @@ final class PhotosWidgetView extends WidgetView {
         if (photo != null) show(photo);
     }
 
-    /** Re-reads the saved pictures and starts again from the first. */
+    /** Loads this widget's picture, unless the one already shown is still the right one. */
     private void reload() {
-        photo = PhotoStore.photo(getContext(), widgetId);
+        File selected = PhotoStore.photo(getContext(), widgetId);
+        long stamp = selected == null ? 0 : selected.lastModified();
+        if (current != null && selected != null && selected.equals(photo) && stamp == photoStamp) return;
+        photo = selected;
+        photoStamp = stamp;
+        if (photo != null) {
+            show(photo);
+            return;
+        }
+        generation++; // drop a load that is still running
         previous = null;
         current = null;
-        if (photo != null) show(photo);
         invalidate();
     }
 

@@ -54,7 +54,10 @@ public class MainActivity extends Activity {
     private LauncherAppRepository appRepository;
     private AppIconFactory icons;
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private final Runnable reloadApps = this::reloadApps;
+    private final Runnable reloadApps = () -> showApps(appRepository.getLaunchableApps());
+    private final Runnable checkApps = this::checkApps;
+    /** The apps home and launchpad were last built with. */
+    private List<LauncherApp> apps;
     /** Installs, uninstalls and updates: refresh the grid, dock and launchpad. */
     private final LauncherApps.Callback packageCallback = new LauncherApps.Callback() {
         @Override public void onPackageRemoved(String packageName, UserHandle user) {
@@ -114,7 +117,7 @@ public class MainActivity extends Activity {
         LauncherIconPreferences iconPreferences = new LauncherIconPreferences(this);
         DesignScale scale = new DesignScale(this);
         icons = new AppIconFactory(this, appRepository, iconPreferences, scale);
-        List<LauncherApp> apps = appRepository.getLaunchableApps();
+        apps = appRepository.getLaunchableApps();
 
         homeScreen = new HomeScreenController(this, icons, scale, apps, () -> {
             homeEdit.exitEditMode();
@@ -211,9 +214,15 @@ public class MainActivity extends Activity {
         handler.postDelayed(reloadApps, 300);
     }
 
-    /** Re-reads the installed apps (after an install / uninstall) and rebuilds home and launchpad. */
-    private void reloadApps() {
-        List<LauncherApp> apps = appRepository.getLaunchableApps();
+    /** Rebuilds home and launchpad only if the installed apps differ from what they show. */
+    private void checkApps() {
+        List<LauncherApp> installed = appRepository.getLaunchableApps();
+        if (!LauncherApp.sameApps(apps, installed)) showApps(installed);
+    }
+
+    /** Rebuilds home and launchpad with these apps and fresh icons. */
+    private void showApps(List<LauncherApp> installed) {
+        apps = installed;
         icons.clearIconCache();
         homeEdit.exitEditMode();
         homeScreen.setApps(apps);
@@ -257,8 +266,12 @@ public class MainActivity extends Activity {
             return;
         }
         // PackageManager can briefly return an empty launcher list during boot/package scans.
-        // Re-query on resume so a transient startup result never leaves the launcher empty.
-        if (appRepository != null) scheduleReload();
+        // Re-query on resume so a transient startup result never leaves the launcher empty, but
+        // rebuild only on a difference: rebuilding all pages on every return home stutters.
+        if (appRepository != null) {
+            handler.removeCallbacks(checkApps);
+            handler.postDelayed(checkApps, 300);
+        }
         if (homeScreen != null) homeScreen.refreshBatteryWifi();
         io.github.focus098xdd.luna.home.BluetoothStatusIcon bluetoothStatus =
                 findViewById(R.id.bluetooth_status);
