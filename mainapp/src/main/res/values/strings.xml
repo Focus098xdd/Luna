@@ -73,6 +73,7 @@
     <string name="settings_reset_confirm_title">Reset Home Screen Layout?</string>
     <string name="settings_reset_confirm">Reset</string>
     <string name="settings_cancel">Cancel</string>
+    <string name="settings_save">Save</string>
     <!-- Phone: back from a section to the list of sections. -->
     <string name="settings_back">‹ Settings</string>
     <string name="settings_wallpaper">Wallpaper</string>
@@ -209,6 +210,8 @@
     <string name="settings_airpods_footer">Shows each AirPod and the case in the Batteries widget, and pauses when you take one out. Both need the AirPods to broadcast their state; if yours don\'t, Luna only shows that they are connected. Noise control is in the Control Center: tap Bluetooth, with your AirPods connected. It only appears where Android\'s Bluetooth can reach it: some phones with Android 16, and newer versions.</string>
     <string name="settings_airplay_header">AirPlay</string>
     <string name="settings_airplay">AirPlay Receiver</string>
+    <string name="settings_airplay_name">Name</string>
+    <string name="settings_airplay_name_help">Your iPhone, iPad or Mac shows this name in Screen Mirroring. Leave it empty to use this device\'s own name. Long names are shortened.</string>
     <string name="settings_airplay_code">Require Code</string>
     <string name="settings_airplay_footer">Mirror an iPhone, iPad or Mac to this device: turn it on, then choose this device in Screen Mirroring on the same Wi-Fi. Without a code, anyone on your Wi-Fi can show their screen here.</string>
     <string name="settings_board">LunaBoard</string>

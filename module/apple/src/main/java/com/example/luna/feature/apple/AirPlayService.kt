@@ -19,7 +19,6 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
-import android.provider.Settings
 import android.util.Log
 import android.view.Display
 import androidx.core.app.NotificationCompat
@@ -67,7 +66,7 @@ class AirPlayService : Service(), RaopCallbackHandler, LogListener {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_TURN_OFF) ApplePrefs.set(this, ApplePrefs.AIRPLAY, false)
-        name = Settings.Global.getString(contentResolver, Settings.Global.DEVICE_NAME) ?: Build.MODEL
+        if (handle == 0L) name = ApplePrefs.airPlayName(this) // a running server keeps the name it announced
         createChannel()
         ServiceCompat.startForeground(this, NOTIFICATION, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
         val ready = ApplePrefs.isOn(this, ApplePrefs.AIRPLAY) && (handle != 0L || startServer())

@@ -915,12 +915,38 @@ public class SettingsActivity extends Activity {
             if (AirPlayService.needsPermission(this)) select(APPLE, false); // shows the row that asks for it
             AirPlayService.sync(this);
         });
-        addAppleSwitch(airPlay, R.string.settings_airplay_code, ApplePrefs.AIRPLAY_CODE, () -> {
-            // The server reads it when it starts.
-            stopService(new Intent(this, AirPlayService.class));
-            AirPlayService.sync(this);
-        });
+        ui.addRow(airPlay, ui.row(0, 0, getString(R.string.settings_airplay_name), ApplePrefs.airPlayName(this),
+                this::editAirPlayName), inset);
+        addAppleSwitch(airPlay, R.string.settings_airplay_code, ApplePrefs.AIRPLAY_CODE, this::restartAirPlay);
         addGroup(getString(R.string.settings_airplay_header), airPlay, getString(R.string.settings_airplay_footer));
+    }
+
+    /** The AirPlay server reads its name and whether to ask for a code only when it starts. */
+    private void restartAirPlay() {
+        stopService(new Intent(this, AirPlayService.class));
+        AirPlayService.sync(this);
+    }
+
+    /** Asks for the name senders show in Screen Mirroring. */
+    private void editAirPlayName() {
+        EditText input = new EditText(this);
+        input.setText(ApplePrefs.airPlayName(this));
+        input.setSelectAllOnFocus(true);
+        input.setSingleLine(true);
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        FrameLayout frame = new FrameLayout(this);
+        frame.setPadding(ui.dp(20), ui.dp(8), ui.dp(20), 0);
+        frame.addView(input);
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.settings_airplay_name)
+                .setMessage(R.string.settings_airplay_name_help)
+                .setView(frame)
+                .setPositiveButton(R.string.settings_save, (dialog, which) -> {
+                    ApplePrefs.setAirPlayName(this, input.getText().toString());
+                    restartAirPlay();
+                    select(APPLE, false);
+                })
+                .setNegativeButton(R.string.settings_cancel, null).show();
     }
 
     /** One switch of the Apple section; applies it right away. */
