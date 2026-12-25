@@ -17,6 +17,8 @@ final class IslandBarsView extends View {
     private static final float[] SPEED = { 1.0f, 1.45f, 0.8f, 1.2f };
     private static final float[] PHASE = { 0f, 1.7f, 3.1f, 4.6f };
     private static final float REST = 0.25f;
+    /** Seconds between drawings: the bars may be on screen for hours. */
+    private static final float STEP = 0.06f;
 
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final ValueAnimator ticker = ValueAnimator.ofFloat(0f, 1f);
@@ -31,7 +33,9 @@ final class IslandBarsView extends View {
         ticker.setRepeatCount(ValueAnimator.INFINITE);
         ticker.setInterpolator(new LinearInterpolator());
         ticker.addUpdateListener(animation -> {
-            time = animation.getCurrentPlayTime() / 1000f;
+            float now = animation.getCurrentPlayTime() / 1000f;
+            if (now >= time && now - time < STEP) return;
+            time = now;
             invalidate();
         });
     }

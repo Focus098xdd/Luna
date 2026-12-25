@@ -11,6 +11,7 @@ Needs JDK 17+ and the Android SDK (`local.properties` → `sdk.dir`). minSdk is 
 ```sh
 ./gradlew assembleDebug      # APK in mainapp/build/outputs/apk/debug
 ./gradlew installDebug       # build and install on a connected device
+./gradlew assembleRelease    # the APK to hand out: same key as debug, but not debuggable (about 30 MB less memory, a third less CPU)
 ./gradlew :mainapp:testDebugUnitTest :module:auto:testDebugUnitTest :module:aap:test :module:apple:testDebugUnitTest :module:link:testDebugUnitTest :module:board:testDebugUnitTest   # all tests (JVM only)
 ./gradlew :mainapp:testDebugUnitTest --tests '*WifiShellTest'                          # one test class
 ./gradlew :module:aap:test --tests '*FrameIoTest'                                      # aap is pure JVM: "test", no variant
@@ -33,6 +34,8 @@ Needs JDK 17+ and the Android SDK (`local.properties` → `sdk.dir`). minSdk is 
 - `module/apple` is real, not a frame: `AirPods` (battery, ear detection, noise control; the launcher's widget, island and Bluetooth list read it) and `AirPlayService`/`AirPlayActivity` (screen mirroring and audio receiver, off by default). `src/main/cpp` and `io.github.jqssun.airplay` are imported; the JNI names depend on that package name. See `module/apple/README.md`.
 - **Luna Auto (`module/auto`, `module/aap`) is disabled until its rework**: still in `settings.gradle`, so it builds and its tests run, but `mainapp` doesn't depend on it. `module/auto/README.md` says how to turn it on again.
 
+- `module/widget` is the library other apps use to make widgets for Luna: plain Java, no dependencies, its own public API and package (`io.github.focus098xdd.luna.widget`), so don't rename or remove what is public there. `LunaWidget` is a ContentProvider that draws in its own app; Luna's `CustomWidgetView` shows the picture and sends taps. Never load another app's code or views into Luna: Luna holds accessibility and Shizuku rights. `module/widget-sample` is the example app the guide (`module/widget/README.md`) starts from; it isn't part of Luna's APK.
+
 **Launcher wiring.** `MainActivity` builds the controllers (`home/`, `launchpad/`, `controlcenter/`, `wallpaper/`, `widgets/`) and connects them. `SettingsActivity` is a separate task: it writes preferences and calls `markChanged()`, and `MainActivity` rebuilds itself when it returns and sees a new stamp.
 
 **Over other apps.** `AssistiveTouchService` (accessibility service) owns the overlay windows: the floating button, `DynamicIsland`, `StandbyMode`, and the control center when opened over an app. `AssistiveTouchService.sync()` applies changed preferences. `MediaListenerService` (notification listener) is what grants access to media sessions and passes notifications on.
@@ -41,9 +44,11 @@ Needs JDK 17+ and the Android SDK (`local.properties` → `sdk.dir`). minSdk is 
 
 **Layout.** Screens are drawn on a Figma canvas and scaled by `ui/DesignScale`: 1200×720 for tablets (landscape), 440×980 for phones (portrait). XML values are canvas pixels written as dp. Most screens have a `_phone.xml` twin, so change both. Light/dark is Luna's own setting (`ui/LunaTheme`), not the system's. `glass/LiquidGlass` needs Android 13 and has a flat fallback.
 
-**LunaMaps** (`maps/`) is a second launcher icon in the same APK, running in its own process (`:maps`). MapLibre draws OpenFreeMap tiles with `assets/maps/style.json`, whose `@names` `MapStyle` replaces with light or dark colours; `MapsApi` asks Photon (search) and OSRM (routes). No Google services and no keys.
+**LunaMaps** (`maps/`) is a second launcher icon in the same APK, running in its own process (`:maps`). MapLibre draws OpenFreeMap tiles with `assets/maps/style.json`, whose `@names` `MapStyle` replaces with light or dark colours; `MapsApi` asks Photon (search) and OSRM (routes). No keys, and no Google services except the text-to-speech engine that reads directions (`Voice`; another engine works too). `Navigator` is the one trip under way, in memory, shared by `MapsActivity`, `NavigationService` (notification) and the car; `Guidance` (plain Java) decides what is next, what to say and when the driver is off the route; `Turns` writes, draws and names each step. The `Car*` classes are LunaMaps as an Android Auto app (Car App Library, hosts allowed in `CarMapsService`): try them in F-Auto's preview; Google's Android Auto shows such apps in a real car only when they come from a store such as Play (internal testing counts).
 
 **LunaCalendar** (`calendar/`) is a third one, in the home process, over Android's own events (`CalendarContract`).
+
+**LunaLight** (`light/`) is a photo editor in its own process (`:light`), always dark like Lightroom. An `Edit` (slider values, `Geometry`, up to four masks) is JSON beside a photo's URI in `PhotoLibrary`; the photo is never written. `Develop` draws it on the GPU with `assets/light/develop.frag`, for the preview, the thumbnails and the saved copy; `Adjust`'s order is the shader's. `Sam3` selects objects (tap or words) with ONNX Runtime, 64-bit only; `SamModel` downloads the pinned, checksummed weights after the user accepts Meta's license, with their Hugging Face token if they gave one (kept beside the weights, in `noBackupFilesDir`). `assets/light/sam3_vision.onnx.gzip` is made by `tools/sam3_vision_graph.py` from the original graph: without its split attention the encoder needs over 3 GB. Nothing may animate while SAM 3 looks at a photo (it slowed the emulator fourfold).
 
 **Dialogs** are always `ui/IosDialog` (with `ui/WheelView` for times), never Android's `AlertDialog` or pickers. `ui/AppWindow` sets up the window of the small apps.
 
@@ -55,4 +60,4 @@ Needs JDK 17+ and the Android SDK (`local.properties` → `sdk.dir`). minSdk is 
 - Logic worth testing is kept as plain Java/Kotlin without Android types (e.g. `WifiShell`, `WeatherCondition`); unit tests run with `returnDefaultValues = true`.
 - Raise `autoVersionCode` in `module/auto/build.gradle` when a Shizuku service there changes, or Shizuku keeps running the old one.
 - When adding files that hold keys, pairing codes or car data, exclude them in both `res/xml/backup_rules.xml` and `data_extraction_rules.xml`.
-- More docs: `module/auto/README.md` (origin, license, changes), `VEHICLE_FEED.md` (protocol), `CUSTOM_MODELS.md`.
+- More docs: `module/widget/README.md` (making widgets), `module/auto/README.md` (origin, license, changes), `VEHICLE_FEED.md` (protocol), `CUSTOM_MODELS.md`.

@@ -7,7 +7,11 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
+import io.github.focus098xdd.luna.widget.WidgetSize;
+
 import org.junit.Test;
+
+import java.util.Arrays;
 
 /** Where widgets fit on the 6 x 4 home grid, and how they are saved. */
 public class WidgetPlacementTest {
@@ -58,5 +62,29 @@ public class WidgetPlacementTest {
         assertEquals(30, decoded.slot);
         assertNull(PlacedWidget.decode("NOPE\tSMALL\t3"));
         assertNull(PlacedWidget.decode("CLOCK\tSMALL"));
+    }
+
+    @Test public void customWidgetKeepsItsAppWhenMovedAndSaved() {
+        PlacedWidget widget = new PlacedWidget(WidgetCatalog.Kind.CUSTOM, WidgetCatalog.Size.SMALL, 2, "a.b/a.b.C");
+        PlacedWidget decoded = PlacedWidget.decode(widget.movedTo(8).encode());
+        assertEquals("a.b/a.b.C", decoded.provider);
+        assertEquals(widget.id, decoded.id);
+        assertEquals(8, decoded.slot);
+        assertNull(PlacedWidget.decode("CUSTOM\tSMALL\t3\tid")); // whose widget?
+    }
+
+    @Test public void customWidgetsComeInTheSizesTheirManifestNames() {
+        assertEquals(Arrays.asList(WidgetCatalog.Size.SMALL, WidgetCatalog.Size.LARGE),
+                WidgetCatalog.sizes(" large , Small"));
+        assertEquals(3, WidgetCatalog.sizes(null).size());
+        assertEquals(3, WidgetCatalog.sizes("huge").size());
+    }
+
+    @Test public void theLibraryDrawsInTheShapeLunaShows() {
+        for (WidgetSize size : WidgetSize.values()) {
+            WidgetCatalog.Size shown = WidgetCatalog.Size.valueOf(size.name());
+            assertEquals(size.width, shown.designWidth, 0f);
+            assertEquals(shown.gridHeight / shown.gridWidth, (float) size.height / size.width, 0.001f);
+        }
     }
 }

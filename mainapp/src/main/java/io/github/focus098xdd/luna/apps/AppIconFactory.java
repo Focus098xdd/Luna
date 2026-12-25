@@ -1,6 +1,9 @@
 package io.github.focus098xdd.luna.apps;
 
 import android.app.Activity;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 
 import io.github.focus098xdd.luna.ui.DesignScale;
@@ -11,15 +14,16 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Creates masked {@link AppIconView}s for apps and buttons. Icon drawables are cached by
- * component, so the home grid, dock and launchpad share one load per app.
+ * Creates masked {@link AppIconView}s for apps and buttons. Icons are cached by component as
+ * pictures of the size they are shown at, shared by the home grid, dock and launchpad: an app's
+ * own icon has two layers of up to a megabyte each.
  */
 public final class AppIconFactory {
     private final Activity activity;
     private final LauncherAppRepository appRepository;
     private final LauncherIconPreferences iconPreferences;
     private final DesignScale scale;
-    private final Map<String, Drawable.ConstantState> iconCache = new HashMap<>();
+    private final Map<String, Bitmap> iconCache = new HashMap<>();
 
     /** Icon sizes and shapes come from iconPreferences, converted with scale. */
     public AppIconFactory(Activity activity, LauncherAppRepository appRepository,
@@ -91,15 +95,20 @@ public final class AppIconFactory {
         return icon;
     }
 
-    /** The app's icon, loaded once per component and cached as a ConstantState. */
+    /** The app's icon, loaded and drawn (unmasked) once per component and size. */
     private Drawable loadIcon(LauncherApp app) {
-        String key = app.packageName + "/" + app.activityInfo.name;
-        Drawable.ConstantState cached = iconCache.get(key);
-        if (cached != null) return cached.newDrawable(activity.getResources());
-
-        Drawable drawable = appRepository.loadIcon(app);
-        Drawable.ConstantState state = drawable.getConstantState();
-        if (state != null) iconCache.put(key, state);
-        return drawable;
+        int size = Math.max(1, iconSizePx());
+        String key = app.packageName + "/" + app.activityInfo.name + "@" + size;
+        Bitmap picture = iconCache.get(key);
+        if (picture == null) {
+            AppIconView flat = new AppIconView(activity);
+            flat.setMaskShape(AppIconView.MaskShape.SQUARE, 0);
+            flat.setIconDrawable(appRepository.loadIcon(app));
+            flat.layout(0, 0, size, size);
+            picture = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+            flat.draw(new Canvas(picture));
+            iconCache.put(key, picture);
+        }
+        return new BitmapDrawable(activity.getResources(), picture);
     }
 }

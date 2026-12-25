@@ -1,0 +1,22 @@
+<!-- LunaLight: automatic light. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M4,20L14,10"
+        android:strokeWidth="1.8"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M17,3L18,6L21,7L18,8L17,11L16,8L13,7L16,6z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M8,3L8.7,5.3L11,6L8.7,6.7L8,9L7.3,6.7L5,6L7.3,5.3z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M19,14L19.7,16.3L22,17L19.7,17.7L19,20L18.3,17.7L16,17L18.3,16.3z" />
+</vector>

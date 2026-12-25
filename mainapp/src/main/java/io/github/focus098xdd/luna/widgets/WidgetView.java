@@ -33,7 +33,7 @@ import io.github.focus098xdd.luna.ui.IosContextMenu;
  */
 public abstract class WidgetView extends View {
     /** Corner radius of the card, in design units. */
-    private static final float RADIUS = 34f;
+    static final float RADIUS = 34f;
 
     final WidgetCatalog.Size size;
     final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);

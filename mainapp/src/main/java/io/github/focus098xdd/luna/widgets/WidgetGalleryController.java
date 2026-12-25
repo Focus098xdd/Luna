@@ -48,8 +48,8 @@ import java.util.Locale;
  */
 public final class WidgetGalleryController {
     public interface Listener {
-        /** The user picked {@code kind} in {@code size}. The gallery has already closed. */
-        void onAddWidget(WidgetCatalog.Kind kind, WidgetCatalog.Size size);
+        /** The user picked a widget (provider: another app's, or null). The gallery has already closed. */
+        void onAddWidget(WidgetCatalog.Kind kind, WidgetCatalog.Size size, String provider);
     }
 
     // Design units (tablet's 1200 x 720 canvas; a phone's 440 x 980 canvas uses the panel below).
@@ -80,12 +80,15 @@ public final class WidgetGalleryController {
     private FrameLayout root;
     private View panel;
     private LinearLayout list;
+    private EditText search;
     private TextView nameView;
     private TextView descriptionView;
     private FrameLayout previewFrame;
     private LinearLayout sizeControl;
     private final List<View> rows = new ArrayList<>();
-    private WidgetCatalog.Kind selectedKind = WidgetCatalog.Kind.CLOCK;
+    /** What {@link #rows} show, in the same order. */
+    private List<WidgetCatalog.Entry> entries = new ArrayList<>();
+    private WidgetCatalog.Entry selected;
     private WidgetCatalog.Size selectedSize = WidgetCatalog.Size.SMALL;
     private boolean open;
     private Object backCallback;
@@ -116,9 +119,10 @@ public final class WidgetGalleryController {
         if (root == null) build();
         LiquidGlass.snapshot(homeContent, LiquidGlass.HOME_SNAPSHOT,
                 activity.getColor(R.color.home_background), activity.getColor(R.color.widget_scrim));
-        selectedKind = WidgetCatalog.Kind.CLOCK;
+        fillList();
         selectedSize = WidgetCatalog.Size.SMALL;
-        select(selectedKind);
+        select(entries.get(0));
+        filter(search.getText());
         root.setVisibility(View.VISIBLE);
         root.setAlpha(0f);
         root.animate().alpha(1f).setDuration(250).setInterpolator(new DecelerateInterpolator())
@@ -156,16 +160,27 @@ public final class WidgetGalleryController {
 
     // ---- Selection ----
 
-    /** Selects a widget kind: highlights its row and shows its details and preview. */
-    private void select(WidgetCatalog.Kind kind) {
-        selectedKind = kind;
-        if (!kind.sizes().contains(selectedSize)) selectedSize = kind.sizes().get(0);
-        WidgetCatalog.Kind[] kinds = WidgetCatalog.Kind.values();
-        for (int index = 0; index < rows.size(); index++) {
-            rows.get(index).setBackground(kinds[index] == kind ? rounded(selectedColor, 12) : null);
+    /** Lists the widgets there are now: apps with widgets come and go. */
+    private void fillList() {
+        entries = WidgetCatalog.entries(activity);
+        rows.clear();
+        list.removeAllViews();
+        for (WidgetCatalog.Entry entry : entries) {
+            View row = listRow(entry);
+            rows.add(row);
+            list.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, scale.px(52)));
         }
-        nameView.setText(kind.nameRes);
-        descriptionView.setText(kind.descriptionRes);
+    }
+
+    /** Selects a widget: highlights its row and shows its details and preview. */
+    private void select(WidgetCatalog.Entry entry) {
+        selected = entry;
+        if (!entry.sizes.contains(selectedSize)) selectedSize = entry.sizes.get(0);
+        for (int index = 0; index < rows.size(); index++) {
+            rows.get(index).setBackground(entries.get(index) == entry ? rounded(selectedColor, 12) : null);
+        }
+        nameView.setText(entry.name);
+        descriptionView.setText(entry.description);
         buildSizeControl();
         showPreview();
     }
@@ -175,7 +190,7 @@ public final class WidgetGalleryController {
         previewFrame.removeAllViews();
         int width = scale.px(selectedSize.gridWidth * PREVIEW_SCALE);
         int height = scale.px(selectedSize.gridHeight * PREVIEW_SCALE);
-        WidgetView card = WidgetViews.create(activity, selectedKind, selectedSize);
+        WidgetView card = WidgetViews.create(activity, selected.kind, selectedSize, selected.provider, null);
         card.setPreview(true);
         card.setElevation(scale.px(6));
         previewFrame.addView(card, new FrameLayout.LayoutParams(width, height, Gravity.CENTER));
@@ -189,7 +204,7 @@ public final class WidgetGalleryController {
     /** Small / Medium / Large as an iOS segmented control. */
     private void buildSizeControl() {
         sizeControl.removeAllViews();
-        for (WidgetCatalog.Size size : selectedKind.sizes()) {
+        for (WidgetCatalog.Size size : selected.sizes) {
             TextView segment = label(activity.getString(size.labelRes), 13, textColor, size == selectedSize);
             segment.setGravity(Gravity.CENTER);
             if (size == selectedSize) segment.setBackground(rounded(activity.getColor(R.color.widget_segment_selected), 8));
@@ -206,15 +221,14 @@ public final class WidgetGalleryController {
     /** Shows only kinds whose name contains query, keeping a visible one selected. */
     private void filter(CharSequence query) {
         String needle = query.toString().trim().toLowerCase(Locale.getDefault());
-        WidgetCatalog.Kind[] kinds = WidgetCatalog.Kind.values();
-        WidgetCatalog.Kind firstMatch = null;
-        for (int index = 0; index < kinds.length; index++) {
-            boolean match = needle.isEmpty() || activity.getString(kinds[index].nameRes)
+        WidgetCatalog.Entry firstMatch = null;
+        for (int index = 0; index < entries.size(); index++) {
+            boolean match = needle.isEmpty() || entries.get(index).name.toString()
                     .toLowerCase(Locale.getDefault()).contains(needle);
             rows.get(index).setVisibility(match ? View.VISIBLE : View.GONE);
-            if (match && firstMatch == null) firstMatch = kinds[index];
+            if (match && firstMatch == null) firstMatch = entries.get(index);
         }
-        if (firstMatch != null && rows.get(selectedKind.ordinal()).getVisibility() != View.VISIBLE) {
+        if (firstMatch != null && rows.get(entries.indexOf(selected)).getVisibility() != View.VISIBLE) {
             select(firstMatch);
         }
     }
@@ -250,7 +264,7 @@ public final class WidgetGalleryController {
         sheet.addView(header, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, scale.px(40)));
 
         // Search.
-        EditText search = new EditText(activity);
+        search = new EditText(activity);
         search.setHint(R.string.widget_search);
         search.setHintTextColor(secondaryColor);
         search.setTextColor(textColor);
@@ -290,11 +304,6 @@ public final class WidgetGalleryController {
         body.addView(listScroll, phone
                 ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, scale.px(PHONE_LIST_HEIGHT))
                 : new LinearLayout.LayoutParams(scale.px(LIST_WIDTH), ViewGroup.LayoutParams.MATCH_PARENT));
-        for (WidgetCatalog.Kind kind : WidgetCatalog.Kind.values()) {
-            View row = listRow(kind);
-            rows.add(row);
-            list.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, scale.px(52)));
-        }
 
         LinearLayout details = new LinearLayout(activity);
         details.setOrientation(LinearLayout.VERTICAL);
@@ -336,10 +345,10 @@ public final class WidgetGalleryController {
         add.setGravity(Gravity.CENTER);
         add.setBackground(rounded(ACCENT, 22));
         add.setOnClickListener(view -> {
-            WidgetCatalog.Kind kind = selectedKind;
+            WidgetCatalog.Entry entry = selected;
             WidgetCatalog.Size size = selectedSize;
             close();
-            if (listener != null) listener.onAddWidget(kind, size);
+            if (listener != null) listener.onAddWidget(entry.kind, size, entry.provider);
         });
         LinearLayout.LayoutParams addParams = new LinearLayout.LayoutParams(scale.px(220), scale.px(44));
         addParams.topMargin = scale.px(16);
@@ -351,22 +360,26 @@ public final class WidgetGalleryController {
         host.addView(root, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     }
 
-    /** One widget kind row: coloured icon tile and name. */
-    private View listRow(WidgetCatalog.Kind kind) {
+    /** One widget's row: coloured icon tile (or its app's own icon) and name. */
+    private View listRow(WidgetCatalog.Entry entry) {
         LinearLayout row = new LinearLayout(activity);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(scale.px(10), 0, scale.px(10), 0);
         ImageView tile = new ImageView(activity);
-        tile.setImageResource(kind.iconRes);
-        tile.setImageTintList(ColorStateList.valueOf(0xFFFFFFFF));
-        int tilePad = scale.px(6);
-        tile.setPadding(tilePad, tilePad, tilePad, tilePad);
-        tile.setBackground(rounded(kind.color, 8));
+        tile.setImageDrawable(entry.icon);
+        tile.setBackground(rounded(entry.kind.color, 8));
+        if (entry.kind == WidgetCatalog.Kind.CUSTOM) {
+            tile.setClipToOutline(true);
+        } else {
+            tile.setImageTintList(ColorStateList.valueOf(0xFFFFFFFF));
+            int tilePad = scale.px(6);
+            tile.setPadding(tilePad, tilePad, tilePad, tilePad);
+        }
         row.addView(tile, new LinearLayout.LayoutParams(scale.px(32), scale.px(32)));
-        TextView name = label(activity.getString(kind.nameRes), 16, textColor, false);
+        TextView name = label(entry.name, 16, textColor, false);
         name.setPadding(scale.px(12), 0, 0, 0);
         row.addView(name);
-        row.setOnClickListener(view -> select(kind));
+        row.setOnClickListener(view -> select(entry));
         return row;
     }
 

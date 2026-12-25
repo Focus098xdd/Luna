@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="water">Water</string>
+    <string name="water_description">Count the glasses of water you drink today.</string>
+    <string name="glasses">of %1$d glasses</string>
+</resources>

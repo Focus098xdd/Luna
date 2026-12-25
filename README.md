@@ -24,8 +24,9 @@
 | **Dock** | 🟢 Works | Up to 7 apps plus the launchpad button, reorder by dragging |
 | **LaunchPad** | 🟢 Works | Every app, with names and search, over a blurred wallpaper; drag apps onto the home screen |
 | **Hide apps** | 🟢 Works | Luna Settings → Hide Apps: takes apps off the home screen, the Dock and LaunchPad without uninstalling them |
-| **LunaMaps** | 🟢 Works | A map app of its own: search, places, favorites, 3D buildings, and driving, walking and cycling directions from OpenStreetMap data, without Google services |
+| **LunaMaps** | 🟢 Works | A map app of its own: search, places, favorites, 3D buildings, and driving, walking and cycling directions from OpenStreetMap data, with spoken turn-by-turn navigation (Google text-to-speech or any other engine). Also an Android Auto app; Google's Android Auto shows it in a real car only if it was installed from a store such as Google Play |
 | **LunaCalendar** | 🟢 Works | A calendar app of its own for the events already on the device: month view, day list, and adding, editing and deleting events |
+| **LunaLight** | 🟢 Works | A Lightroom-style photo editor of its own: light, color, effects and detail sliders, presets, crop and straighten, undo, and masks. Select an object by tapping it or by describing it ("red car") with Meta's SAM 3, which runs on the device after a one-time download (330 to 730 MB) and needs a 64-bit device with about 1.6 GB of free memory. The originals are never changed |
 | **LunaLink** | 🟢 Works | Links your phone and tablet: see each other's battery and network, copy files both ways, and see and control each other's screen. Encrypted, and files and screen are off until you share them. Without shared Wi-Fi it falls back to Bluetooth (no remote control there) |
 | **Folders** | 🟢 Works | Drop an app onto another on the home screen; hold a folder to rename it |
 | **Wallpaper** | 🟢 Works | Luna's own wallpaper, independent of the system one, with recent wallpapers to switch back to |
@@ -40,7 +41,7 @@
 | **Luna Auto** | ⏸️ Not in the app for now, will be reworked | The phone side of Android Auto with Luna's own car screen: live 3D car, OpenStreetMap, LunaCast (your phone's screen in the car) and a test drive page. See [`module/auto`](module/auto/README.md) |
 | **AirPods** | 🟡 Not yet tried with real AirPods | Battery of each pod and the case, pause when you take one out, noise control from the Bluetooth list |
 | **AirPlay** | 🟡 Not yet tried with a real iPhone | Shows an iPhone, iPad or Mac screen on your device and plays its sound; turn it on in Luna Settings → Apple Devices |
-| **Widgets** | 🟢 Works | Apple-style Clock, Batteries, Calendar, Weather (Open-Meteo, by city), Music and Photos widgets in Small / Medium / Large; add them from the gallery, hold to move or remove |
+| **Widgets** | 🟢 Works | Apple-style Clock, Batteries, Calendar, Weather (Open-Meteo, by city), Music and Photos widgets in Small / Medium / Large; add them from the gallery, hold to move or remove. Other apps can add their own: [make a widget](module/widget/README.md) |
 
 ## 📋 Requirements
 
@@ -85,10 +86,12 @@ On Windows, use `gradlew.bat` instead of `./gradlew`.
 | `module/link` | LunaLink: links Luna devices with a QR or typed code; status, files and remote control over Wi-Fi, with Bluetooth as the fallback |
 | `module/board` | LunaBoard: the iPad-style keyboard, from [Focus098xdd/LunaBoard](https://github.com/Focus098xdd/LunaBoard) (Luna Settings → LunaBoard) |
 | `module/controlcenter`, `dynamicisland` | Frames for later: they start and report their state in Luna Settings → Luna Modules, but do little yet |
+| `module/widget`, `widget-sample` | The library for making your own Luna widgets, with its [guide](module/widget/README.md), and an example to copy |
 | `module/common` | What the modules share |
 
 ## 🙏 Credits
 
 - [Inter](https://rsms.me/inter/) by Rasmus Andersson, under the SIL Open Font License (see [`licenses/Inter-OFL.txt`](licenses/Inter-OFL.txt))
+- LunaLight's object selection: [SAM 3](https://github.com/facebookresearch/sam3) by Meta under the [SAM License](mainapp/src/main/assets/light/SAM_LICENSE.txt), run by [ONNX Runtime](https://onnxruntime.ai) (MIT). The app has only a changed copy of the image encoder's graph; the weights are downloaded from [parodiniccolo](https://huggingface.co/parodiniccolo/sam3-dual-webgpu), [onnx-community](https://huggingface.co/onnx-community/sam3-tracker-ONNX), [danilobukvic](https://huggingface.co/danilobukvic/sam3-text-onnx) and [Autognosi](https://huggingface.co/Autognosi/sam3-onnx-vulkan) on Hugging Face. The word list is from OpenAI's [CLIP](https://github.com/openai/CLIP) (MIT). How it is used follows [LightCraft](https://github.com/storytold/lightcraft)
 - Luna Auto: [AARE](https://github.com/prototux/aare) and F-Auto, GPL-3.0-or-later, so the whole app is distributed under the GPL; its other credits are in [`module/auto/README.md`](module/auto/README.md)
 - Design inspired by Apple's iPadOS

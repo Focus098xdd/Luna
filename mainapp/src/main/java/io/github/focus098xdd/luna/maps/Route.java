@@ -10,11 +10,16 @@ final class Route {
         /** The road it leads onto; may be empty. */
         final String road;
         final double meters;
+        final double seconds;
+        /** Which way out of a roundabout, counted from 1; 0 if it isn't one, or isn't known. */
+        final int exit;
 
-        Step(int textRes, String road, double meters) {
+        Step(int textRes, String road, double meters, double seconds, int exit) {
             this.textRes = textRes;
             this.road = road;
             this.meters = meters;
+            this.seconds = seconds;
+            this.exit = exit;
         }
     }
 
@@ -22,14 +27,17 @@ final class Route {
     final double seconds;
     /** The line as a GeoJSON geometry. */
     final String geometry;
+    /** The line's points, each latitude and longitude. */
+    final double[][] points;
     /** The box around the line: south, west, north, east. */
     final double[] bounds;
     final List<Step> steps;
 
-    Route(double meters, double seconds, String geometry, double[] bounds, List<Step> steps) {
+    Route(double meters, double seconds, String geometry, double[][] points, double[] bounds, List<Step> steps) {
         this.meters = meters;
         this.seconds = seconds;
         this.geometry = geometry;
+        this.points = points;
         this.bounds = bounds;
         this.steps = steps;
     }

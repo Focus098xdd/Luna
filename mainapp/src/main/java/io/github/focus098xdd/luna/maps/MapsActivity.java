@@ -6,19 +6,13 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
-import android.graphics.Bitmap;
-import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.Paint;
 import android.graphics.PointF;
 import android.graphics.RectF;
 import android.graphics.drawable.GradientDrawable;
 import android.location.Location;
-import android.location.LocationListener;
-import android.location.LocationManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -31,6 +25,7 @@ import android.text.format.DateFormat;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
@@ -54,30 +49,19 @@ import io.github.focus098xdd.luna.R;
 import io.github.focus098xdd.luna.settings.SettingsUi;
 import io.github.focus098xdd.luna.ui.LunaTheme;
 
-import org.json.JSONArray;
-import org.json.JSONException;
 import org.maplibre.android.MapLibre;
 import org.maplibre.android.camera.CameraPosition;
 import org.maplibre.android.camera.CameraUpdateFactory;
 import org.maplibre.android.geometry.LatLng;
-import org.maplibre.android.geometry.LatLngBounds;
-import org.maplibre.android.location.LocationComponent;
-import org.maplibre.android.location.LocationComponentActivationOptions;
 import org.maplibre.android.location.modes.CameraMode;
-import org.maplibre.android.location.modes.RenderMode;
 import org.maplibre.android.maps.MapLibreMap;
 import org.maplibre.android.maps.MapView;
 import org.maplibre.android.maps.Style;
 import org.maplibre.android.style.layers.Property;
 import org.maplibre.android.style.layers.PropertyFactory;
-import org.maplibre.android.style.sources.GeoJsonSource;
 import org.maplibre.geojson.Feature;
-import org.maplibre.geojson.FeatureCollection;
 import org.maplibre.geojson.Point;
 
-import java.io.ByteArrayOutputStream;
-import java.io.IOException;
-import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
@@ -90,22 +74,22 @@ import java.util.Locale;
  *
  * <p>Runs in its own process, so the map's memory, or a crash in it, never takes the home screen down.
  */
-public final class MapsActivity extends Activity {
+public final class MapsActivity extends Activity implements Navigator.Listener {
     private static final int REQUEST_LOCATION = 1;
-    private static final int MAX_RECENTS = 12;
+    private static final int REQUEST_EXACT_LOCATION = 2;
+    private static final int REQUEST_NOTIFICATIONS = 3;
     private static final long SEARCH_DELAY_MS = 350;
-    private static final long LOCATION_TIMEOUT_MS = 20_000;
     private static final float WIDE_DP = 600f;
     private static final float SHEET_WIDTH_DP = 380f;
-    private static final String KEY_RECENTS = "recents";
-    private static final String KEY_FAVORITES = "favorites";
     private static final String KEY_CAMERA = "camera";
-    private static final String NO_FEATURES = "{\"type\":\"FeatureCollection\",\"features\":[]}";
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final MapsApi api = new MapsApi();
     private SettingsUi ui;
     private SharedPreferences prefs;
+    private SavedPlaces saved;
+    private Locator locator;
+    private Navigator navigator;
     private boolean dark;
 
     private MapView mapView;
@@ -133,12 +117,20 @@ public final class MapsActivity extends Activity {
     /** Whether the route to {@link #place} is shown instead of its card. */
     private boolean routing;
     private MapsApi.Mode mode = MapsApi.Mode.DRIVE;
+    /** Whether the screen shows the trip under way. */
+    private boolean guiding;
+    /** The route drawn for it: a new one replaces it on the way. */
+    private Route guidedRoute;
+    /** The next turn, over the map. */
+    private LinearLayout banner;
+    private ImageView bannerIcon;
+    private TextView bannerDistance;
+    private TextView bannerText;
+    private TextView[] tripValues;
     /** Counts what is shown, so a late answer never replaces something newer. */
     private int generation;
     /** What waits for the location permission. */
     private Runnable afterPermission;
-    /** Ends a running one-time location request, or null. */
-    private Runnable stopLocating;
     private final Runnable searchNow = this::runSearch;
 
     @Override protected void attachBaseContext(Context base) {
@@ -149,7 +141,10 @@ public final class MapsActivity extends Activity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         ui = new SettingsUi(this);
-        prefs = getSharedPreferences("luna_maps", MODE_PRIVATE);
+        prefs = SavedPlaces.prefs(this);
+        saved = new SavedPlaces(this);
+        locator = new Locator(this);
+        navigator = Navigator.get(this);
         dark = LunaTheme.isDark(this);
         MapLibre.getInstance(this);
 
@@ -159,6 +154,7 @@ public final class MapsActivity extends Activity {
         mapView.onCreate(state);
         root.addView(mapView, new CoordinatorLayout.LayoutParams(-1, -1));
         root.addView(buildControls());
+        root.addView(buildBanner());
         root.addView(buildSheet());
         setContentView(root);
 
@@ -179,6 +175,7 @@ public final class MapsActivity extends Activity {
                     OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::handleBack);
         }
         showSearch();
+        if (state == null) open(getIntent());
         mapView.getMapAsync(this::onMapReady);
     }
 
@@ -190,9 +187,10 @@ public final class MapsActivity extends Activity {
         map.getUiSettings().setAttributionTintColor(ui.secondary);
         restoreCamera();
         layoutForWindow();
+        if (place != null) moveTo(place.lat, place.lon, 15); // opened with a link
         map.addOnMapClickListener(this::onMapTapped);
         map.addOnMapLongClickListener(point -> {
-            showPlace(new Place(getString(R.string.maps_dropped_pin), "", point.getLatitude(), point.getLongitude(),
+            if (!guiding) showPlace(new Place(getString(R.string.maps_dropped_pin), "", point.getLatitude(), point.getLongitude(),
                     PlaceKind.OTHER), false);
             return true;
         });
@@ -200,49 +198,24 @@ public final class MapsActivity extends Activity {
             if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) setTracking(false);
         });
 
-        Style.Builder builder = new Style.Builder()
-                .fromJson(MapStyle.fill(readStyle(), dark, Locale.getDefault().getLanguage()));
-        for (PlaceKind kind : PlaceKind.values()) builder.withImage(MapStyle.image(kind), kind.badge(ui.dp(20)));
-        builder.withImage("shield", shield());
-        map.setStyle(builder, loaded -> {
+        map.setStyle(MapTools.style(this, dark), loaded -> {
             style = loaded;
             if (place != null) showPin(place);
-            if (hasLocationPermission()) startLocation();
+            if (Locator.isAllowed(this)) startLocation();
+            if (guiding) showTripOnMap();
         });
-    }
-
-    private String readStyle() {
-        try (InputStream in = getAssets().open("maps/style.json")) {
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            byte[] buffer = new byte[16 * 1024];
-            int read;
-            while ((read = in.read(buffer)) > 0) out.write(buffer, 0, read);
-            return out.toString("UTF-8");
-        } catch (IOException e) {
-            throw new IllegalStateException("LunaMaps' style is missing from the app", e);
-        }
-    }
-
-    /** The background of road numbers. */
-    private Bitmap shield() {
-        int size = ui.dp(12);
-        Bitmap bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
-        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        paint.setColor(0xFF4B6A9B);
-        new Canvas(bitmap).drawRoundRect(0, 0, size, size, ui.dp(4), ui.dp(4), paint);
-        return bitmap;
     }
 
     /** Where the map was left, else where the device last was, else the whole world. */
     private void restoreCamera() {
-        String[] saved = prefs.getString(KEY_CAMERA, "").split(",");
+        String[] parts = prefs.getString(KEY_CAMERA, "").split(",");
         try {
             map.setCameraPosition(new CameraPosition.Builder()
-                    .target(new LatLng(Double.parseDouble(saved[0]), Double.parseDouble(saved[1])))
-                    .zoom(Double.parseDouble(saved[2])).tilt(0).build());
+                    .target(new LatLng(Double.parseDouble(parts[0]), Double.parseDouble(parts[1])))
+                    .zoom(Double.parseDouble(parts[2])).tilt(0).build());
             return;
         } catch (IndexOutOfBoundsException | IllegalArgumentException ignored) { } // never saved
-        Location last = lastLocation();
+        Location last = locator.last();
         map.setCameraPosition(new CameraPosition.Builder()
                 .target(last == null ? new LatLng(20, 0) : new LatLng(last.getLatitude(), last.getLongitude()))
                 .zoom(last == null ? 1 : 14).build());
@@ -250,6 +223,7 @@ public final class MapsActivity extends Activity {
 
     /** Opens the place under the finger, or closes the open one. */
     private boolean onMapTapped(LatLng point) {
+        if (guiding) return true;
         hideKeyboard();
         PointF at = map.getProjection().toScreenLocation(point);
         float reach = ui.dp(14);
@@ -279,22 +253,11 @@ public final class MapsActivity extends Activity {
     }
 
     private void showPin(Place at) {
-        if (style == null) return;
-        GeoJsonSource source = style.getSourceAs("pin");
-        if (source == null) return;
-        if (at == null) {
-            source.setGeoJson(NO_FEATURES);
-            return;
-        }
-        style.addImage("pin", at.kind.pin(ui.dp(44)));
-        source.setGeoJson(FeatureCollection.fromFeature(Feature.fromGeometry(Point.fromLngLat(at.lon, at.lat))));
+        MapTools.showPin(this, style, at);
     }
 
-    private void showLine(String geometry) {
-        GeoJsonSource source = style == null ? null : style.getSourceAs("route");
-        if (source == null) return;
-        source.setGeoJson(geometry == null ? NO_FEATURES
-                : "{\"type\":\"Feature\",\"properties\":{},\"geometry\":" + geometry + "}");
+    private void showLine(Route route) {
+        MapTools.showRoute(style, route);
     }
 
     private void moveTo(double lat, double lon, double minZoom) {
@@ -357,12 +320,8 @@ public final class MapsActivity extends Activity {
 
     // ---- Location ----
 
-    private boolean hasLocationPermission() {
-        return checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
-    }
-
     private void withPermission(Runnable action) {
-        if (hasLocationPermission()) {
+        if (Locator.isAllowed(this)) {
             action.run();
             return;
         }
@@ -373,11 +332,13 @@ public final class MapsActivity extends Activity {
 
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(requestCode, permissions, results);
+        if (requestCode == REQUEST_NOTIFICATIONS) return;
         Runnable action = afterPermission;
         afterPermission = null;
-        if (requestCode != REQUEST_LOCATION || action == null) return;
-        if (!hasLocationPermission()) {
-            Toast.makeText(this, R.string.maps_location_denied, Toast.LENGTH_LONG).show();
+        if (action == null) return;
+        boolean exact = requestCode == REQUEST_EXACT_LOCATION;
+        if (exact ? !Locator.isExactAllowed(this) : !Locator.isAllowed(this)) {
+            Toast.makeText(this, exact ? R.string.maps_nav_exact : R.string.maps_location_denied, Toast.LENGTH_LONG).show();
             return;
         }
         startLocation();
@@ -385,21 +346,18 @@ public final class MapsActivity extends Activity {
     }
 
     /** Shows the blue dot. */
-    @SuppressLint("MissingPermission") // callers check hasLocationPermission
     private void startLocation() {
-        if (style == null) return;
-        LocationComponent dot = map.getLocationComponent();
-        if (!dot.isLocationComponentActivated()) {
-            dot.activateLocationComponent(LocationComponentActivationOptions.builder(this, style).build());
-        }
-        dot.setLocationComponentEnabled(true);
-        dot.setRenderMode(RenderMode.COMPASS);
+        if (style != null) MapTools.showDot(this, map, style);
     }
 
     /** Moves to where the device is and follows it. */
     private void locate() {
+        if (guiding) {
+            setTracking(true);
+            return;
+        }
         startLocation();
-        findLocation(at -> {
+        locator.find(at -> {
             if (at == null) {
                 Toast.makeText(this, R.string.maps_no_location, Toast.LENGTH_LONG).show();
                 return;
@@ -413,67 +371,8 @@ public final class MapsActivity extends Activity {
     private void setTracking(boolean on) {
         locateButton.setImageResource(on ? R.drawable.ic_maps_locate_on : R.drawable.ic_maps_locate);
         if (map == null || !map.getLocationComponent().isLocationComponentActivated()) return;
-        map.getLocationComponent().setCameraMode(on ? CameraMode.TRACKING : CameraMode.NONE);
-    }
-
-    /** The newest position any app asked for, or null. */
-    @SuppressLint("MissingPermission")
-    private Location lastLocation() {
-        if (!hasLocationPermission()) return null;
-        LocationManager manager = getSystemService(LocationManager.class);
-        Location best = null;
-        for (String provider : manager.getProviders(true)) {
-            try {
-                Location at = manager.getLastKnownLocation(provider);
-                if (at != null && (best == null || at.getTime() > best.getTime())) best = at;
-            } catch (SecurityException ignored) { } // GPS with only approximate location allowed
-        }
-        return best;
-    }
-
-    /** Answers with where the device is: a position of the last minute, else the next one; null if there is none in time. */
-    @SuppressLint("MissingPermission")
-    private void findLocation(MapsApi.Callback<Location> callback) {
-        if (stopLocating != null) stopLocating.run();
-        Location last = lastLocation();
-        if (last != null && System.currentTimeMillis() - last.getTime() < 60_000) {
-            callback.onResult(last);
-            return;
-        }
-        LocationManager manager = getSystemService(LocationManager.class);
-        LocationListener[] listener = new LocationListener[1];
-        Runnable timeout = () -> {
-            stopLocating.run();
-            callback.onResult(last);
-        };
-        stopLocating = () -> {
-            manager.removeUpdates(listener[0]);
-            handler.removeCallbacks(timeout);
-            stopLocating = null;
-        };
-        listener[0] = new LocationListener() {
-            @Override public void onLocationChanged(Location at) {
-                if (stopLocating == null) return;
-                stopLocating.run();
-                callback.onResult(at);
-            }
-
-            // Android 10 and older call these, and crash if they are missing.
-            @Override public void onStatusChanged(String provider, int status, Bundle extras) { }
-
-            @Override public void onProviderEnabled(String provider) { }
-
-            @Override public void onProviderDisabled(String provider) { }
-        };
-        boolean asked = false;
-        for (String provider : manager.getProviders(true)) {
-            if (provider.equals(LocationManager.PASSIVE_PROVIDER)) continue;
-            try {
-                manager.requestLocationUpdates(provider, 0, 0, listener[0], Looper.getMainLooper());
-                asked = true;
-            } catch (SecurityException ignored) { } // GPS with only approximate location allowed
-        }
-        handler.postDelayed(timeout, asked ? LOCATION_TIMEOUT_MS : 0);
+        if (on && guiding) MapTools.follow(map, coveredOnTrip());
+        else map.getLocationComponent().setCameraMode(on ? CameraMode.TRACKING : CameraMode.NONE);
     }
 
     // ---- Sheet ----
@@ -588,11 +487,19 @@ public final class MapsActivity extends Activity {
         applyPeek();
 
         CoordinatorLayout.LayoutParams controlParams = (CoordinatorLayout.LayoutParams) controls.getLayoutParams();
-        controlParams.topMargin = bars.top + ui.dp(12);
+        controlParams.topMargin = bars.top + ui.dp(12) + (guiding && !wide ? banner.getHeight() + ui.dp(12) : 0);
         controlParams.rightMargin = bars.right + ui.dp(12);
         controls.setLayoutParams(controlParams);
+
+        CoordinatorLayout.LayoutParams bannerParams = new CoordinatorLayout.LayoutParams(
+                wide ? ui.dp(SHEET_WIDTH_DP) : ViewGroup.LayoutParams.MATCH_PARENT, -2);
+        bannerParams.gravity = Gravity.TOP | Gravity.LEFT;
+        bannerParams.topMargin = top;
+        bannerParams.leftMargin = bars.left + ui.dp(wide ? 16 : 10);
+        bannerParams.rightMargin = wide ? 0 : bars.right + ui.dp(10);
+        banner.setLayoutParams(bannerParams);
         if (map == null) return;
-        map.getUiSettings().setCompassMargins(0, bars.top + ui.dp(118), bars.right + ui.dp(14), 0);
+        map.getUiSettings().setCompassMargins(0, bars.top + ui.dp(118) + (guiding && !wide ? banner.getHeight() + ui.dp(12) : 0), bars.right + ui.dp(14), 0);
         map.getUiSettings().setAttributionGravity(Gravity.BOTTOM | (wide ? Gravity.END : Gravity.START));
         int above = wide ? bars.bottom + ui.dp(10) : peek() + ui.dp(6);
         map.getUiSettings().setAttributionMargins(ui.dp(10), 0, bars.right + ui.dp(10), above);
@@ -601,6 +508,7 @@ public final class MapsActivity extends Activity {
     @Override public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
         layoutForWindow();
+        if (guiding) mapView.postDelayed(() -> setTracking(guiding), 300); // once the map has its new size
     }
 
     private boolean isWide() {
@@ -609,7 +517,7 @@ public final class MapsActivity extends Activity {
 
     /** The height of the sheet when pushed down: the search field, or a place's title and buttons. */
     private int peek() {
-        return ui.dp(place == null ? 72 : 150) + bars.bottom;
+        return ui.dp(place == null ? 72 : guiding ? 134 : 150) + bars.bottom;
     }
 
     private void applyPeek() {
@@ -626,7 +534,7 @@ public final class MapsActivity extends Activity {
     /** Empties the sheet for something new. */
     private int startContent() {
         handler.removeCallbacks(searchNow);
-        if (stopLocating != null) stopLocating.run();
+        locator.stop();
         content.removeAllViews();
         scroll.scrollTo(0, 0);
         searchRow.setVisibility(place == null ? View.VISIBLE : View.GONE);
@@ -649,12 +557,12 @@ public final class MapsActivity extends Activity {
 
     private void showSaved() {
         startContent();
-        addPlaces(R.string.maps_favorites, read(KEY_FAVORITES));
-        List<Place> recents = read(KEY_RECENTS);
+        addPlaces(R.string.maps_favorites, saved.read(SavedPlaces.FAVORITES));
+        List<Place> recents = saved.read(SavedPlaces.RECENTS);
         LinearLayout group = addPlaces(R.string.maps_recents, recents);
         if (group != null) {
             ui.addRow(group, ui.actionRow(getString(R.string.maps_clear_recents), false, () -> {
-                write(KEY_RECENTS, new ArrayList<>());
+                saved.write(SavedPlaces.RECENTS, new ArrayList<>());
                 showSaved();
             }), SettingsUi.inset(false));
         }
@@ -705,16 +613,16 @@ public final class MapsActivity extends Activity {
         showPin(shown);
         setTracking(false);
         moveTo(shown.lat, shown.lon, 15);
-        if (remember) remember(shown);
+        if (remember) saved.remember(shown);
 
         TextView detail = addTitle(shown.name, shown.detail);
         LinearLayout buttons = new LinearLayout(this);
         buttons.setPadding(ui.dp(16), ui.dp(12), ui.dp(16), 0);
         buttons.addView(button(R.drawable.ic_maps_directions, R.string.maps_directions, true, this::showRoute), weighted(0));
-        boolean favorite = indexOf(read(KEY_FAVORITES), shown) >= 0;
+        boolean favorite = saved.isFavorite(shown);
         buttons.addView(button(favorite ? R.drawable.ic_maps_star_on : R.drawable.ic_maps_star,
                 favorite ? R.string.maps_saved : R.string.maps_save, false, () -> {
-                    toggleFavorite(place);
+                    saved.toggleFavorite(place);
                     showPlace(place, false);
                 }), weighted(8));
         buttons.addView(button(R.drawable.ic_maps_share, R.string.maps_share, false, this::share), weighted(8));
@@ -767,13 +675,13 @@ public final class MapsActivity extends Activity {
             TextView wait = addMessage(R.string.maps_finding_route);
             behavior.setState(BottomSheetBehavior.STATE_HALF_EXPANDED);
             startLocation();
-            findLocation(from -> {
+            locator.find(from -> {
                 if (request != generation) return;
                 if (from == null) {
                     wait.setText(R.string.maps_no_location);
                     return;
                 }
-                api.route(mode, from.getLatitude(), from.getLongitude(), place, route -> {
+                api.route(mode, from.getLatitude(), from.getLongitude(), Double.NaN, place, route -> {
                     if (request != generation) return;
                     if (route == null) {
                         wait.setText(R.string.maps_no_route);
@@ -787,17 +695,29 @@ public final class MapsActivity extends Activity {
     }
 
     private void showRoute(Route route) {
-        showLine(route.geometry);
+        showLine(route);
         double[] covered = coveredBySheet();
         int edge = ui.dp(50);
         try {
-            map.animateCamera(CameraUpdateFactory.newLatLngBounds(
-                    LatLngBounds.from(route.bounds[2], route.bounds[3], route.bounds[0], route.bounds[1]),
-                    (int) covered[0] + edge, (int) covered[1] + edge, (int) covered[2] + edge, (int) covered[3] + edge), 900);
+            map.animateCamera(MapTools.fit(route, (int) covered[0] + edge, (int) covered[1] + edge,
+                    (int) covered[2] + edge, (int) covered[3] + edge), 900);
         } catch (RuntimeException ignored) { } // already there: no box to fit
 
-        LinearLayout summary = ui.group();
-        summary.setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(14));
+        LinearLayout card = ui.group();
+        card.setOrientation(LinearLayout.HORIZONTAL);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setPadding(ui.dp(16), ui.dp(14), ui.dp(12), ui.dp(14));
+        LinearLayout summary = new LinearLayout(this);
+        summary.setOrientation(LinearLayout.VERTICAL);
+        card.addView(summary, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView go = ui.label(getString(R.string.maps_go), 20, Color.WHITE, true);
+        go.setGravity(Gravity.CENTER);
+        GradientDrawable green = new GradientDrawable();
+        green.setColor(0xFF34C759);
+        green.setCornerRadius(ui.dp(12));
+        go.setBackground(green);
+        go.setOnClickListener(view -> startTrip(route));
+        card.addView(go, new LinearLayout.LayoutParams(ui.dp(76), ui.dp(56)));
         summary.addView(ui.label(MapsApi.duration(route.seconds), 28, ui.text, true));
         String arrival = DateFormat.getTimeFormat(this)
                 .format(new Date(System.currentTimeMillis() + Math.round(route.seconds * 1000)));
@@ -806,20 +726,192 @@ public final class MapsActivity extends Activity {
         summary.addView(about);
         LinearLayout.LayoutParams params = ui.groupParams();
         params.topMargin = ui.dp(12);
-        content.addView(summary, params);
+        content.addView(card, params);
+        addSteps(route);
+    }
 
+    private void addSteps(Route route) {
         content.addView(ui.header(getString(R.string.maps_steps)));
         LinearLayout steps = ui.group();
         for (int i = 0; i < route.steps.size(); i++) {
             Route.Step step = route.steps.get(i);
-            String text = getString(step.textRes);
             boolean last = i == route.steps.size() - 1;
-            if (last) text += " · " + place.name;
-            else if (!step.road.isEmpty()) text = getString(i == 0 ? R.string.maps_step_on : R.string.maps_step_onto, text, step.road);
-            ui.addRow(steps, twoLines(null, text, last ? "" : MapsApi.distance(step.meters), null), SettingsUi.inset(false));
+            ui.addRow(steps, twoLines(icon(Turns.icon(this, step), ui.accent, 3), Turns.text(this, step, place.name),
+                    last ? "" : MapsApi.distance(step.meters), null), 64);
         }
         content.addView(steps, ui.groupParams());
         content.addView(ui.footer(getString(R.string.maps_route_footer)));
+    }
+
+    // ---- Trip ----
+
+    private View buildBanner() {
+        banner = new LinearLayout(this);
+        banner.setGravity(Gravity.CENTER_VERTICAL);
+        banner.setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(14));
+        GradientDrawable shape = new GradientDrawable();
+        shape.setColor(0xFF1C1C1E); // the same by day and night, like a road sign
+        shape.setCornerRadius(ui.dp(16));
+        banner.setBackground(shape);
+        banner.setElevation(ui.dp(6));
+        banner.setClickable(true); // touches don't reach the map below
+        bannerIcon = icon(R.drawable.ic_nav_straight, Color.WHITE, 0);
+        LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(ui.dp(48), ui.dp(48));
+        iconParams.setMarginEnd(ui.dp(14));
+        banner.addView(bannerIcon, iconParams);
+        LinearLayout texts = new LinearLayout(this);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        bannerDistance = ui.label("", 28, Color.WHITE, true);
+        texts.addView(bannerDistance);
+        bannerText = ui.label("", 18, 0xFFE5E5EA, false);
+        bannerText.setPadding(0, ui.dp(4), 0, 0);
+        bannerText.setMaxLines(2);
+        bannerText.setEllipsize(TextUtils.TruncateAt.END);
+        texts.addView(bannerText);
+        banner.addView(texts, new LinearLayout.LayoutParams(0, -2, 1));
+        banner.setVisibility(View.GONE);
+        banner.addOnLayoutChangeListener((view, l, t, r, b, oldL, oldT, oldR, oldB) -> {
+            if (b - t != oldB - oldT) view.post(this::layoutForWindow); // the buttons sit below it
+        });
+        return banner;
+    }
+
+    private void startTrip(Route route) {
+        if (!Locator.isExactAllowed(this)) {
+            afterPermission = () -> startTrip(route);
+            requestPermissions(new String[] { Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION }, REQUEST_EXACT_LOCATION);
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) { // the trip works without it too
+            requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, REQUEST_NOTIFICATIONS);
+        }
+        navigator.start(place, mode, route);
+    }
+
+    @Override public void onNavigation() {
+        if (!navigator.isActive()) {
+            if (guiding) endTrip();
+            return;
+        }
+        if (!guiding) showTrip();
+        else if (guidedRoute != navigator.route) showTripOnMap();
+        Route.Step step = navigator.nextStep();
+        bannerIcon.setImageResource(Turns.icon(this, step));
+        bannerDistance.setText(MapsApi.distance(navigator.guidance.metersToNext));
+        bannerText.setText(navigator.rerouting ? getString(R.string.maps_rerouting) : navigator.nextText());
+        tripValues[0].setText(DateFormat.getTimeFormat(this).format(new Date(navigator.arrivalTime())));
+        tripValues[1].setText(MapsApi.duration(navigator.guidance.secondsLeft));
+        tripValues[2].setText(MapsApi.distance(navigator.guidance.metersLeft));
+        if (map != null && map.getLocationComponent().isLocationComponentActivated()) {
+            map.getLocationComponent().forceLocationUpdate(navigator.location);
+        }
+    }
+
+    /** Turns the screen into the one for driving. */
+    private void showTrip() {
+        guiding = routing = true;
+        place = navigator.place;
+        mode = navigator.mode;
+        hideKeyboard();
+        startContent();
+        banner.setVisibility(View.VISIBLE);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+
+        LinearLayout values = new LinearLayout(this);
+        values.setPadding(ui.dp(16), 0, ui.dp(16), ui.dp(4));
+        int[] names = { R.string.maps_nav_arrival, R.string.maps_nav_time, R.string.maps_nav_distance };
+        tripValues = new TextView[names.length];
+        for (int i = 0; i < names.length; i++) {
+            LinearLayout column = new LinearLayout(this);
+            column.setOrientation(LinearLayout.VERTICAL);
+            column.setGravity(Gravity.CENTER_HORIZONTAL);
+            tripValues[i] = ui.label("", 20, ui.text, true);
+            tripValues[i].setMaxLines(1);
+            column.addView(tripValues[i]);
+            TextView name = ui.label(getString(names[i]), 13, ui.secondary, false);
+            name.setPadding(0, ui.dp(3), 0, 0);
+            column.addView(name);
+            values.addView(column, new LinearLayout.LayoutParams(0, -2, 1));
+        }
+        content.addView(values);
+        LinearLayout buttons = new LinearLayout(this);
+        buttons.setPadding(ui.dp(16), ui.dp(10), ui.dp(16), 0);
+        content.addView(buttons);
+        addTripButtons(buttons);
+        behavior.setState(BottomSheetBehavior.STATE_COLLAPSED);
+        layoutForWindow();
+        showTripOnMap();
+    }
+
+    private void addTripButtons(LinearLayout buttons) {
+        buttons.removeAllViews();
+        boolean muted = navigator.muted;
+        buttons.addView(button(muted ? R.drawable.ic_nav_muted : R.drawable.ic_nav_sound,
+                muted ? R.string.maps_nav_unmute : R.string.maps_nav_mute, false, () -> {
+                    navigator.setMuted(!muted);
+                    addTripButtons(buttons);
+                }), weighted(0));
+        View end = button(R.drawable.ic_maps_close, R.string.maps_nav_end, true, navigator::stop);
+        ((GradientDrawable) end.getBackground()).setColor(0xFFFF3B30);
+        buttons.addView(end, weighted(8));
+    }
+
+    /** Draws the trip's route and place, with the steps under the buttons, and follows the arrow. */
+    private void showTripOnMap() {
+        guidedRoute = navigator.route;
+        while (content.getChildCount() > 2) content.removeViewAt(2); // the steps of the route before
+        addSteps(guidedRoute);
+        if (style == null) return;
+        showPin(place);
+        showLine(guidedRoute);
+        startLocation();
+        MapTools.setNavigating(this, map, true);
+        map.getLocationComponent().forceLocationUpdate(navigator.location);
+        setTracking(true);
+    }
+
+    private void endTrip() {
+        guiding = false;
+        guidedRoute = null;
+        banner.setVisibility(View.GONE);
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        if (style != null) {
+            setTracking(false);
+            MapTools.setNavigating(this, map, false);
+            map.setCameraPosition(new CameraPosition.Builder(map.getCameraPosition()).tilt(is3d ? 60 : 0).bearing(0).build());
+        }
+        if (navigator.arrived) {
+            Toast.makeText(this, getString(R.string.maps_arrived, place.name), Toast.LENGTH_LONG).show();
+        }
+        showPlace(place, false);
+    }
+
+    /** What lies over the map on a trip: the arrow stays low, so more of the road ahead shows. */
+    private double[] coveredOnTrip() {
+        int height = mapView.getHeight();
+        if (isWide()) return new double[] { ui.dp(SHEET_WIDTH_DP + 16), height * 0.4, 0, 0 };
+        return new double[] { 0, height * 0.35, 0, peek() };
+    }
+
+    /** A place another app asks for. */
+    private void open(Intent intent) {
+        GeoLink link = Intent.ACTION_VIEW.equals(intent.getAction()) ? GeoLink.parse(intent.getDataString()) : null;
+        if (link == null || navigator.isActive()) return;
+        if (link.query == null) {
+            showPlace(new Place(link.name == null ? getString(R.string.maps_dropped_pin) : link.name, "", link.lat, link.lon,
+                    PlaceKind.OTHER), false);
+        } else {
+            showSearch();
+            search.setText(link.query);
+            cancelSearch.setVisibility(View.VISIBLE);
+            behavior.setState(BottomSheetBehavior.STATE_HALF_EXPANDED);
+        }
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        open(intent);
     }
 
     // ---- Sheet parts ----
@@ -930,48 +1022,6 @@ public final class MapsActivity extends Activity {
         return shape;
     }
 
-    // ---- Favorites and recents ----
-
-    private void remember(Place visited) {
-        List<Place> recents = read(KEY_RECENTS);
-        recents.removeIf(visited::isSame);
-        recents.add(0, visited);
-        write(KEY_RECENTS, recents.subList(0, Math.min(recents.size(), MAX_RECENTS)));
-    }
-
-    private void toggleFavorite(Place which) {
-        List<Place> favorites = read(KEY_FAVORITES);
-        int index = indexOf(favorites, which);
-        if (index >= 0) favorites.remove(index); else favorites.add(0, which);
-        write(KEY_FAVORITES, favorites);
-    }
-
-    private static int indexOf(List<Place> places, Place wanted) {
-        for (int i = 0; i < places.size(); i++) {
-            if (places.get(i).isSame(wanted)) return i;
-        }
-        return -1;
-    }
-
-    private List<Place> read(String key) {
-        List<Place> places = new ArrayList<>();
-        try {
-            JSONArray saved = new JSONArray(prefs.getString(key, "[]"));
-            for (int i = 0; i < saved.length(); i++) places.add(Place.fromJson(saved.getJSONObject(i)));
-        } catch (JSONException ignored) { } // keep what could be read
-        return places;
-    }
-
-    private void write(String key, List<Place> places) {
-        JSONArray saved = new JSONArray();
-        try {
-            for (Place each : places) saved.put(each.toJson());
-        } catch (JSONException e) {
-            return;
-        }
-        prefs.edit().putString(key, saved.toString()).apply();
-    }
-
     private void share() {
         String link = String.format(Locale.ROOT, "https://www.openstreetmap.org/?mlat=%.5f&mlon=%.5f#map=17/%.5f/%.5f",
                 place.lat, place.lon, place.lat, place.lon);
@@ -983,7 +1033,8 @@ public final class MapsActivity extends Activity {
 
     /** From a route to its place, from there to the search, and out. */
     private void handleBack() {
-        if (routing) showPlace(place, false);
+        if (guiding) moveTaskToBack(true); // the trip goes on
+        else if (routing) showPlace(place, false);
         else if (place != null || search.length() > 0 || search.hasFocus()) showSearch();
         else finish();
     }
@@ -1002,6 +1053,8 @@ public final class MapsActivity extends Activity {
     @Override protected void onStart() {
         super.onStart();
         mapView.onStart();
+        navigator.addListener(this);
+        onNavigation();
         if (dark != LunaTheme.isDark(this)) recreate(); // changed in Luna Settings meanwhile
     }
 
@@ -1016,7 +1069,8 @@ public final class MapsActivity extends Activity {
     }
 
     @Override protected void onStop() {
-        if (stopLocating != null) stopLocating.run();
+        navigator.removeListener(this);
+        locator.stop();
         if (map != null && map.getCameraPosition().target != null) {
             CameraPosition at = map.getCameraPosition();
             prefs.edit().putString(KEY_CAMERA, String.format(Locale.ROOT, "%.5f,%.5f,%.2f",

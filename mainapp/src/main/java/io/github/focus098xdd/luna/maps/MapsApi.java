@@ -67,9 +67,11 @@ final class MapsApi {
         load(PHOTON + "reverse?limit=1" + at(lat, lon) + language(), MapsApi::parsePlaces, callback);
     }
 
-    void route(Mode mode, double fromLat, double fromLon, Place to, Callback<Route> callback) {
+    /** {@code bearing} is the direction to set off in, in degrees; NaN for any. */
+    void route(Mode mode, double fromLat, double fromLon, double bearing, Place to, Callback<Route> callback) {
+        String start = Double.isNaN(bearing) ? "" : "&bearings=" + (int) (bearing + 360) % 360 + ",60;";
         load(String.format(Locale.ROOT, "%s%s/route/v1/driving/%.6f,%.6f;%.6f,%.6f?overview=full&geometries=geojson&steps=true",
-                OSRM, mode.server, fromLon, fromLat, to.lon, to.lat), MapsApi::parseRoute, callback);
+                OSRM, mode.server, fromLon, fromLat, to.lon, to.lat) + start, MapsApi::parseRoute, callback);
     }
 
     void close() {
@@ -167,14 +169,17 @@ final class MapsApi {
         JSONObject geometry = route.getJSONObject("geometry");
         JSONArray line = geometry.getJSONArray("coordinates");
         double[] bounds = { 90, 180, -90, -180 };
+        double[][] points = new double[line.length()][];
         for (int i = 0; i < line.length(); i++) {
             double lon = line.getJSONArray(i).getDouble(0);
             double lat = line.getJSONArray(i).getDouble(1);
+            points[i] = new double[] { lat, lon };
             bounds[0] = Math.min(bounds[0], lat);
             bounds[1] = Math.min(bounds[1], lon);
             bounds[2] = Math.max(bounds[2], lat);
             bounds[3] = Math.max(bounds[3], lon);
         }
+        if (points.length < 2) return null; // already there
         List<Route.Step> steps = new ArrayList<>();
         JSONArray legs = route.getJSONArray("legs");
         for (int i = 0; i < legs.length(); i++) {
@@ -184,10 +189,11 @@ final class MapsApi {
                 JSONObject maneuver = part.getJSONObject("maneuver");
                 String road = part.optString("name");
                 steps.add(new Route.Step(stepText(maneuver.optString("type"), maneuver.optString("modifier")),
-                        road.isEmpty() ? part.optString("ref") : road, part.getDouble("distance")));
+                        road.isEmpty() ? part.optString("ref") : road, part.getDouble("distance"),
+                        part.optDouble("duration", 0), maneuver.optInt("exit")));
             }
         }
-        return new Route(route.getDouble("distance"), route.getDouble("duration"), geometry.toString(), bounds, steps);
+        return new Route(route.getDouble("distance"), route.getDouble("duration"), geometry.toString(), points, bounds, steps);
     }
 
     /** The instruction for one of OSRM's maneuvers. */

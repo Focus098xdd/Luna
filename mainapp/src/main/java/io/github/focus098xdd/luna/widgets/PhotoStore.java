@@ -8,6 +8,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.ColorSpace;
 import android.graphics.ImageDecoder;
 import android.graphics.Matrix;
 import android.media.ExifInterface;
@@ -162,7 +163,7 @@ public final class PhotoStore {
         File directory = directory(context);
         if (!directory.exists() && !directory.mkdirs()) return false;
         try {
-            Bitmap bitmap = decode(context, uri);
+            Bitmap bitmap = decode(context, uri, MAX_SIDE);
             File target = widgetPhoto(context, widgetId);
             try (FileOutputStream out = new FileOutputStream(target)) {
                 bitmap.compress(Bitmap.CompressFormat.JPEG, 88, out);
@@ -179,15 +180,16 @@ public final class PhotoStore {
         return new File(directory(context), "widget_" + safeId + ".jpg");
     }
 
-    /** Decodes a picked image upright, scaled so its longest side is at most {@link #MAX_SIDE}. */
-    private static Bitmap decode(Context context, Uri uri) throws IOException {
+    /** Decodes a picked image upright and in sRGB, scaled so its longest side is at most {@code maxSide}. */
+    public static Bitmap decode(Context context, Uri uri, int maxSide) throws IOException {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             ImageDecoder.Source source = ImageDecoder.createSource(context.getContentResolver(), uri);
             return ImageDecoder.decodeBitmap(source, (decoder, info, ignored) -> {
                 Size size = info.getSize();
-                float scale = Math.min(1f, MAX_SIDE / (float) Math.max(size.getWidth(), size.getHeight()));
+                float scale = Math.min(1f, maxSide / (float) Math.max(size.getWidth(), size.getHeight()));
                 decoder.setTargetSize(Math.max(1, Math.round(size.getWidth() * scale)),
                         Math.max(1, Math.round(size.getHeight() * scale)));
+                decoder.setTargetColorSpace(ColorSpace.get(ColorSpace.Named.SRGB));
                 decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE); // so it can be compressed
             });
         }
@@ -207,7 +209,7 @@ public final class PhotoStore {
             BitmapFactory.decodeStream(in, null, options);
         }
         options.inSampleSize = 1;
-        while (Math.max(options.outWidth, options.outHeight) / options.inSampleSize > MAX_SIDE) {
+        while (Math.max(options.outWidth, options.outHeight) / options.inSampleSize > maxSide) {
             options.inSampleSize *= 2;
         }
         options.inJustDecodeBounds = false;

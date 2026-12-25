@@ -51,7 +51,8 @@ internal class EngineTls(private val engine: SSLEngine, private val raw: RawLink
             packet.clear()
             val result = engine.wrap(data, packet) // the packet has room for two records
             check(result.status != Status.BUFFER_OVERFLOW)
-            raw.output.write(packet.array(), 0, packet.position())
+            // Android's TLS may have nothing to say here, and an empty Bluetooth packet makes the other side hang up.
+            if (packet.position() > 0) raw.output.write(packet.array(), 0, packet.position())
             if (result.status == Status.CLOSED) { if (data.hasRemaining()) throw EOFException() else break }
         } while (data.hasRemaining())
         raw.output.flush()

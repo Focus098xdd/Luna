@@ -46,6 +46,7 @@ public final class IosDialog {
     private final int separator;
     private float widthDp = WIDTH_DP;
     private EditText input;
+    private View suggested;
 
     public IosDialog(Context context) {
         this.context = context;
@@ -89,14 +90,14 @@ public final class IosDialog {
         return this;
     }
 
-    /** Adds a text field; {@link #text()} reads it. The keyboard's Done presses the last button. */
+    /** Adds a text field; {@link #text()} reads it. The keyboard's Done presses the suggested button. */
     public IosDialog input(CharSequence hint, CharSequence value, int inputType) {
         input = new EditText(context);
         input.setHint(hint);
         input.setText(value);
         input.setSelectAllOnFocus(true);
+        input.setSingleLine(true); // before the type: it would show a password
         input.setInputType(InputType.TYPE_CLASS_TEXT | inputType);
-        input.setSingleLine(true);
         input.setTextSize(15);
         input.setTextColor(text);
         input.setHintTextColor(ui.secondary);
@@ -106,7 +107,7 @@ public final class IosDialog {
         field.setCornerRadius(ui.dp(8));
         input.setBackground(field);
         input.setOnEditorActionListener((view, action, event) -> {
-            if (!buttons.isEmpty()) buttons.get(buttons.size() - 1).performClick();
+            if (suggested != null) suggested.performClick();
             return true;
         });
         return view(input);
@@ -131,6 +132,7 @@ public final class IosDialog {
             if (action != null) action.run();
         });
         buttons.add(button);
+        if (style == Style.STRONG) suggested = button;
         return this;
     }
 

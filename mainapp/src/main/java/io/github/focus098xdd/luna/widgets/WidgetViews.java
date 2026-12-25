@@ -7,14 +7,9 @@ public final class WidgetViews {
     /** Static factory only. */
     private WidgetViews() { }
 
-    /** A new view for kind in size. */
-    public static WidgetView create(Context context, WidgetCatalog.Kind kind, WidgetCatalog.Size size) {
-        return create(context, kind, size, null);
-    }
-
-    /** A new view for a saved widget, including its stable per-widget identity. */
+    /** A new view for a widget: provider is set for CUSTOM ones, widgetId is null in the gallery. */
     public static WidgetView create(Context context, WidgetCatalog.Kind kind, WidgetCatalog.Size size,
-                                    String widgetId) {
+                                    String provider, String widgetId) {
         switch (kind) {
             case CLOCK:
                 return new ClockWidgetView(context, size);
@@ -26,6 +21,8 @@ public final class WidgetViews {
                 return new WeatherWidgetView(context, size);
             case MUSIC:
                 return new MusicWidgetView(context, size);
+            case CUSTOM:
+                return new CustomWidgetView(context, size, provider, widgetId);
             case PHOTOS:
             default:
                 return new PhotosWidgetView(context, size, widgetId);

@@ -19,7 +19,6 @@ import android.os.Bundle;
 import android.provider.Settings;
 import android.text.InputType;
 import android.text.format.DateUtils;
-import android.util.DisplayMetrics;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -712,10 +711,7 @@ public class SettingsActivity extends Activity {
         }
         Uri uri = data == null ? null : data.getData();
         if (resultCode != RESULT_OK || uri == null) return;
-        DisplayMetrics metrics = getResources().getDisplayMetrics();
-        int width = Math.max(metrics.widthPixels, metrics.heightPixels);
-        int height = Math.min(metrics.widthPixels, metrics.heightPixels);
-        new WallpaperStore(this).importImage(uri, width, height, wallpaper -> {
+        new WallpaperStore(this).importImage(uri, wallpaper -> {
             if (isDestroyed()) return;
             if (wallpaper == null) {
                 Toast.makeText(this, R.string.wallpaper_error, Toast.LENGTH_SHORT).show();

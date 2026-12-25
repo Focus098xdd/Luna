@@ -135,6 +135,8 @@
     <string name="widget_music_description">What\'s playing, with playback controls.</string>
     <string name="widget_photos">Photos</string>
     <string name="widget_photos_description">Pictures you choose, shown in turn.</string>
+    <string name="widget_custom_missing">This widget\'s app\nisn\'t installed.</string>
+    <string name="widget_custom_failed">This widget\nisn\'t working now.</string>
     <string name="widget_this_tablet">This tablet</string>
     <string name="widget_remove">Remove Widget</string>
     <string name="weather_clear">Clear</string>
@@ -318,6 +320,28 @@
     <string name="maps_step_merge">Merge</string>
     <string name="maps_step_roundabout">Take the roundabout</string>
     <string name="maps_step_exit_roundabout">Leave the roundabout</string>
+    <string name="maps_step_roundabout_exit">At the roundabout, take exit %1$d</string>
+    <string name="maps_step_arrive_at">Arrive at %1$s</string>
+    <string name="maps_go">Go</string>
+    <string name="maps_nav_channel">Navigation</string>
+    <string name="maps_nav_end">End</string>
+    <string name="maps_nav_mute">Mute</string>
+    <string name="maps_nav_unmute">Unmute</string>
+    <string name="maps_nav_arrival">Arrival</string>
+    <string name="maps_nav_time">Time</string>
+    <string name="maps_nav_distance">Distance</string>
+    <string name="maps_nav_exact">Turn-by-turn directions need your exact location. Allow it in Android\'s settings.</string>
+    <string name="maps_rerouting">Finding a new route</string>
+    <string name="maps_arrived">You have arrived at %1$s</string>
+    <string name="maps_say_in">In %1$s, %2$s</string>
+    <string name="maps_say_then">%1$s, then %2$s</string>
+    <string name="maps_say_continue">Continue for %1$s</string>
+    <string name="maps_say_meters">%1$d meters</string>
+    <string name="maps_say_kilometer">1 kilometer</string>
+    <string name="maps_say_kilometers">%1$s kilometers</string>
+    <string name="maps_car_empty">Tap the search to find a place. Your favorites and recent places appear here.</string>
+    <string name="maps_car_permission">LunaMaps needs your exact location to show where you are and to guide you.</string>
+    <string name="maps_car_allow">Allow on Phone</string>
     <string name="link_self">This Device</string>
     <string name="link_devices">Linked devices</string>
     <string name="link_more">More</string>
@@ -419,4 +443,110 @@
     <string name="folder_rename">Rename Folder</string>
     <string name="folder_remove">Remove Folder</string>
     <string name="folder_take_out">Remove from Folder</string>
+
+    <!-- LunaLight -->
+    <string name="settings_ok">OK</string>
+    <string name="light_app">LunaLight</string>
+    <string name="light_empty">No photos yet.\nTap + to add some. LunaLight never changes the originals.</string>
+    <string name="light_add">Add photos</string>
+    <string name="light_photo">Photo %1$d</string>
+    <string name="light_remove">Remove</string>
+    <string name="light_remove_title">Remove from LunaLight?</string>
+    <string name="light_remove_text">Its edits are deleted. The photo itself stays on your device.</string>
+    <string name="light_opening">Opening…</string>
+    <string name="light_saving">Saving…</string>
+    <string name="light_saved">Saved to Pictures/LunaLight</string>
+    <string name="light_error_open">This photo can\'t be opened. It may have been moved or deleted.</string>
+    <string name="light_error_save">Couldn\'t save</string>
+    <string name="light_back">Back</string>
+    <string name="light_undo">Undo</string>
+    <string name="light_redo">Redo</string>
+    <string name="light_save">Save a copy</string>
+    <string name="light_presets">Presets</string>
+    <string name="light_crop">Crop</string>
+    <string name="light_edit">Edit</string>
+    <string name="light_masks">Masking</string>
+    <string name="light_auto">Auto</string>
+    <string name="light_light">Light</string>
+    <string name="light_color">Color</string>
+    <string name="light_effects">Effects</string>
+    <string name="light_detail">Detail</string>
+    <string name="light_exposure">Exposure</string>
+    <string name="light_contrast">Contrast</string>
+    <string name="light_highlights">Highlights</string>
+    <string name="light_shadows">Shadows</string>
+    <string name="light_whites">Whites</string>
+    <string name="light_blacks">Blacks</string>
+    <string name="light_temp">Temp</string>
+    <string name="light_tint">Tint</string>
+    <string name="light_vibrance">Vibrance</string>
+    <string name="light_saturation">Saturation</string>
+    <string name="light_texture">Texture</string>
+    <string name="light_clarity">Clarity</string>
+    <string name="light_dehaze">Dehaze</string>
+    <string name="light_vignette">Vignette</string>
+    <string name="light_grain">Grain</string>
+    <string name="light_sharpen">Sharpening</string>
+    <string name="light_noise">Noise Reduction</string>
+    <string-array name="light_presets">
+        <item>None</item>
+        <item>Vivid</item>
+        <item>Warm</item>
+        <item>Cool</item>
+        <item>Golden Hour</item>
+        <item>Cinematic</item>
+        <item>Moody</item>
+        <item>Matte</item>
+        <item>Faded Film</item>
+        <item>Soft</item>
+        <item>B&amp;W</item>
+        <item>B&amp;W Punch</item>
+    </string-array>
+    <string name="light_straighten">Straighten</string>
+    <string name="light_rotate">Rotate</string>
+    <string name="light_flip">Flip</string>
+    <string name="light_reset">Reset</string>
+    <string name="light_crop_free">Free</string>
+    <string name="light_crop_original">Original</string>
+    <string name="light_object">Object</string>
+    <string name="light_describe">Describe</string>
+    <string name="light_object_name">Object %1$d</string>
+    <string name="light_object_hint">Tap the thing you want to select. Tap more of it to add, or choose Remove and tap what shouldn\'t be selected.</string>
+    <string name="light_tap_add">Add</string>
+    <string name="light_tap_remove">Remove</string>
+    <string name="light_tap_undo">Undo Tap</string>
+    <string name="light_done">Done</string>
+    <string name="light_select">Select</string>
+    <string name="light_describe_text">Type what to select, in English. Everything in the photo that matches is selected.</string>
+    <string name="light_describe_hint">sky, red car, person…</string>
+    <string name="light_not_found">No “%1$s” found in this photo</string>
+    <string name="light_masks_none">Select a part of the photo and edit only that: tap an object, or describe it in words.</string>
+    <string name="light_masks_note">Tap a mask to edit it.</string>
+    <string name="light_masks_all">All masks</string>
+    <string name="light_masks_full">A photo can have up to %1$d masks</string>
+    <string name="light_mask_delete">Delete mask</string>
+    <string name="light_invert">Invert</string>
+    <string name="light_delete">Delete</string>
+    <string name="light_sam_title">SAM 3</string>
+    <string name="light_sam_text">Selecting uses SAM 3, an AI model by Meta. It runs on this device and your photos are never uploaded.\n\nIt has to be downloaded once from Hugging Face: %1$d MB. By downloading it you accept Meta\'s SAM License.\n\nYour Hugging Face token is optional, and a read-only one is enough. With it, LunaLight fetches anything missing by itself on Wi-Fi.</string>
+    <string name="light_sam_token_hint">Hugging Face token (hf_…)</string>
+    <string name="light_sam_token_get">Get a token</string>
+    <string name="light_sam_token_refused">This token doesn\'t work. Check it, or leave it empty.</string>
+    <string name="light_sam_download">Accept and Download</string>
+    <string name="light_sam_license">Read the License</string>
+    <string name="light_sam_downloading">Downloading SAM 3</string>
+    <string name="light_sam_progress">%1$d%%, keep LunaLight open</string>
+    <string name="light_sam_failed">Download stopped</string>
+    <string name="light_sam_failed_text">Check the connection and the free storage. It goes on where it stopped.</string>
+    <string name="light_sam_again">Try Again</string>
+    <string name="light_sam_32bit">SAM 3 needs a device with 64-bit Android.</string>
+    <string name="light_sam_memory">Little free memory</string>
+    <string name="light_sam_memory_text">SAM 3 needs about 1.6 GB of free memory. If it runs out, Android closes LunaLight; your edits are saved. Closing other apps helps.</string>
+    <string name="light_sam_anyway">Try Anyway</string>
+    <string name="light_sam_looking">SAM 3 is looking at the photo. This can take half a minute.</string>
+    <string name="light_sam_searching">Searching…</string>
+    <string name="light_sam_error">SAM 3 stopped</string>
+    <string name="light_sam_error_text">It couldn\'t work on this photo, most likely for lack of memory. Close other apps and try again.</string>
+    <string name="light_sam_delete">Delete SAM 3 from this device</string>
+    <string name="light_sam_delete_text">Frees its storage and forgets your Hugging Face token. The masks you made stay; making new ones downloads it again.</string>
 </resources>

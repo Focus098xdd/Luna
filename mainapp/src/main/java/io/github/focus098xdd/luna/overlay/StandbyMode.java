@@ -104,7 +104,7 @@ public final class StandbyMode {
 
     /** Re-evaluates the trigger after a display rotation or a settings change. */
     public void refreshState() {
-        boolean show = isEnabled(service) && isCharging() && isLandscape() && isKeyguardLocked();
+        boolean show = isEnabled(service) && isLandscape() && isCharging() && isKeyguardLocked();
         if (show) showOverlay(); else removeOverlay();
         if (show) updateContent();
     }

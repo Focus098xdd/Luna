@@ -205,10 +205,10 @@ public final class HomeScreenController {
     }
 
     /** Puts a new widget in the first free space big enough (a new page if need be) and shows it. */
-    public void addWidget(WidgetCatalog.Kind kind, WidgetCatalog.Size size) {
+    public void addWidget(WidgetCatalog.Kind kind, WidgetCatalog.Size size, String provider) {
         int slot = WidgetPlacement.findSlot(occupied(null), size.columns, size.rows);
         List<PlacedWidget> updated = new ArrayList<>(widgets);
-        updated.add(new PlacedWidget(kind, size, slot));
+        updated.add(new PlacedWidget(kind, size, slot, provider));
         layout.saveWidgets(updated);
         reloadHome(slot / AppGridPager.PAGE_SIZE);
     }
@@ -244,7 +244,7 @@ public final class HomeScreenController {
         widgetSlots.clear();
         for (PlacedWidget widget : widgets) {
             for (int slot : widget.slots()) widgetSlots.add(slot);
-            WidgetView view = WidgetViews.create(activity, widget.kind, widget.size, widget.id);
+            WidgetView view = WidgetViews.create(activity, widget.kind, widget.size, widget.provider, widget.id);
             if (editor != null) editor.attachWidget(view, widget);
             int[] size = widgetSpanPx(widget);
             pager.addSpanView(view, widget.slot, widget.size.columns, widget.size.rows,

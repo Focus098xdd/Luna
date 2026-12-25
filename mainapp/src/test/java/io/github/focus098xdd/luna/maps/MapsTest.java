@@ -44,12 +44,15 @@ public class MapsTest {
         String routes = "\"routes\":[{\"distance\":1500,\"duration\":300,"
                 + "\"geometry\":{\"type\":\"LineString\",\"coordinates\":[[10,50],[11,49],[10.5,51]]},"
                 + "\"legs\":[{\"steps\":["
-                + "{\"maneuver\":{\"type\":\"depart\"},\"name\":\"\",\"ref\":\"B 1\",\"distance\":1500},"
+                + "{\"maneuver\":{\"type\":\"rotary\",\"exit\":2},\"name\":\"\",\"ref\":\"B 1\",\"distance\":1500,\"duration\":300},"
                 + "{\"maneuver\":{\"type\":\"arrive\",\"modifier\":\"left\"},\"name\":\"X\",\"distance\":0}]}]}]}";
         Route route = MapsApi.parseRoute("{\"waypoints\":[{\"distance\":12},{\"distance\":0}]," + routes);
         assertNull(MapsApi.parseRoute("{\"waypoints\":[{\"distance\":8000000},{\"distance\":0}]," + routes));
         assertArrayEquals(new double[] { 49, 10, 51, 11 }, route.bounds, 0);
         assertEquals("B 1", route.steps.get(0).road);
+        assertEquals(2, route.steps.get(0).exit);
+        assertEquals(300, route.steps.get(0).seconds, 0);
+        assertArrayEquals(new double[] { 49, 11 }, route.points[1], 0);
         assertEquals(R.string.maps_step_arrive, route.steps.get(1).textRes);
     }
 

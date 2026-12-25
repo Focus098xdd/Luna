@@ -97,7 +97,9 @@ internal class LinkBluetooth(private val context: Context, private val id: Strin
             val advertiser = adapter?.bluetoothLeAdvertiser ?: return
             advertiser.stopAdvertising(announcement)
             advertiser.startAdvertising(
-                AdvertiseSettings.Builder().setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_LOW_POWER).setConnectable(true).build(),
+                // Low power (once a second) is too rare: a Galaxy Tab S6 Lite on Wi-Fi hears about one in ten and found nobody.
+                AdvertiseSettings.Builder().setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_BALANCED)
+                    .setTxPowerLevel(AdvertiseSettings.ADVERTISE_TX_POWER_HIGH).setConnectable(true).build(),
                 AdvertiseData.Builder().addServiceData(SERVICE, bluetoothTag(id, now) + byteArrayOf((psm shr 8).toByte(), psm.toByte())).build(),
                 announcement)
         }.onFailure { Log.w(TAG, "Not announced over Bluetooth", it) }
@@ -148,7 +150,7 @@ internal class LinkBluetooth(private val context: Context, private val id: Strin
 
     companion object {
         private const val TAG = "LunaLink"
-        private const val SEARCH_SECONDS = 8L
+        private const val SEARCH_SECONDS = 15L
         private val SERVICE = ParcelUuid.fromString("7f3c9a52-1d64-4a7e-9b0d-6c756e614c4b")
 
         /** What the user still has to allow for the Bluetooth fallback; empty where it can't work. */

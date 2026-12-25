@@ -22,6 +22,8 @@ android {
     buildTypes {
         release {
             minifyEnabled = false // Luna Auto starts classes by name through app_process
+            // The same key as debug, so it updates the installs there are. Android runs it faster: it isn't debuggable.
+            signingConfig = signingConfigs.debug
         }
     }
 
@@ -35,6 +37,8 @@ android {
     }
 
     packaging {
+        // SAM 3 needs more memory than a 32-bit app can have
+        jniLibs.excludes += ['lib/armeabi-v7a/libonnxruntime*.so']
         resources.excludes += ['META-INF/*.kotlin_module', 'META-INF/versions/**']
     }
 
@@ -52,10 +56,14 @@ dependencies {
     implementation project(':module:dynamicisland')
     // Luna Auto (module/auto) is off until its rework; how to turn it on again: module/auto/README.md
     implementation project(':module:apple')
+    implementation project(':module:widget')
 
     implementation libs.appcompat
     implementation libs.material
     implementation libs.maplibre // LunaMaps
+    implementation libs.androidx.car.app // LunaMaps on Android Auto
+    implementation libs.androidx.car.app.projected
+    implementation libs.onnxruntime // LunaLight's object selection (SAM 3)
     implementation libs.shizuku.api
     implementation libs.shizuku.provider
     testImplementation libs.junit

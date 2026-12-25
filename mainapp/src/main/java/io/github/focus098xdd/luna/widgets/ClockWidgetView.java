@@ -32,6 +32,12 @@ final class ClockWidgetView extends WidgetView {
     private String weekdayText;
     private String timeText;
     private String dateText;
+    /** The minute marks and the five-minute ones, as lines for a face at markX, markY of markRadius. */
+    private final float[] minuteMarks = new float[48 * 4];
+    private final float[] hourMarks = new float[12 * 4];
+    private float markX;
+    private float markY;
+    private float markRadius;
 
     /** A clock of the given size. */
     ClockWidgetView(Context context, WidgetCatalog.Size size) {
@@ -41,9 +47,9 @@ final class ClockWidgetView extends WidgetView {
         inkColor = context.getColor(R.color.widget_clock_ink);
     }
 
-    /** Redraws often enough for the second hand to sweep. */
+    /** The second hand sweeps in small steps, like a mechanical watch: every step redraws the home screen. */
     @Override long tickInterval() {
-        return 50;
+        return 100;
     }
 
     /** Draws the card, the face and (medium / large) the date text. */
@@ -101,18 +107,15 @@ final class ClockWidgetView extends WidgetView {
         canvas.drawCircle(cx, cy, radius, paint);
 
         // Minute marks, heavier every five minutes.
-        for (int mark = 0; mark < 60; mark++) {
-            boolean hour = mark % 5 == 0;
-            double angle = Math.toRadians(mark * 6);
-            float sin = (float) Math.sin(angle);
-            float cos = (float) Math.cos(angle);
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeCap(Paint.Cap.BUTT);
-            paint.setStrokeWidth(radius * (hour ? 0.016f : 0.008f));
-            paint.setColor(withAlpha(inkColor, hour ? 0xFF : 0x70));
-            canvas.drawLine(cx + sin * radius * 0.90f, cy - cos * radius * 0.90f,
-                    cx + sin * radius * 0.96f, cy - cos * radius * 0.96f, paint);
-        }
+        placeMarks(cx, cy, radius);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeCap(Paint.Cap.BUTT);
+        paint.setStrokeWidth(radius * 0.008f);
+        paint.setColor(withAlpha(inkColor, 0x70));
+        canvas.drawLines(minuteMarks, paint);
+        paint.setStrokeWidth(radius * 0.016f);
+        paint.setColor(withAlpha(inkColor, 0xFF));
+        canvas.drawLines(hourMarks, paint);
 
         // Numerals.
         font(0, inkColor, true, Paint.Align.CENTER);
@@ -144,6 +147,28 @@ final class ClockWidgetView extends WidgetView {
         canvas.drawCircle(cx, cy, radius * 0.035f, paint);
         fill(faceColor);
         canvas.drawCircle(cx, cy, radius * 0.014f, paint);
+    }
+
+    /** Works out where the marks are, when the face has moved or changed size. */
+    private void placeMarks(float cx, float cy, float radius) {
+        if (cx == markX && cy == markY && radius == markRadius) return;
+        markX = cx;
+        markY = cy;
+        markRadius = radius;
+        int minutes = 0;
+        int hours = 0;
+        for (int mark = 0; mark < 60; mark++) {
+            double angle = Math.toRadians(mark * 6);
+            float sin = (float) Math.sin(angle) * radius;
+            float cos = (float) Math.cos(angle) * radius;
+            boolean hour = mark % 5 == 0;
+            float[] lines = hour ? hourMarks : minuteMarks;
+            int at = hour ? 4 * hours++ : 4 * minutes++;
+            lines[at] = cx + sin * 0.90f;
+            lines[at + 1] = cy - cos * 0.90f;
+            lines[at + 2] = cx + sin * 0.96f;
+            lines[at + 3] = cy - cos * 0.96f;
+        }
     }
 
     /** An hour / minute hand: a thin stem from the centre, then a thick rounded bar. */

@@ -1,0 +1,127 @@
+package io.github.focus098xdd.luna.maps;
+
+import android.annotation.SuppressLint;
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+
+import org.maplibre.android.camera.CameraUpdate;
+import org.maplibre.android.camera.CameraUpdateFactory;
+import org.maplibre.android.geometry.LatLngBounds;
+import org.maplibre.android.location.LocationComponent;
+import org.maplibre.android.location.LocationComponentActivationOptions;
+import org.maplibre.android.location.OnLocationCameraTransitionListener;
+import org.maplibre.android.location.engine.LocationEngineDefault;
+import org.maplibre.android.location.modes.CameraMode;
+import org.maplibre.android.location.modes.RenderMode;
+import org.maplibre.android.maps.MapLibreMap;
+import org.maplibre.android.maps.Style;
+import org.maplibre.android.style.sources.GeoJsonSource;
+import org.maplibre.geojson.Feature;
+import org.maplibre.geojson.FeatureCollection;
+import org.maplibre.geojson.Point;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.Locale;
+
+/** What the phone's map and the car's have in common. */
+final class MapTools {
+    private static final String NO_FEATURES = "{\"type\":\"FeatureCollection\",\"features\":[]}";
+
+    private MapTools() { }
+
+    private static int dp(Context context, float dp) {
+        return Math.round(dp * context.getResources().getDisplayMetrics().density);
+    }
+
+    /** LunaMaps' look with its place symbols, for the density of {@code context}'s display. */
+    static Style.Builder style(Context context, boolean dark) {
+        Style.Builder builder = new Style.Builder()
+                .fromJson(MapStyle.fill(readStyle(context), dark, Locale.getDefault().getLanguage()));
+        for (PlaceKind kind : PlaceKind.values()) builder.withImage(MapStyle.image(kind), kind.badge(dp(context, 20)));
+        return builder.withImage("shield", shield(context));
+    }
+
+    private static String readStyle(Context context) {
+        try (InputStream in = context.getAssets().open("maps/style.json")) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buffer = new byte[16 * 1024];
+            int read;
+            while ((read = in.read(buffer)) > 0) out.write(buffer, 0, read);
+            return out.toString("UTF-8");
+        } catch (IOException e) {
+            throw new IllegalStateException("LunaMaps' style is missing from the app", e);
+        }
+    }
+
+    /** The background of road numbers. */
+    private static Bitmap shield(Context context) {
+        int size = dp(context, 12);
+        Bitmap bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        paint.setColor(0xFF4B6A9B);
+        new Canvas(bitmap).drawRoundRect(0, 0, size, size, dp(context, 4), dp(context, 4), paint);
+        return bitmap;
+    }
+
+    /** Marks a place; null takes the mark away. */
+    static void showPin(Context context, Style style, Place at) {
+        GeoJsonSource source = style == null ? null : style.getSourceAs("pin");
+        if (source == null) return;
+        if (at == null) {
+            source.setGeoJson(NO_FEATURES);
+            return;
+        }
+        style.addImage("pin", at.kind.pin(dp(context, 44)));
+        source.setGeoJson(FeatureCollection.fromFeature(Feature.fromGeometry(Point.fromLngLat(at.lon, at.lat))));
+    }
+
+    /** Draws a route; null takes it away. */
+    static void showRoute(Style style, Route route) {
+        GeoJsonSource source = style == null ? null : style.getSourceAs("route");
+        if (source == null) return;
+        source.setGeoJson(route == null ? NO_FEATURES
+                : "{\"type\":\"Feature\",\"properties\":{},\"geometry\":" + route.geometry + "}");
+    }
+
+    /** Fits a route between these edges, in pixels. Throws if the map is already exactly there. */
+    static CameraUpdate fit(Route route, int left, int top, int right, int bottom) {
+        return CameraUpdateFactory.newLatLngBounds(LatLngBounds.from(route.bounds[2], route.bounds[3], route.bounds[0],
+                route.bounds[1]), left, top, right, bottom);
+    }
+
+    /** Shows the blue dot, which looks for the position by itself. */
+    @SuppressLint("MissingPermission") // callers check Locator.isAllowed
+    static void showDot(Context context, MapLibreMap map, Style style) {
+        LocationComponent dot = map.getLocationComponent();
+        if (!dot.isLocationComponentActivated()) {
+            dot.activateLocationComponent(LocationComponentActivationOptions.builder(context, style).build());
+        }
+        dot.setLocationComponentEnabled(true);
+        dot.setRenderMode(RenderMode.COMPASS);
+    }
+
+    /** Hands the dot over to the navigator (an arrow on the route), or back. */
+    @SuppressLint("MissingPermission")
+    static void setNavigating(Context context, MapLibreMap map, boolean on) {
+        LocationComponent dot = map.getLocationComponent();
+        dot.setLocationEngine(on ? null : LocationEngineDefault.INSTANCE.getDefaultLocationEngine(context));
+        dot.setRenderMode(on ? RenderMode.GPS : RenderMode.COMPASS);
+    }
+
+    /** Looks ahead along the road from behind the arrow; {@code covered} is what lies over the map: left, top, right, bottom. */
+    @SuppressLint("MissingPermission")
+    static void follow(MapLibreMap map, double[] covered) {
+        LocationComponent dot = map.getLocationComponent();
+        dot.setCameraMode(CameraMode.TRACKING_GPS, 700, 16.8, null, 50.0, new OnLocationCameraTransitionListener() {
+            @Override public void onLocationCameraTransitionFinished(int mode) {
+                dot.paddingWhileTracking(covered); // ignored during the transition
+            }
+
+            @Override public void onLocationCameraTransitionCanceled(int mode) { }
+        });
+    }
+}

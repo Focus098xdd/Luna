@@ -3,6 +3,13 @@
     xmlns:tools="http://schemas.android.com/tools">
     <!-- LunaMaps: the blue dot and directions, asked for when first used. -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- LunaMaps' turn-by-turn directions: the trip goes on, as a notification, while another app is open. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- LunaMaps on Android Auto: directions, and drawing its own map. -->
+    <uses-permission android:name="androidx.car.app.NAVIGATION_TEMPLATES" />
+    <uses-permission android:name="androidx.car.app.ACCESS_SURFACE" />
     <!-- LunaCalendar, asked for when it first opens. -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />
     <uses-permission android:name="android.permission.WRITE_CALENDAR" />
@@ -36,6 +43,14 @@
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <!-- Widgets from other apps (module/widget). -->
+        <intent>
+            <action android:name="io.github.focus098xdd.luna.action.WIDGET" />
+        </intent>
+        <!-- LunaMaps speaks directions. -->
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
         </intent>
     </queries>
 
@@ -104,7 +119,36 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="geo" />
+            </intent-filter>
         </activity>
+        <service
+            android:name=".maps.NavigationService"
+            android:exported="false"
+            android:foregroundServiceType="location"
+            android:process=":maps" />
+        <!-- LunaMaps in the car. Exported for Android Auto; CarMapsService checks which app connects. -->
+        <service
+            android:name=".maps.CarMapsService"
+            android:exported="true"
+            android:icon="@drawable/ic_maps_app"
+            android:label="@string/maps_app"
+            android:process=":maps">
+            <intent-filter>
+                <action android:name="androidx.car.app.CarAppService" />
+                <category android:name="androidx.car.app.category.NAVIGATION" />
+            </intent-filter>
+        </service>
+        <meta-data
+            android:name="com.google.android.gms.car.application"
+            android:resource="@xml/automotive_app_desc" />
+        <meta-data
+            android:name="androidx.car.app.minCarApiLevel"
+            android:value="7" />
 
         <!-- LunaCalendar: Android's own events, with its own icon and task. -->
         <activity
@@ -120,6 +164,29 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- LunaLight: a photo editor in its own process, because selecting objects takes over 1 GB of memory. -->
+        <activity
+            android:name=".light.LightActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden"
+            android:exported="true"
+            android:icon="@drawable/ic_light_app"
+            android:label="@string/light_app"
+            android:launchMode="singleTask"
+            android:process=":light"
+            android:taskAffinity="io.github.focus098xdd.luna.light">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name=".light.EditActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden"
+            android:exported="false"
+            android:label="@string/light_app"
+            android:process=":light"
+            android:taskAffinity="io.github.focus098xdd.luna.light" />
 
         <!-- LunaLink: links Luna devices (module/link). In the home process, where the link runs. -->
         <activity

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application
+        android:allowBackup="true"
+        android:icon="@drawable/ic_water"
+        android:label="@string/water">
+
+        <!-- The label, description and icon are what Luna's widget gallery shows. -->
+        <provider
+            android:name=".WaterWidget"
+            android:authorities="${applicationId}.water"
+            android:description="@string/water_description"
+            android:exported="true"
+            android:icon="@drawable/ic_water"
+            android:label="@string/water">
+            <intent-filter>
+                <action android:name="io.github.focus098xdd.luna.action.WIDGET" />
+            </intent-filter>
+            <meta-data
+                android:name="io.github.focus098xdd.luna.widget.sizes"
+                android:value="small,medium" />
+        </provider>
+    </application>
+</manifest>

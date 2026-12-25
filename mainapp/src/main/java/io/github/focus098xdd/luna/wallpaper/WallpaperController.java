@@ -10,7 +10,6 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.ext.SdkExtensions;
 import android.provider.MediaStore;
-import android.util.DisplayMetrics;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.widget.ImageView;
@@ -92,10 +91,7 @@ public final class WallpaperController {
         Uri uri = data == null ? null : data.getData();
         if (resultCode != Activity.RESULT_OK || uri == null) return true;
 
-        DisplayMetrics metrics = activity.getResources().getDisplayMetrics();
-        int width = Math.max(metrics.widthPixels, metrics.heightPixels);
-        int height = Math.min(metrics.widthPixels, metrics.heightPixels);
-        store.importImage(uri, width, height, wallpaper -> {
+        store.importImage(uri, wallpaper -> {
             if (wallpaper == null) {
                 Toast.makeText(activity, R.string.wallpaper_error, Toast.LENGTH_SHORT).show();
             } else {
@@ -132,6 +128,10 @@ public final class WallpaperController {
     /** Liquid Glass samples the wallpaper where the home wallpaper view shows it (after layout). */
     private void updateGlassBackdrop(Bitmap wallpaper) {
         if (!LiquidGlass.isSupported()) return;
+        if (!LiquidGlass.isEnabled(activity)) {
+            LiquidGlass.clear();
+            return;
+        }
         View frame = (View) homeWallpaper.getParent();
         frame.post(() -> {
             if (activity.isDestroyed()) return;

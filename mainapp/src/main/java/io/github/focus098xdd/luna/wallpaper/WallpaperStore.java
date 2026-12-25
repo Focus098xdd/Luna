@@ -11,9 +11,12 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.DisplayMetrics;
 import android.util.Log;
 import android.util.Size;
 import androidx.annotation.RequiresApi;
+
+import io.github.focus098xdd.luna.ui.DesignScale;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -91,22 +94,21 @@ public final class WallpaperStore {
         executor.execute(() -> {
             Bitmap wallpaper = null;
             try {
-                if (file.exists()) wallpaper = BitmapFactory.decodeFile(file.getPath());
-            } catch (OutOfMemoryError error) {
-                Log.w(TAG, "Saved wallpaper too large to load", error);
+                // Older versions saved it up to twice as large as a phone shows it.
+                if (file.exists()) wallpaper = decode(Uri.fromFile(file));
+            } catch (IOException | RuntimeException | OutOfMemoryError error) {
+                Log.w(TAG, "Can't load the saved wallpaper", error);
             }
             deliver(callback, wallpaper);
         });
     }
 
-    /** Decodes {@code uri} scaled to cover a {@code width} x {@code height} screen, then saves it. */
-    public void importImage(Uri uri, int width, int height, Callback callback) {
+    /** Decodes {@code uri} scaled to cover the screen, then saves it. */
+    public void importImage(Uri uri, Callback callback) {
         executor.execute(() -> {
             Bitmap wallpaper = null;
             try {
-                wallpaper = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
-                        ? decode(uri, width, height)
-                        : decodeLegacy(uri, width, height);
+                wallpaper = decode(uri);
                 save(wallpaper);
                 addCurrentToRecent();
             } catch (IOException | RuntimeException | OutOfMemoryError error) {
@@ -215,9 +217,20 @@ public final class WallpaperStore {
         }
     }
 
-    /** Decodes a picked image, rotated upright and scaled down to cover width x height. */
+    /** Decodes an image, upright and scaled down to cover the screen the way Luna is held. */
+    private Bitmap decode(Uri uri) throws IOException {
+        DisplayMetrics metrics = appContext.getResources().getDisplayMetrics();
+        int longSide = Math.max(metrics.widthPixels, metrics.heightPixels);
+        int shortSide = Math.min(metrics.widthPixels, metrics.heightPixels);
+        boolean phone = DesignScale.isPhoneScreen(appContext);
+        int width = phone ? shortSide : longSide;
+        int height = phone ? longSide : shortSide;
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+                ? decodeNew(uri, width, height) : decodeLegacy(uri, width, height);
+    }
+
     @RequiresApi(Build.VERSION_CODES.P) // decodeLegacy handles older versions
-    private Bitmap decode(Uri uri, int width, int height) throws IOException {
+    private Bitmap decodeNew(Uri uri, int width, int height) throws IOException {
         ImageDecoder.Source source = ImageDecoder.createSource(appContext.getContentResolver(), uri);
         return ImageDecoder.decodeBitmap(source, (decoder, info, ignored) -> {
             Size size = info.getSize();

@@ -35,8 +35,6 @@ public final class LiquidGlass {
     private static final String KEY_ENABLED = "enabled";
     /** Width of a backdrop bitmap; small keeps the blur cheap and soft. */
     private static final int BACKDROP_WIDTH = 320;
-    /** Width of the sharp wallpaper copy (clear glass refracts it, so it needs detail). */
-    private static final int SHARP_WIDTH = 1024;
     private static final int BLUR_RADIUS = 5;
     private static final int BLUR_PASSES = 3;
 
@@ -150,13 +148,20 @@ public final class LiquidGlass {
     public static void setWallpaper(Bitmap wallpaper, int fallbackColor, int screenLeft, int screenTop,
                              int width, int height) {
         if (width <= 0 || height <= 0) return;
-        fillWallpaper(WALLPAPER, wallpaper, fallbackColor, SHARP_WIDTH, false, screenLeft, screenTop, width, height);
-        fillWallpaper(WALLPAPER_BLURRED, wallpaper, fallbackColor, BACKDROP_WIDTH, true,
+        fillWallpaper(WALLPAPER, wallpaper, fallbackColor, false, screenLeft, screenTop, width, height);
+        fillWallpaper(WALLPAPER_BLURRED, wallpaper, fallbackColor, true,
                 screenLeft, screenTop, width, height);
     }
 
-    /** Scales the wallpaper to maxWidth (blurred or not) into backdrop, mapped like centerCrop. */
-    private static void fillWallpaper(Backdrop backdrop, Bitmap wallpaper, int fallbackColor, int maxWidth,
+    /** Lets go of the pictures, for when glass is switched off. */
+    public static void clear() {
+        WALLPAPER.set(null);
+        WALLPAPER_BLURRED.set(null);
+        HOME_SNAPSHOT.set(null);
+    }
+
+    /** Puts the wallpaper itself, or a small blurred copy, into backdrop, mapped like centerCrop. */
+    private static void fillWallpaper(Backdrop backdrop, Bitmap wallpaper, int fallbackColor,
                                       boolean blurred, int screenLeft, int screenTop, int width, int height) {
         if (wallpaper == null) {
             Bitmap flat = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888);
@@ -167,18 +172,21 @@ public final class LiquidGlass {
             return;
         }
         float crop = Math.max(width / (float) wallpaper.getWidth(), height / (float) wallpaper.getHeight());
-        int smallWidth = Math.min(maxWidth, wallpaper.getWidth());
-        int smallHeight = Math.max(1, Math.round(wallpaper.getHeight() * smallWidth / (float) wallpaper.getWidth()));
-        Bitmap small = Bitmap.createBitmap(smallWidth, smallHeight, Bitmap.Config.ARGB_8888);
-        Canvas canvas = new Canvas(small);
-        canvas.scale(smallWidth / (float) wallpaper.getWidth(), smallHeight / (float) wallpaper.getHeight());
-        canvas.drawBitmap(wallpaper, 0, 0, new Paint(Paint.FILTER_BITMAP_FLAG));
-        if (blurred) blur(small);
-        float toWallpaper = wallpaper.getWidth() / (float) smallWidth;
+        Bitmap picture = wallpaper;
+        if (blurred) {
+            int smallWidth = Math.min(BACKDROP_WIDTH, wallpaper.getWidth());
+            int smallHeight = Math.max(1, Math.round(wallpaper.getHeight() * smallWidth / (float) wallpaper.getWidth()));
+            picture = Bitmap.createBitmap(smallWidth, smallHeight, Bitmap.Config.ARGB_8888);
+            Canvas canvas = new Canvas(picture);
+            canvas.scale(smallWidth / (float) wallpaper.getWidth(), smallHeight / (float) wallpaper.getHeight());
+            canvas.drawBitmap(wallpaper, 0, 0, new Paint(Paint.FILTER_BITMAP_FLAG));
+            blur(picture);
+        }
+        float toWallpaper = wallpaper.getWidth() / (float) picture.getWidth();
         backdrop.matrix.setScale(toWallpaper * crop, toWallpaper * crop);
         backdrop.matrix.postTranslate(screenLeft + (width - wallpaper.getWidth() * crop) / 2f,
                 screenTop + (height - wallpaper.getHeight() * crop) / 2f);
-        backdrop.set(small);
+        backdrop.set(picture);
     }
 
     /**

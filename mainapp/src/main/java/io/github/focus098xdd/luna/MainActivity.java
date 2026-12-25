@@ -145,9 +145,9 @@ public class MainActivity extends Activity {
         setContentView(root);
         requestBluetoothStatusPermission();
         widgetGallery = new WidgetGalleryController(this, (ViewGroup) root, root.findViewById(R.id.home_content),
-                scale, (kind, size) -> {
+                scale, (kind, size, provider) -> {
                     homeEdit.exitEditMode();
-                    homeScreen.addWidget(kind, size);
+                    homeScreen.addWidget(kind, size, provider);
                 });
 
         // GestureDetector only reports a long press if the finger stays put, so swipes never trigger it.

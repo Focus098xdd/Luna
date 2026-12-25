@@ -126,6 +126,7 @@ internal object ScreenShare {
             }
             val output = DataOutputStream(connection.output.buffered(64 * 1024))
             val jpeg = ByteArrayOutputStream()
+            var padded: Bitmap? = null // kept: a new one for every picture is megabytes a second
             while (true) {
                 val changed = ready.tryAcquire(QUIET_SECONDS, TimeUnit.SECONDS)
                 if (ended.get()) return
@@ -143,9 +144,13 @@ internal object ScreenShare {
                 jpeg.reset()
                 if (changed) reader.acquireLatestImage()?.use { image ->
                     val plane = image.planes[0]
-                    val padded = Bitmap.createBitmap(plane.rowStride / plane.pixelStride, image.height, Bitmap.Config.ARGB_8888)
-                    padded.copyPixelsFromBuffer(plane.buffer)
-                    Bitmap.createBitmap(padded, 0, 0, image.width, image.height).compress(Bitmap.CompressFormat.JPEG, QUALITY, jpeg)
+                    val stride = plane.rowStride / plane.pixelStride
+                    val whole = padded?.takeIf { it.width == stride && it.height == image.height }
+                        ?: Bitmap.createBitmap(stride, image.height, Bitmap.Config.ARGB_8888).also { padded = it }
+                    whole.copyPixelsFromBuffer(plane.buffer)
+                    val picture = if (stride == image.width) whole else Bitmap.createBitmap(whole, 0, 0, image.width, image.height)
+                    picture.compress(Bitmap.CompressFormat.JPEG, QUALITY, jpeg)
+                    if (picture !== whole) picture.recycle()
                 }
                 output.writeInt(jpeg.size())
                 jpeg.writeTo(output)
