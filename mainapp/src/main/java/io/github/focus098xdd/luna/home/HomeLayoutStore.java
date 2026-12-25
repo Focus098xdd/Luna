@@ -25,7 +25,8 @@ import java.util.Set;
  * small default set ({@link #hasGrid()} is false until then). The dock keeps its own list
  * (the home screen's automatic picks until edited). An app is in the dock or on the grid,
  * never both. Apps are keyed by component. Widgets ({@link PlacedWidget}) are saved beside
- * the apps, each covering a rectangle of slots that apps stay out of.
+ * the apps, each covering a rectangle of slots that apps stay out of. A {@link HomeFolder} has a
+ * slot like an app, and its name and apps in a list of their own.
  */
 public final class HomeLayoutStore {
     static final int PAGE_SIZE = AppGridPager.PAGE_SIZE;
@@ -34,6 +35,7 @@ public final class HomeLayoutStore {
     private static final String KEY_SLOTS = "slots";
     private static final String KEY_DOCK = "dock";
     private static final String KEY_WIDGETS = "widgets";
+    private static final String KEY_FOLDERS = "folders";
     private static final String SEPARATOR = "\n";
     private static final String SLOT_SEPARATOR = "\t";
 
@@ -46,7 +48,7 @@ public final class HomeLayoutStore {
 
     /** The stored identity of an app: package/activity. */
     static String key(LauncherApp app) {
-        return app.packageName + "/" + app.activityInfo.name;
+        return app.key();
     }
 
     /** False until the grid has been saved once (then the default set is used to start it). */
@@ -64,6 +66,11 @@ public final class HomeLayoutStore {
         for (LauncherApp app : all) byKey.put(key(app), app);
         Set<String> excluded = new HashSet<>();
         for (LauncherApp app : dock) excluded.add(key(app));
+        byKey.keySet().removeAll(excluded);
+        for (String line : read(KEY_FOLDERS)) {
+            HomeFolder folder = HomeFolder.decode(line, byKey);
+            if (folder != null) byKey.put(folder.key(), folder);
+        }
 
         Map<Integer, LauncherApp> slots = new HashMap<>();
         Set<String> placed = new HashSet<>();
@@ -86,7 +93,7 @@ public final class HomeLayoutStore {
                 continue;
             }
             LauncherApp app = byKey.get(key);
-            if (app == null || slot < 0 || excluded.contains(key) || slots.containsKey(slot)) continue;
+            if (app == null || slot < 0 || slots.containsKey(slot)) continue;
             if (covered.contains(slot)) continue;
             if (!placed.add(key)) continue;
             slots.put(slot, app);
@@ -102,27 +109,35 @@ public final class HomeLayoutStore {
     /** Saves every app's slot from a grid like {@link #arrange} returns (nulls = empty). */
     void saveGrid(List<LauncherApp> grid) {
         List<String> lines = new ArrayList<>();
+        List<String> folders = new ArrayList<>();
         for (int slot = 0; slot < grid.size(); slot++) {
             LauncherApp app = grid.get(slot);
             if (app != null) lines.add(key(app) + SLOT_SEPARATOR + slot);
+            if (app instanceof HomeFolder) folders.add(((HomeFolder) app).encode());
         }
         write(KEY_SLOTS, lines);
+        write(KEY_FOLDERS, folders);
     }
 
-    /** True if app has a slot on the home grid. */
+    /** True if app has a slot on the home grid, or is in a folder there. */
     boolean isOnGrid(LauncherApp app) {
         String prefix = key(app) + SLOT_SEPARATOR;
         for (String line : read(KEY_SLOTS)) {
             if (line.startsWith(prefix)) return true;
         }
+        for (String line : read(KEY_FOLDERS)) {
+            if ((line + SLOT_SEPARATOR).contains(SLOT_SEPARATOR + prefix)) return true;
+        }
         return false;
     }
 
-    /** Takes an app off the grid; its slot stays empty. */
+    /** Takes an app or a folder off the grid; its slot stays empty. */
     void removeFromGrid(LauncherApp app) {
         String prefix = key(app) + SLOT_SEPARATOR;
         List<String> lines = read(KEY_SLOTS);
         if (lines.removeIf(line -> line.startsWith(prefix))) write(KEY_SLOTS, lines);
+        List<String> folders = read(KEY_FOLDERS);
+        if (folders.removeIf(line -> line.startsWith(prefix))) write(KEY_FOLDERS, folders);
     }
 
     /** The saved widgets, leaving out any that would leave its page or overlap an earlier one. */

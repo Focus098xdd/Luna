@@ -36,8 +36,11 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import com.example.luna.feature.link.LunaLink;
+
 import io.github.focus098xdd.luna.controlcenter.ControlCenterController;
 import io.github.focus098xdd.luna.controlcenter.ControlCenterLayout;
+import io.github.focus098xdd.luna.link.RemoteTouch;
 import io.github.focus098xdd.luna.overlay.AssistiveTouchButton;
 import io.github.focus098xdd.luna.overlay.DynamicIsland;
 import io.github.focus098xdd.luna.overlay.StandbyMode;
@@ -160,10 +163,11 @@ public class AssistiveTouchService extends AccessibilityService {
         sync(context);
     }
 
-    /** Runs the service while AssistiveTouch, Dynamic Island or Standby mode is on. */
-    static void sync(Context context) {
+    /** Runs the service while AssistiveTouch, Dynamic Island, Standby mode or LunaLink's remote control is on. */
+    public static void sync(Context context) {
         boolean wanted = isButtonPref(context) || DynamicIsland.isEnabled(context)
-                || StandbyMode.isEnabled(context);
+                || StandbyMode.isEnabled(context)
+                || LunaLink.isOn(context) && LunaLink.sharesScreen(context);
         boolean enabled = isEnabled(context);
         if (wanted && !enabled) {
             enable(context);
@@ -197,6 +201,7 @@ public class AssistiveTouchService extends AccessibilityService {
     @Override protected void onServiceConnected() {
         super.onServiceConnected();
         instance = this;
+        LunaLink.input = new RemoteTouch(this);
         windowManager = getSystemService(WindowManager.class);
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         islandPrefs = DynamicIsland.prefs(this);
@@ -252,7 +257,10 @@ public class AssistiveTouchService extends AccessibilityService {
         if (prefs != null) prefs.unregisterOnSharedPreferenceChangeListener(prefsListener);
         if (islandPrefs != null) islandPrefs.unregisterOnSharedPreferenceChangeListener(prefsListener);
         if (standbyPrefs != null) standbyPrefs.unregisterOnSharedPreferenceChangeListener(prefsListener);
-        if (instance == this) instance = null;
+        if (instance == this) {
+            instance = null;
+            LunaLink.input = null;
+        }
         super.onDestroy();
     }
 

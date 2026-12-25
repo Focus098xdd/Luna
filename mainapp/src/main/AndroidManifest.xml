@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
+    <!-- LunaMaps: the blue dot and directions, asked for when first used. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- LunaCalendar, asked for when it first opens. -->
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <uses-permission android:name="android.permission.WRITE_CALENDAR" />
     <!-- Weather widget: fetches forecasts and can use approximate location when requested. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -41,6 +46,7 @@
         android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
+        android:requestLegacyExternalStorage="true"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.Luna">
@@ -83,6 +89,66 @@
             </intent-filter>
         </activity>
 
+        <!-- LunaMaps: its own icon, task and process (a crash or its memory never touches the home screen). -->
+        <activity
+            android:name=".maps.MapsActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden"
+            android:exported="true"
+            android:icon="@drawable/ic_maps_app"
+            android:label="@string/maps_app"
+            android:launchMode="singleTask"
+            android:process=":maps"
+            android:taskAffinity="io.github.focus098xdd.luna.maps"
+            android:windowSoftInputMode="adjustNothing">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- LunaCalendar: Android's own events, with its own icon and task. -->
+        <activity
+            android:name=".calendar.CalendarActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden"
+            android:exported="true"
+            android:icon="@drawable/ic_calendar_app"
+            android:label="@string/calendar_app"
+            android:launchMode="singleTask"
+            android:taskAffinity="io.github.focus098xdd.luna.calendar">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- LunaLink: links Luna devices (module/link). In the home process, where the link runs. -->
+        <activity
+            android:name=".link.LinkActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden"
+            android:exported="true"
+            android:icon="@drawable/ic_link_app"
+            android:label="@string/settings_link"
+            android:launchMode="singleTask"
+            android:taskAffinity="io.github.focus098xdd.luna.link">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".link.FilesActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden"
+            android:exported="false"
+            android:label="@string/link_files"
+            android:taskAffinity="io.github.focus098xdd.luna.link" />
+        <activity
+            android:name=".link.RemoteActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden"
+            android:exported="false"
+            android:label="@string/link_control"
+            android:taskAffinity="io.github.focus098xdd.luna.link" />
+
         <!-- LunaBoard's settings button in Android's keyboard list (module/board, method.xml). -->
         <activity-alias
             android:name=".BoardSettings"
@@ -97,7 +163,7 @@
         <service
             android:name=".AssistiveTouchService"
             android:exported="true"
-            android:label="@string/assistive_touch"
+            android:label="@string/app_name"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter>
                 <action android:name="android.accessibilityservice.AccessibilityService" />
@@ -112,7 +178,7 @@
         <service
             android:name=".MediaListenerService"
             android:exported="true"
-            android:label="@string/media_listener"
+            android:label="@string/app_name"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />

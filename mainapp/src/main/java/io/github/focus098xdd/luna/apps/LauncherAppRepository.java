@@ -5,6 +5,7 @@ import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
@@ -19,10 +20,14 @@ import io.github.focus098xdd.luna.ui.DesignScale;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /** Queries launchable apps, loads their package-owned icons, and opens them. */
 public final class LauncherAppRepository {
+    private static final String KEY_HIDDEN = "apps";
+
     private final Context appContext;
     private final PackageManager packageManager;
 
@@ -32,8 +37,32 @@ public final class LauncherAppRepository {
         packageManager = appContext.getPackageManager();
     }
 
-    /** Every launcher activity on the device except Luna's home screen, sorted by label. */
+    /** The apps to show: every installed one that isn't hidden in Luna Settings. */
     public List<LauncherApp> getLaunchableApps() {
+        Set<String> hidden = hiddenApps();
+        List<LauncherApp> apps = getInstalledApps();
+        apps.removeIf(app -> hidden.contains(app.key()));
+        return apps;
+    }
+
+    /** The {@link LauncherApp#key keys} of the hidden apps. */
+    public Set<String> hiddenApps() {
+        return new HashSet<>(hiddenPrefs().getStringSet(KEY_HIDDEN, Collections.emptySet()));
+    }
+
+    /** Hides an app from the home screen, dock and launchpad, or shows it again. */
+    public void setHidden(LauncherApp app, boolean hide) {
+        Set<String> hidden = hiddenApps();
+        if (hide) hidden.add(app.key()); else hidden.remove(app.key());
+        hiddenPrefs().edit().putStringSet(KEY_HIDDEN, hidden).apply();
+    }
+
+    private SharedPreferences hiddenPrefs() {
+        return appContext.getSharedPreferences("hidden_apps", Context.MODE_PRIVATE);
+    }
+
+    /** Every launcher activity on the device except Luna's home screen, sorted by label. */
+    public List<LauncherApp> getInstalledApps() {
         Intent query = new Intent(Intent.ACTION_MAIN);
         query.addCategory(Intent.CATEGORY_LAUNCHER);
         List<ResolveInfo> matches = packageManager.queryIntentActivities(query, 0);

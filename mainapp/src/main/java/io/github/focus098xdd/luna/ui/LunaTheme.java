@@ -15,9 +15,10 @@ public final class LunaTheme {
     /** Static helpers only. */
     private LunaTheme() { }
 
-    /** True if Luna's dark theme is chosen. */
+    /** True if Luna's dark theme is chosen. LunaMaps asks from its own process, so changes are read again. */
+    @SuppressWarnings("deprecation")
     public static boolean isDark(Context context) {
-        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_DARK, false);
+        return context.getSharedPreferences(PREFS, Context.MODE_MULTI_PROCESS).getBoolean(KEY_DARK, false);
     }
 
     /** Saves Luna's theme choice. */

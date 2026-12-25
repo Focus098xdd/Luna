@@ -23,6 +23,11 @@
 | **Home Screen** | 🟢 Works | 6 × 4 pages of apps with their names, swipe between pages, long-press to move, remove or uninstall, drag icons between pages and into the dock |
 | **Dock** | 🟢 Works | Up to 7 apps plus the launchpad button, reorder by dragging |
 | **LaunchPad** | 🟢 Works | Every app, with names and search, over a blurred wallpaper; drag apps onto the home screen |
+| **Hide apps** | 🟢 Works | Luna Settings → Hide Apps: takes apps off the home screen, the Dock and LaunchPad without uninstalling them |
+| **LunaMaps** | 🟢 Works | A map app of its own: search, places, favorites, 3D buildings, and driving, walking and cycling directions from OpenStreetMap data, without Google services |
+| **LunaCalendar** | 🟢 Works | A calendar app of its own for the events already on the device: month view, day list, and adding, editing and deleting events |
+| **LunaLink** | 🟢 Works | Links your phone and tablet: see each other's battery and network, copy files both ways, and see and control each other's screen. Encrypted, and files and screen are off until you share them. Without shared Wi-Fi it falls back to Bluetooth (no remote control there) |
+| **Folders** | 🟢 Works | Drop an app onto another on the home screen; hold a folder to rename it |
 | **Wallpaper** | 🟢 Works | Luna's own wallpaper, independent of the system one, with recent wallpapers to switch back to |
 | **Status widget** | 🟢 Works | Clock plus a battery ring with Wi-Fi in the middle; the ring turns green while charging |
 | **Control Center** | 🟢 Works (root or Shizuku) | Wi-Fi, Bluetooth, now playing, brightness and volume; swipe down on the right of the home screen or tap the status area |
@@ -77,7 +82,7 @@ On Windows, use `gradlew.bat` instead of `./gradlew`.
 | `mainapp/` | The launcher, and the app you install |
 | `module/auto`, `module/aap` | Luna Auto, and the Android Auto protocol it speaks. Not in the app until its rework |
 | `module/apple` | AirPods and the AirPlay receiver (see its [README](module/apple/README.md)) |
-| `module/link` | LunaLink: links Luna devices on the same Wi-Fi with a QR or typed code (Luna Settings → LunaLink). For now a link can only say hello; other features will use it |
+| `module/link` | LunaLink: links Luna devices with a QR or typed code; status, files and remote control over Wi-Fi, with Bluetooth as the fallback |
 | `module/board` | LunaBoard: the iPad-style keyboard, from [Focus098xdd/LunaBoard](https://github.com/Focus098xdd/LunaBoard) (Luna Settings → LunaBoard) |
 | `module/controlcenter`, `dynamicisland` | Frames for later: they start and report their state in Luna Settings → Luna Modules, but do little yet |
 | `module/common` | What the modules share |

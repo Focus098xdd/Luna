@@ -29,7 +29,7 @@ Needs JDK 17+ and the Android SDK (`local.properties` → `sdk.dir`). minSdk is 
 - `module/controlcenter` and `dynamicisland` are mostly frames with placeholders. **The real control center and Dynamic Island are in `mainapp`** (`controlcenter/`, `overlay/DynamicIsland`); change those, not the modules of the same name. `LunaEvent` is declared but nothing publishes it.
 - `module/auto` (Compose, package `net.prototux.aare`) and `module/aap` (the Android Auto Projection protocol, *not* Apple) are imported from AARE / F-Auto. Keep the upstream package names so upstream changes still cherry-pick. They are GPL-3.0-or-later, so the whole app is distributed under the GPL.
 - `module/board` is real: the LunaBoard keyboard, imported Java that keeps its upstream package `io.github.focus098xdd.lunaboard` (don't rename `LunaBoardService`: Android stores it). Its settings are in `SettingsActivity.buildBoard`. See `module/board/README.md`.
-- `module/link` is real: `LunaLink` (Android: key store, mDNS, settings state) around `LinkNode` (plain Kotlin: one mutual-TLS connection per request, trust by public key id). Linking takes a one-time code, scanned (`ScanActivity`) or typed. `LinkNodeTest` runs two devices on the JVM.
+- `module/link` is real: `LunaLink` (Android: key store, mDNS, settings state) around `LinkNode` (plain Kotlin: one mutual-TLS connection per request, trust by public key id). Linking takes a one-time code, scanned (`ScanActivity`) or typed. Requests: status, files (`SharedFiles`: look, copy, add; never replace or delete) and the screen (`ScreenShare`: MediaProjection as JPEGs, touches back through `RemoteTouch` in `AssistiveTouchService`). Files and screen are off until switched on, on the device that shares them, and Android asks before every screen session: keep it that way. Without a shared network `LinkBluetooth` carries the same TLS (`EngineTls`) over a BLE channel, but never the screen. `LinkNodeTest` runs two devices on the JVM. Its app is `link/` in mainapp (`LinkActivity`, `FilesActivity`, `RemoteActivity`), in the home process.
 - `module/apple` is real, not a frame: `AirPods` (battery, ear detection, noise control; the launcher's widget, island and Bluetooth list read it) and `AirPlayService`/`AirPlayActivity` (screen mirroring and audio receiver, off by default). `src/main/cpp` and `io.github.jqssun.airplay` are imported; the JNI names depend on that package name. See `module/apple/README.md`.
 - **Luna Auto (`module/auto`, `module/aap`) is disabled until its rework**: still in `settings.gradle`, so it builds and its tests run, but `mainapp` doesn't depend on it. `module/auto/README.md` says how to turn it on again.
 
@@ -41,7 +41,13 @@ Needs JDK 17+ and the Android SDK (`local.properties` → `sdk.dir`). minSdk is 
 
 **Layout.** Screens are drawn on a Figma canvas and scaled by `ui/DesignScale`: 1200×720 for tablets (landscape), 440×980 for phones (portrait). XML values are canvas pixels written as dp. Most screens have a `_phone.xml` twin, so change both. Light/dark is Luna's own setting (`ui/LunaTheme`), not the system's. `glass/LiquidGlass` needs Android 13 and has a flat fallback.
 
-**Home grid.** Slot = page × 24 + row × 6 + column (`home/HomeLayoutStore`); widgets cover a rectangle of slots.
+**LunaMaps** (`maps/`) is a second launcher icon in the same APK, running in its own process (`:maps`). MapLibre draws OpenFreeMap tiles with `assets/maps/style.json`, whose `@names` `MapStyle` replaces with light or dark colours; `MapsApi` asks Photon (search) and OSRM (routes). No Google services and no keys.
+
+**LunaCalendar** (`calendar/`) is a third one, in the home process, over Android's own events (`CalendarContract`).
+
+**Dialogs** are always `ui/IosDialog` (with `ui/WheelView` for times), never Android's `AlertDialog` or pickers. `ui/AppWindow` sets up the window of the small apps.
+
+**Home grid.** Slot = page × 24 + row × 6 + column (`home/HomeLayoutStore`); widgets cover a rectangle of slots. Hidden apps (Luna Settings → Hide Apps) are left out by `LauncherAppRepository.getLaunchableApps`. A folder (`home/HomeFolder`) is a `LauncherApp` with the key `folder:<id>`, made by dropping one app on another; it can't be in the Dock.
 
 ## Things to know
 

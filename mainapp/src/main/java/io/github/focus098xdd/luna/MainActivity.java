@@ -284,6 +284,7 @@ public class MainActivity extends Activity {
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         if (homeEdit != null) homeEdit.exitEditMode();
+        if (homeScreen != null) homeScreen.closeFolder();
         if (launchpad != null) launchpad.close();
         if (widgetGallery != null) widgetGallery.close();
         if (controlCenter != null) controlCenter.close();
@@ -293,7 +294,9 @@ public class MainActivity extends Activity {
     @SuppressWarnings("deprecation")
     @SuppressLint("GestureBackNavigation") // only reached below Android 13; 13+ uses OnBackInvokedCallback
     @Override public void onBackPressed() {
-        if (homeEdit != null && homeEdit.isEditing()) {
+        if (homeScreen != null && homeScreen.isFolderOpen()) {
+            homeScreen.closeFolder();
+        } else if (homeEdit != null && homeEdit.isEditing()) {
             homeEdit.exitEditMode();
         } else if (controlCenter != null && controlCenter.isOpen()) {
             controlCenter.close();
@@ -310,7 +313,8 @@ public class MainActivity extends Activity {
     @Override public boolean dispatchTouchEvent(MotionEvent event) {
         // Icon drags (and edit-mode icon touches) take the gesture before anything else, even
         // over the launchpad, whose icons can be dragged out onto the home screen.
-        if (homeEdit != null && (homeEdit.isTracking() || !isOverlayOpen() || launchpad.isOpen())
+        if (homeEdit != null && (homeEdit.isTracking() || !isOverlayOpen() || launchpad.isOpen()
+                || homeScreen.isFolderOpen())
                 && homeEdit.dispatchTouch(event)) {
             return true;
         }
@@ -355,9 +359,10 @@ public class MainActivity extends Activity {
         controlCenter.setOnOpen(() -> LiquidGlass.snapshot(homeContent, LiquidGlass.HOME_SNAPSHOT, base, dim));
     }
 
-    /** True while the launchpad, control center or widget gallery covers the home screen. */
+    /** True while the launchpad, a folder, the control center or the widget gallery covers the home screen. */
     private boolean isOverlayOpen() {
         return (launchpad != null && launchpad.isOpen())
+                || (homeScreen != null && homeScreen.isFolderOpen())
                 || (controlCenter != null && controlCenter.isOpen())
                 || (widgetGallery != null && widgetGallery.isOpen());
     }

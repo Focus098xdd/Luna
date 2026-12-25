@@ -2,7 +2,6 @@ package io.github.focus098xdd.luna.widgets;
 
 import android.Manifest;
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.Context;
 import android.content.pm.PackageManager;
 import android.graphics.Canvas;
@@ -13,12 +12,11 @@ import android.graphics.RectF;
 import android.graphics.Shader;
 import android.text.InputType;
 import android.text.format.DateFormat;
-import android.widget.EditText;
-import android.widget.FrameLayout;
 import android.widget.Toast;
 
 import io.github.focus098xdd.luna.R;
 import io.github.focus098xdd.luna.ui.IosContextMenu;
+import io.github.focus098xdd.luna.ui.IosDialog;
 
 import java.text.DateFormatSymbols;
 import java.util.Calendar;
@@ -110,21 +108,12 @@ final class WeatherWidgetView extends WidgetView {
     /** Asks for a city name and looks it up. */
     private void askCity() {
         Context context = getContext();
-        EditText input = new EditText(context);
-        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
-        input.setSingleLine(true);
-        input.setHint(R.string.weather_city_hint);
-        if (store.city() != null) input.setText(store.city());
-        FrameLayout frame = new FrameLayout(context);
-        int pad = Math.round(20 * context.getResources().getDisplayMetrics().density);
-        frame.setPadding(pad, pad / 2, pad, 0);
-        frame.addView(input);
-        new AlertDialog.Builder(context)
-                .setTitle(R.string.weather_city_title)
-                .setView(frame)
-                .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(android.R.string.ok, (dialog, which) -> {
-                    String name = input.getText().toString().trim();
+        IosDialog dialog = new IosDialog(context);
+        dialog.title(context.getString(R.string.weather_city_title))
+                .input(context.getString(R.string.weather_city_hint), store.city(), InputType.TYPE_TEXT_FLAG_CAP_WORDS)
+                .cancel()
+                .button(android.R.string.ok, IosDialog.Style.STRONG, () -> {
+                    String name = dialog.text();
                     if (name.isEmpty()) return;
                     store.setCity(name, found -> {
                         if (!found) Toast.makeText(context, R.string.weather_city_not_found, Toast.LENGTH_SHORT).show();

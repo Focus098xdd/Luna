@@ -5,7 +5,9 @@ import android.graphics.drawable.Drawable;
 
 import io.github.focus098xdd.luna.ui.DesignScale;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -41,6 +43,24 @@ public final class AppIconFactory {
             if (afterLaunch != null) afterLaunch.run();
         });
         return icon;
+    }
+
+    /** An icon that shows the folder's first apps and opens it. */
+    public AppIconView createFolderIcon(String name, List<LauncherApp> apps, Runnable onClick) {
+        AppIconView icon = createIcon(folderPicture(apps), name);
+        icon.setOnClickListener(view -> onClick.run());
+        return icon;
+    }
+
+    /** What a folder with these apps looks like. */
+    public Drawable folderPicture(List<LauncherApp> apps) {
+        List<AppIconView> small = new ArrayList<>();
+        for (LauncherApp app : apps.subList(0, Math.min(9, apps.size()))) {
+            AppIconView icon = createIcon(loadIcon(app), null);
+            icon.setMaskShape(iconPreferences.getMaskShape(), scale.px(iconPreferences.getCornerRadiusDesignPx()) * 0.24f);
+            small.add(icon);
+        }
+        return new FolderDrawable(small);
     }
 
     /** An icon-shaped button using one of Luna's own drawables. */

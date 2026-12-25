@@ -8,10 +8,13 @@ import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.Rect;
+import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.InputType;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
@@ -26,6 +29,7 @@ import io.github.focus098xdd.luna.apps.AppGridPager;
 import io.github.focus098xdd.luna.apps.AppIconView;
 import io.github.focus098xdd.luna.apps.LauncherApp;
 import io.github.focus098xdd.luna.ui.IosContextMenu;
+import io.github.focus098xdd.luna.ui.IosDialog;
 import io.github.focus098xdd.luna.widgets.PlacedWidget;
 import io.github.focus098xdd.luna.widgets.WidgetView;
 
@@ -46,8 +50,9 @@ import java.util.Random;
  *       or dock, and Uninstall; or hold and drag it out: the launchpad closes and the icon is
  *       dropped on the home grid or dock like any other.</li>
  *   <li>Edit mode: grid and dock icons jiggle. Drop an icon on an empty slot to put it
- *       exactly there (gaps are allowed), or on another icon to push that one and its
- *       neighbours forward into the next gap. Hold it at the left / right edge to flip pages;
+ *       exactly there (gaps are allowed), on the middle of another icon to put both in a
+ *       folder ({@link HomeFolder}), or on its edge to push that one and its neighbours forward
+ *       into the next gap. Hold it at the left / right edge to flip pages;
  *       past the last page a new empty page appears (empty pages vanish afterwards). The dock
  *       takes up to {@link HomeScreenController#maxDockApps()} apps; the launchpad button
  *       stays put. Tap empty space, Back or Home to finish.</li>
@@ -65,6 +70,7 @@ public final class HomeEditController {
     private static final float WIDGET_JIGGLE_DEGREES = 0.5f;
     private static final float WIDGET_LIFT_SCALE = 1.04f;
     private static final float HOVER_SCALE = 0.85f;
+    private static final float FOLDER_SCALE = 1.12f;
     /** Holding a dragged icon this close to a side edge (fraction of width) flips the page. */
     private static final float EDGE_FRACTION = 0.06f;
     private static final long EDGE_FLIP_DELAY_MS = 550;
@@ -77,6 +83,7 @@ public final class HomeEditController {
     private final Random random = new Random();
     private final List<ObjectAnimator> jiggles = new ArrayList<>();
     private final int[] location = new int[2];
+    private final Rect tile = new Rect();
 
     private boolean editing;
     private Object backCallback;
@@ -103,6 +110,8 @@ public final class HomeEditController {
     private float grabX;
     private float grabY;
     private View hoverCell;
+    /** The hovered icon's own picture while it shows the folder that dropping here would make, or null. */
+    private Drawable hoverPicture;
     private int edgeDirection;
     private final Runnable edgeFlip = new Runnable() {
         @Override public void run() {
@@ -139,14 +148,32 @@ public final class HomeEditController {
         icon.setOnLongClickListener(view -> {
             if (editing) return true;
             view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-            IosContextMenu menu = new IosContextMenu(activity, view)
-                    .addItem(R.drawable.ic_menu_remove, R.string.app_remove_from_home, false,
-                            () -> removeFromHome(app));
+            IosContextMenu menu = new IosContextMenu(activity, view);
+            if (app instanceof HomeFolder) {
+                menu.addItem(R.drawable.ic_menu_rename, R.string.folder_rename, false, () -> renameFolder((HomeFolder) app));
+            }
+            menu.addItem(R.drawable.ic_menu_remove, app instanceof HomeFolder ? R.string.folder_remove
+                    : R.string.app_remove_from_home, app instanceof HomeFolder, () -> removeFromHome(app));
             if (isRemovable(app)) {
                 menu.addItem(R.drawable.ic_menu_uninstall, R.string.app_uninstall, true, () -> uninstall(app));
             }
             menu.show();
             arm(view, app, menu, null); // keep holding and drag to move the icon instead
+            return true;
+        });
+    }
+
+    /** Gives an icon in an open folder its menu; holding and dragging takes it out onto the home screen. */
+    void attachFolderIcon(View icon, LauncherApp app) {
+        icon.setOnLongClickListener(view -> {
+            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+            IosContextMenu menu = new IosContextMenu(activity, view)
+                    .addItem(R.drawable.ic_menu_remove, R.string.folder_take_out, false, () -> takeOutOfFolder(app));
+            if (isRemovable(app)) {
+                menu.addItem(R.drawable.ic_menu_uninstall, R.string.app_uninstall, true, () -> uninstall(app));
+            }
+            menu.show();
+            arm(view, app, menu, home::closeFolder);
             return true;
         });
     }
@@ -225,7 +252,7 @@ public final class HomeEditController {
 
     /** Ends edit mode and any drag in progress. */
     public void exitEditMode() {
-        if (floating != null) drop(-1);
+        if (floating != null) drop(-1, false);
         disarm();
         if (!editing) return;
         editing = false;
@@ -294,7 +321,7 @@ public final class HomeEditController {
                 disarm();
                 ownsGesture = false;
                 downOnBlank = false;
-                if (editing) {
+                if (editing && !home.isFolderOpen()) {
                     // Icons don't launch in edit mode; touching one readies it to move.
                     int dockIndex = home.dockIndexAt(downX, downY);
                     if (dockIndex >= 0 && dockIndex < home.dockApps().size()) {
@@ -331,6 +358,9 @@ public final class HomeEditController {
                 boolean consumed = ownsGesture;
                 boolean tap = Math.hypot(event.getRawX() - downX, event.getRawY() - downY) <= touchSlop;
                 if (editing && downOnBlank && tap && action == MotionEvent.ACTION_UP) exitEditMode();
+                if (consumed && tap && action == MotionEvent.ACTION_UP && armedApp instanceof HomeFolder) {
+                    home.openFolder((HomeFolder) armedApp);
+                }
                 disarm(); // a long-press menu stays open for the user to pick from
                 ownsGesture = false;
                 downOnBlank = false;
@@ -409,7 +439,8 @@ public final class HomeEditController {
                 floating.setX(x - location[0] - grabX);
                 floating.setY(y - location[1] - grabY);
                 boolean overDock = home.isOverDock(x, y);
-                updateHover(overDock || dragWidget != null ? -1 : home.pager().slotAt(x, y));
+                int hovered = overDock || dragWidget != null ? -1 : home.pager().slotAt(x, y);
+                updateHover(hovered, joins(hovered, x));
                 updateEdge(overDock ? -1f : x);
                 break;
             case MotionEvent.ACTION_UP:
@@ -418,32 +449,52 @@ public final class HomeEditController {
                 } else if (home.isOverDock(x, y)) {
                     dropOnDock(home.dockInsertIndex(x));
                 } else {
-                    drop(home.pager().slotAt(x, y));
+                    int slot = home.pager().slotAt(x, y);
+                    drop(slot, joins(slot, x));
                 }
                 break;
             case MotionEvent.ACTION_CANCEL:
-                drop(-1);
+                drop(-1, false);
                 break;
             default:
                 break;
         }
     }
 
-    /** Shrinks and dims the icon in the slot the drag hovers over. */
-    private void updateHover(int slot) {
+    /** Whether dropping at {@code rawX} in a slot puts the app in a folder with what is there: on the middle of an icon. */
+    private boolean joins(int slot, float rawX) {
+        List<LauncherApp> apps = home.homeApps();
+        if (slot < 0 || slot >= apps.size() || apps.get(slot) == null || apps.get(slot) == dragApp
+                || dragApp == null || dragApp instanceof HomeFolder) return false;
+        View cell = home.pager().cellAt(slot);
+        if (!(cell instanceof AppIconView) || !((AppIconView) cell).computeTileBounds(tile)) return false;
+        cell.getLocationOnScreen(location);
+        // A folder that is there already takes the app on its whole width.
+        float reach = tile.width() * (apps.get(slot) instanceof HomeFolder ? 0.5f : 0.38f);
+        return Math.abs(rawX - location[0] - tile.exactCenterX()) < reach;
+    }
+
+    /** Shows what dropping here does: the icon becomes a folder ({@code join}), or shrinks to make room. */
+    private void updateHover(int slot, boolean join) {
         AppGridPager pager = home.pager();
         List<LauncherApp> apps = home.homeApps();
         View cell = slot >= 0 && slot < apps.size() && apps.get(slot) != null ? pager.cellAt(slot) : null;
         if (cell == dragSource) cell = null;
-        if (cell == hoverCell) return;
+        if (cell == hoverCell && join == (hoverPicture != null)) return;
         clearHover();
         hoverCell = cell;
-        if (cell != null) cell.animate().scaleX(HOVER_SCALE).scaleY(HOVER_SCALE).alpha(0.6f).setDuration(120).start();
+        if (cell != null && join) {
+            hoverPicture = ((AppIconView) cell).getIconDrawable();
+            ((AppIconView) cell).setIconDrawable(home.folderPreview(slot, dragApp));
+            cell.animate().scaleX(FOLDER_SCALE).scaleY(FOLDER_SCALE).setDuration(120).start();
+        } else if (cell != null) cell.animate().scaleX(HOVER_SCALE).scaleY(HOVER_SCALE).alpha(0.6f).setDuration(120).start();
     }
 
     /** Restores the hovered icon. */
     private void clearHover() {
         if (hoverCell == null) return;
+        if (hoverPicture != null) ((AppIconView) hoverCell).setIconDrawable(hoverPicture);
+        hoverPicture = null;
         hoverCell.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(120).start();
         hoverCell = null;
     }
@@ -462,9 +513,10 @@ public final class HomeEditController {
     /**
      * Ends the drag on the grid. An empty slot takes the app as is; an occupied one pushes its
      * app and the following ones forward into the next gap. The app leaves its old grid slot
-     * (which stays empty) or the dock. {@code slot < 0} or a slot under a widget cancels.
+     * (which stays empty), its folder or the dock. {@code join} puts it in a folder with the app that
+     * is there instead. {@code slot < 0} or a slot under a widget cancels.
      */
-    private void drop(int slot) {
+    private void drop(int slot, boolean join) {
         int page = endDrag();
         if (slot < 0 || dragApp == null || home.isWidgetSlot(slot)) {
             finishDrop(page, false);
@@ -472,14 +524,17 @@ public final class HomeEditController {
         }
         List<LauncherApp> grid = new ArrayList<>(home.homeApps());
         int from = grid.indexOf(dragApp);
-        if (from == slot) {
+        LauncherApp there = slot < grid.size() ? grid.get(slot) : null;
+        boolean backInFolder = join && there instanceof HomeFolder && ((HomeFolder) there).apps.contains(dragApp);
+        if (from == slot || backInFolder) {
             finishDrop(page, false);
             return;
         }
-        if (from >= 0) grid.set(from, null);
+        HomeFolder.takeOut(grid, dragApp);
         List<LauncherApp> dock = new ArrayList<>(home.dockApps());
         if (dock.remove(dragApp)) store.saveDock(dock);
-        placeAt(grid, slot, dragApp);
+        if (join) HomeFolder.combine(grid, slot, dragApp, folderName(there, dragApp));
+        else placeAt(grid, slot, dragApp);
         store.saveGrid(grid);
         finishDrop(page, true);
     }
@@ -519,7 +574,7 @@ public final class HomeEditController {
      */
     private void dropOnDock(int index) {
         int page = endDrag();
-        if (dragApp == null) {
+        if (dragApp == null || dragApp instanceof HomeFolder) { // folders stay on the grid
             finishDrop(page, false);
             return;
         }
@@ -538,11 +593,7 @@ public final class HomeEditController {
         } else if (dock.size() < home.maxDockApps()) {
             dock.add(Math.max(0, Math.min(index, dock.size())), dragApp);
             List<LauncherApp> grid = new ArrayList<>(home.homeApps());
-            int gridSlot = grid.indexOf(dragApp);
-            if (gridSlot >= 0) {
-                grid.set(gridSlot, null);
-                store.saveGrid(grid);
-            }
+            if (HomeFolder.takeOut(grid, dragApp)) store.saveGrid(grid);
             store.saveDock(dock);
             moved = true;
         }
@@ -581,6 +632,48 @@ public final class HomeEditController {
         if (editing) startJiggle();
     }
 
+    /** Asks for a folder's name. */
+    void renameFolder(HomeFolder folder) {
+        IosDialog dialog = new IosDialog(activity);
+        dialog.title(activity.getString(R.string.folder_rename))
+                .input(activity.getString(R.string.folder_name), folder.label, InputType.TYPE_TEXT_FLAG_CAP_WORDS)
+                .cancel()
+                .button(R.string.settings_save, IosDialog.Style.STRONG, () -> {
+                    List<LauncherApp> grid = new ArrayList<>(home.homeApps());
+                    int slot = grid.indexOf(folder);
+                    if (slot < 0 || dialog.text().isEmpty()) return;
+                    HomeFolder renamed = new HomeFolder(folder.id, dialog.text(), folder.apps);
+                    grid.set(slot, renamed);
+                    saveGrid(grid, home.pager().currentPage());
+                }).show();
+    }
+
+    /** Moves an app from its folder to the first empty slot, from the shown page on. */
+    private void takeOutOfFolder(LauncherApp app) {
+        List<LauncherApp> grid = new ArrayList<>(home.homeApps());
+        HomeFolder.takeOut(grid, app);
+        int slot = home.pager().currentPage() * AppGridPager.PAGE_SIZE;
+        while (slot < grid.size() && (grid.get(slot) != null || home.isWidgetSlot(slot))) slot++;
+        placeAt(grid, slot, app);
+        saveGrid(grid, slot / AppGridPager.PAGE_SIZE);
+    }
+
+    private void saveGrid(List<LauncherApp> grid, int page) {
+        store.saveGrid(grid);
+        home.reloadHome(page);
+        if (editing) startJiggle();
+    }
+
+    /** A new folder's name: the kind of app both are, as far as they say, else "Folder". */
+    private String folderName(LauncherApp first, LauncherApp second) {
+        for (LauncherApp app : new LauncherApp[] { first, second }) {
+            ApplicationInfo info = app.activityInfo == null ? null : app.activityInfo.applicationInfo;
+            CharSequence kind = info == null ? null : ApplicationInfo.getCategoryTitle(activity, info.category);
+            if (kind != null) return kind.toString();
+        }
+        return activity.getString(R.string.folder_name);
+    }
+
     /** Puts an app from the launchpad in the first empty home slot, and shows that page. */
     private void addToHome(LauncherApp app) {
         List<LauncherApp> grid = new ArrayList<>(home.homeApps());
@@ -593,7 +686,7 @@ public final class HomeEditController {
 
     /** Built-in system apps can't be uninstalled; updated ones only lose their updates. */
     static boolean isRemovable(LauncherApp app) {
-        ApplicationInfo info = app.activityInfo.applicationInfo;
+        ApplicationInfo info = app.activityInfo == null ? null : app.activityInfo.applicationInfo;
         return info != null && (info.flags & ApplicationInfo.FLAG_SYSTEM) == 0;
     }
 

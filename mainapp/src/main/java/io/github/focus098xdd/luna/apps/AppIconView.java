@@ -70,6 +70,11 @@ public class AppIconView extends View {
         invalidate();
     }
 
+    /** The drawable inside the mask. */
+    public Drawable getIconDrawable() {
+        return icon;
+    }
+
     /** Sets the mask shape and, for rounded squares, its corner radius in pixels. */
     public void setMaskShape(MaskShape shape, float cornerRadiusPx) {
         maskShape = shape == null ? MaskShape.ROUNDED_SQUARE : shape;

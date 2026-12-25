@@ -3,7 +3,6 @@ package io.github.focus098xdd.luna;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
@@ -12,7 +11,7 @@ import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.graphics.Color;
-import android.graphics.drawable.BitmapDrawable;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
@@ -41,15 +40,10 @@ import com.example.luna.feature.apple.AirPods;
 import com.example.luna.feature.apple.ApplePrefs;
 import com.example.luna.common.LunaModuleApi;
 import com.example.luna.common.ModuleStatus;
-import com.example.luna.common.Peer;
 import com.example.luna.feature.board.LunaBoardModule;
-import com.example.luna.feature.link.LinkInvite;
-import com.example.luna.feature.link.LinkNode;
-import com.example.luna.feature.link.LinkResult;
-import com.example.luna.feature.link.LunaLink;
-import com.example.luna.feature.link.QrCodes;
-import com.example.luna.feature.link.ScanActivity;
 
+import io.github.focus098xdd.luna.apps.LauncherApp;
+import io.github.focus098xdd.luna.apps.LauncherAppRepository;
 import io.github.focus098xdd.luna.controlcenter.ControlCenterController;
 import io.github.focus098xdd.luna.glass.LiquidGlass;
 import io.github.focus098xdd.luna.home.HomeLayoutStore;
@@ -60,6 +54,7 @@ import io.github.focus098xdd.luna.system.RootShell;
 import io.github.focus098xdd.luna.system.ShizukuShell;
 import io.github.focus098xdd.luna.ui.DesignScale;
 import io.github.focus098xdd.luna.ui.IosContextMenu;
+import io.github.focus098xdd.luna.ui.IosDialog;
 import io.github.focus098xdd.luna.ui.LunaTheme;
 import io.github.focus098xdd.luna.wallpaper.WallpaperController;
 import io.github.focus098xdd.luna.wallpaper.WallpaperStore;
@@ -68,6 +63,7 @@ import io.github.focus098xdd.lunaboard.settings.BoardPrefs;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 /**
  * "Luna Settings": Luna's settings as their own app (it has a launcher icon and its own task),
@@ -85,8 +81,6 @@ public class SettingsActivity extends Activity {
     private static final String STATE_SECTION = "section";
     private static final int REQUEST_PICK_WALLPAPER = 4201;
     private static final int REQUEST_APPLE_PERMISSIONS = 4202;
-    private static final int REQUEST_LINK_PERMISSION = 4203;
-    private static final int REQUEST_LINK_SCAN = 4204;
 
     private static final int APPEARANCE = 0;
     private static final int HOME_SCREEN = 1;
@@ -99,8 +93,8 @@ public class SettingsActivity extends Activity {
     private static final int STANDBY_MODE = 8;
     private static final int MODULES = 9;
     private static final int APPLE = 10;
-    private static final int LINK = 11;
     private static final int BOARD = 12;
+    private static final int HIDE_APPS = 13;
     /** The manifest alias behind the keyboard's settings button in Android. */
     private static final String BOARD_ALIAS = "io.github.focus098xdd.luna.BoardSettings";
 
@@ -144,7 +138,6 @@ public class SettingsActivity extends Activity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         ui = new SettingsUi(this);
-        LunaLink.sync(this); // the home screen may not have run yet
         if (state != null) section = state.getInt(STATE_SECTION, APPEARANCE);
         boolean toBoard = state == null && getComponentName().getClassName().equals(BOARD_ALIAS);
         if (toBoard) section = BOARD;
@@ -219,7 +212,6 @@ public class SettingsActivity extends Activity {
 
     /** On a phone: back to the list of sections. */
     private void showSections() {
-        stopLink();
         detailShown = false;
         LinearLayout.LayoutParams sidebarParams =
                 (LinearLayout.LayoutParams) sidebarScroll.getLayoutParams();
@@ -250,7 +242,7 @@ public class SettingsActivity extends Activity {
         // AssistiveTouch, notification access and the default home app can change outside this screen.
         if (section == ASSISTIVE_TOUCH || section == DYNAMIC_ISLAND || section == STANDBY_MODE
                 || section == DEFAULT_HOME || section == MODULES || section == APPLE
-                || ((section == LINK || section == BOARD) && (!phone || detailShown))) {
+                || (section == BOARD && (!phone || detailShown))) {
             select(section, false);
         }
     }
@@ -262,12 +254,6 @@ public class SettingsActivity extends Activity {
                 && boardSelected != LunaBoardModule.isSelected(this)) {
             select(BOARD, false);
         }
-    }
-
-    /** Stops looking for LunaLink devices while nobody can see them. */
-    @Override protected void onPause() {
-        stopLink();
-        super.onPause();
     }
 
     /** Remembers the open section across recreation. */
@@ -318,11 +304,11 @@ public class SettingsActivity extends Activity {
         column.addView(card, ui.groupParams());
 
         addSidebarGroup(column,
-                new int[] { APPEARANCE, HOME_SCREEN, WALLPAPER });
+                new int[] { APPEARANCE, HOME_SCREEN, HIDE_APPS, WALLPAPER });
         addSidebarGroup(column,
                 new int[] { CONTROL_CENTER, DYNAMIC_ISLAND, ASSISTIVE_TOUCH, STANDBY_MODE });
         addSidebarGroup(column,
-                new int[] { BOARD, LINK, APPLE, MODULES });
+                new int[] { BOARD, APPLE, MODULES });
         addSidebarGroup(column,
                 new int[] { DEFAULT_HOME, ABOUT });
         return column;
@@ -369,8 +355,8 @@ public class SettingsActivity extends Activity {
             case DEFAULT_HOME: return R.string.settings_default_home;
             case MODULES: return R.string.settings_modules;
             case APPLE: return R.string.settings_apple;
-            case LINK: return R.string.settings_link;
             case BOARD: return R.string.settings_board;
+            case HIDE_APPS: return R.string.settings_hide_apps;
             default: return R.string.settings_about;
         }
     }
@@ -388,8 +374,8 @@ public class SettingsActivity extends Activity {
             case DEFAULT_HOME: return R.drawable.ic_at_home;
             case MODULES: return R.drawable.ic_settings_car;
             case APPLE: return R.drawable.ic_bluetooth_on;
-            case LINK: return R.drawable.ic_settings_link;
             case BOARD: return R.drawable.ic_settings_keyboard;
+            case HIDE_APPS: return R.drawable.ic_settings_hide;
             default: return R.drawable.ic_settings_info;
         }
     }
@@ -406,8 +392,8 @@ public class SettingsActivity extends Activity {
             case DEFAULT_HOME: return GREEN;
             case MODULES: return BLUE;
             case APPLE: return DARK_GRAY;
-            case LINK: return GREEN;
             case BOARD: return GRAY;
+            case HIDE_APPS: return DARK_GRAY;
             default: return GRAY;
         }
     }
@@ -427,7 +413,6 @@ public class SettingsActivity extends Activity {
             }
             if (title != null) title.setTextColor(selected ? ui.selectedText : ui.text);
         }
-        if (item != LINK) stopLink();
         detail.removeAllViews();
         if (phone) {
             // A row back to the list of sections (the phone shows one pane at a time).
@@ -446,8 +431,8 @@ public class SettingsActivity extends Activity {
             case DEFAULT_HOME: buildDefaultHome(); break;
             case MODULES: buildModules(); break;
             case APPLE: buildApple(); break;
-            case LINK: buildLink(); break;
             case BOARD: buildBoard(); break;
+            case HIDE_APPS: buildHideApps(); break;
             default: buildAbout(); break;
         }
         if (animate) {
@@ -566,15 +551,45 @@ public class SettingsActivity extends Activity {
 
     /** Asks before resetting the home screen layout, then resets it. */
     private void confirmReset() {
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.settings_reset_confirm_title)
-                .setMessage(R.string.settings_reset_layout_footer)
-                .setNegativeButton(R.string.settings_cancel, null)
-                .setPositiveButton(R.string.settings_reset_confirm, (dialog, which) -> {
+        new IosDialog(this)
+                .title(getString(R.string.settings_reset_confirm_title))
+                .message(R.string.settings_reset_layout_footer)
+                .cancel()
+                .button(R.string.settings_reset_confirm, IosDialog.Style.DESTRUCTIVE, () -> {
                     new HomeLayoutStore(this).reset();
                     markChanged();
-                })
-                .show();
+                }).show();
+    }
+
+    // ---- Hide Apps ----
+
+    /** Hide Apps: a switch for every app; the home screen compares its apps when it comes back. */
+    private void buildHideApps() {
+        LauncherAppRepository repository = new LauncherAppRepository(this);
+        Set<String> hidden = repository.hiddenApps();
+        LinearLayout group = ui.group();
+        List<LauncherApp> apps = repository.getInstalledApps();
+        // Hiding Luna Settings would hide the way back.
+        apps.removeIf(app -> app.activityInfo.name.equals(SettingsActivity.class.getName()));
+        List<ImageView> icons = new ArrayList<>();
+        for (LauncherApp app : apps) {
+            LinearLayout row = (LinearLayout) ui.switchRow(0, 0, app.label, hidden.contains(app.key()),
+                    on -> repository.setHidden(app, on));
+            ImageView icon = new ImageView(this);
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(ui.dp(29), ui.dp(29));
+            params.setMarginEnd(ui.dp(12));
+            row.addView(icon, 0, params);
+            icons.add(icon);
+            ui.addRow(group, row, SettingsUi.inset(true));
+        }
+        addGroup(null, group, getString(R.string.settings_hide_apps_footer));
+        new Thread(() -> { // a hundred icons take a moment
+            for (int i = 0; i < apps.size() && !isDestroyed(); i++) {
+                Drawable picture = repository.loadIcon(apps.get(i));
+                ImageView icon = icons.get(i);
+                runOnUiThread(() -> icon.setImageDrawable(picture));
+            }
+        }, "app-icons").start();
     }
 
     // ---- Wallpaper ----
@@ -691,12 +706,6 @@ public class SettingsActivity extends Activity {
     /** Imports the picked photo as the new wallpaper. */
     @SuppressWarnings("deprecation")
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        if (requestCode == REQUEST_LINK_SCAN) {
-            String text = data == null ? null : data.getStringExtra(ScanActivity.EXTRA_TEXT);
-            LinkInvite invite = resultCode != RESULT_OK || text == null ? null : LinkInvite.parse(text);
-            if (invite != null) confirmLink(invite);
-            return;
-        }
         if (requestCode != REQUEST_PICK_WALLPAPER) {
             super.onActivityResult(requestCode, resultCode, data);
             return;
@@ -812,17 +821,19 @@ public class SettingsActivity extends Activity {
         LinearLayout colorGroup = ui.group();
         ui.addRow(colorGroup, ui.actionRow(getString(R.string.settings_standby_clock_color)
                         + ": " + colors[Math.max(0, Math.min(colors.length - 1, selected))], false, () -> {
-                    new AlertDialog.Builder(this)
-                            .setTitle(R.string.settings_standby_clock_color)
-                            .setSingleChoiceItems(colors, StandbyMode.prefs(this).getInt(
-                                    StandbyMode.KEY_CLOCK_COLOR, 0), (dialog, which) -> {
-                                StandbyMode.prefs(this).edit().putInt(
-                                        StandbyMode.KEY_CLOCK_COLOR, which).apply();
-                                AssistiveTouchService.sync(this);
-                                markChanged();
-                                dialog.dismiss();
-                                if (section == STANDBY_MODE) select(STANDBY_MODE, false);
-                            }).setNegativeButton(R.string.settings_cancel, null).show();
+                    IosDialog dialog = new IosDialog(this);
+                    LinearLayout choices = ui.group();
+                    for (int i = 0; i < colors.length; i++) {
+                        int color = i;
+                        ui.addRow(choices, ui.checkRow(colors[i], i == selected, () -> {
+                            dialog.dismiss();
+                            StandbyMode.prefs(this).edit().putInt(StandbyMode.KEY_CLOCK_COLOR, color).apply();
+                            AssistiveTouchService.sync(this);
+                            markChanged();
+                            if (section == STANDBY_MODE) select(STANDBY_MODE, false);
+                        }), SettingsUi.inset(false));
+                    }
+                    dialog.title(getString(R.string.settings_standby_clock_color)).view(choices).cancel().show();
                 }), SettingsUi.inset(false));
         addGroup(getString(R.string.settings_standby_customization), colorGroup, null);
     }
@@ -929,24 +940,16 @@ public class SettingsActivity extends Activity {
 
     /** Asks for the name senders show in Screen Mirroring. */
     private void editAirPlayName() {
-        EditText input = new EditText(this);
-        input.setText(ApplePrefs.airPlayName(this));
-        input.setSelectAllOnFocus(true);
-        input.setSingleLine(true);
-        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
-        FrameLayout frame = new FrameLayout(this);
-        frame.setPadding(ui.dp(20), ui.dp(8), ui.dp(20), 0);
-        frame.addView(input);
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.settings_airplay_name)
-                .setMessage(R.string.settings_airplay_name_help)
-                .setView(frame)
-                .setPositiveButton(R.string.settings_save, (dialog, which) -> {
-                    ApplePrefs.setAirPlayName(this, input.getText().toString());
+        IosDialog dialog = new IosDialog(this);
+        dialog.title(getString(R.string.settings_airplay_name))
+                .message(R.string.settings_airplay_name_help)
+                .input(null, ApplePrefs.airPlayName(this), InputType.TYPE_TEXT_FLAG_CAP_WORDS)
+                .cancel()
+                .button(R.string.settings_save, IosDialog.Style.STRONG, () -> {
+                    ApplePrefs.setAirPlayName(this, dialog.text());
                     restartAirPlay();
                     select(APPLE, false);
-                })
-                .setNegativeButton(R.string.settings_cancel, null).show();
+                }).show();
     }
 
     /** One switch of the Apple section; applies it right away. */
@@ -979,10 +982,6 @@ public class SettingsActivity extends Activity {
     /** Starts what was waiting for a permission. */
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(requestCode, permissions, results);
-        if (requestCode == REQUEST_LINK_PERMISSION) {
-            LunaLink.sync(this);
-            if (section == LINK) select(LINK, false);
-        }
         if (requestCode != REQUEST_APPLE_PERMISSIONS) return;
         AirPods.sync(this);
         AirPlayService.sync(this);
@@ -1060,182 +1059,6 @@ public class SettingsActivity extends Activity {
     private void addBoardSwitch(LinearLayout group, BoardPrefs prefs, int titleRes, String key) {
         ui.addRow(group, ui.switchRow(0, 0, getString(titleRes), prefs.isOn(key), on -> prefs.set(key, on)),
                 SettingsUi.inset(false));
-    }
-
-    // ---- LunaLink ----
-
-    /** The dialog with this device's code, and the code itself. */
-    private AlertDialog linkCodeDialog;
-    private LinkInvite linkInvite;
-
-    /** LunaLink: the switch, ways to link a device, and the linked devices. */
-    private void buildLink() {
-        float inset = SettingsUi.inset(false);
-        LinearLayout main = ui.group();
-        ui.addRow(main, ui.switchRow(0, 0, getString(R.string.settings_link), LunaLink.isOn(this), on -> {
-            LunaLink.setOn(this, on);
-            select(LINK, false);
-        }), inset);
-        boolean needsPermission = LunaLink.isOn(this) && LunaLink.needsPermission(this);
-        if (needsPermission) {
-            ui.addRow(main, ui.actionRow(getString(R.string.settings_apple_allow), false, () -> requestPermissions(
-                    new String[] { Manifest.permission.ACCESS_LOCAL_NETWORK }, REQUEST_LINK_PERMISSION)), inset);
-        }
-        addGroup(null, main, getString(needsPermission ? R.string.settings_link_permission_footer : R.string.settings_link_footer));
-        LunaLink.listener = this::refreshLink;
-        if (!LunaLink.isOn(this) || !LunaLink.isRunning()) { // the listener comes back here once it runs
-            LunaLink.stopSearch();
-            return;
-        }
-
-        LunaLink.startSearch(this);
-        List<Peer> peers = LunaLink.peers();
-        if (!peers.isEmpty()) {
-            LinearLayout linked = ui.group();
-            for (Peer peer : peers) {
-                ui.addRow(linked, ui.row(0, 0, peer.getName(), getString(linkStateText(LunaLink.state(peer))),
-                        () -> showLinkedDevice(peer)), inset);
-            }
-            addGroup(getString(R.string.settings_link_linked), linked, null);
-        }
-
-        LinearLayout add = ui.group();
-        ui.addRow(add, ui.actionRow(getString(R.string.settings_link_show_code), false, this::showLinkCode), inset);
-        ui.addRow(add, ui.actionRow(getString(R.string.settings_link_scan), false,
-                () -> startActivityForResult(new Intent(this, ScanActivity.class), REQUEST_LINK_SCAN)), inset);
-        addGroup(getString(R.string.settings_link_add), add, getString(R.string.settings_link_add_footer));
-
-        LinearLayout nearby = ui.group();
-        for (LunaLink.Nearby device : LunaLink.nearby()) {
-            ui.addRow(nearby, ui.row(0, 0, device.name, null, () -> typeLinkCode(device)), inset);
-        }
-        if (nearby.getChildCount() == 0) {
-            ui.addRow(nearby, ui.row(0, 0, getString(R.string.settings_link_searching), null, null), inset);
-        }
-        addGroup(getString(R.string.settings_link_nearby), nearby, getString(R.string.settings_link_nearby_footer));
-        if (!linkChecked) {
-            linkChecked = true;
-            LunaLink.checkPeers();
-        }
-    }
-
-    /** Whether the linked devices were asked since the page opened. */
-    private boolean linkChecked;
-
-    /** Something changed in LunaLink while its page is open. */
-    private void refreshLink() {
-        if (isFinishing() || section != LINK) return;
-        if (linkCodeDialog != null && !LunaLink.isOffered(linkInvite)) linkCodeDialog.dismiss();
-        select(LINK, false);
-    }
-
-    private void stopLink() {
-        LunaLink.listener = null;
-        LunaLink.stopSearch();
-        linkChecked = false;
-        if (linkCodeDialog != null) linkCodeDialog.dismiss();
-    }
-
-    private static int linkStateText(LunaLink.State state) {
-        switch (state) {
-            case CONNECTED: return R.string.settings_link_connected;
-            case UNREACHABLE: return R.string.settings_link_unreachable;
-            case UNLINKED: return R.string.settings_link_unlinked;
-            default: return R.string.settings_link_checking;
-        }
-    }
-
-    /** Shows a new one-time code, as a QR code and as text, until it's used, expires or is closed. */
-    private void showLinkCode() {
-        LinkInvite invite = LunaLink.showCode();
-        if (invite == null) return;
-        linkInvite = invite;
-        LinearLayout content = new LinearLayout(this);
-        content.setOrientation(LinearLayout.VERTICAL);
-        content.setGravity(Gravity.CENTER_HORIZONTAL);
-        content.setPadding(ui.dp(24), ui.dp(20), ui.dp(24), 0);
-        if (!invite.getAddresses().isEmpty()) {
-            ImageView qr = new ImageView(this);
-            BitmapDrawable picture = new BitmapDrawable(getResources(), QrCodes.picture(invite.toString()));
-            picture.setFilterBitmap(false); // sharp squares
-            qr.setImageDrawable(picture);
-            qr.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            qr.setContentDescription(getString(R.string.settings_link_qr));
-            content.addView(qr, new LinearLayout.LayoutParams(ui.dp(220), ui.dp(220)));
-        }
-        TextView code = ui.label(LunaLink.forDisplay(invite.getCode()), 28, ui.text, true);
-        code.setGravity(Gravity.CENTER);
-        code.setPadding(0, ui.dp(14), 0, ui.dp(10));
-        content.addView(code);
-        TextView help = ui.label(getString(R.string.settings_link_code_help), 13, ui.secondary, false);
-        help.setGravity(Gravity.CENTER);
-        content.addView(help);
-        ScrollView scroll = new ScrollView(this);
-        scroll.addView(content);
-        Runnable expire = this::refreshLink;
-        linkCodeDialog = new AlertDialog.Builder(this).setView(scroll)
-                .setNegativeButton(R.string.settings_cancel, null).create();
-        linkCodeDialog.setOnDismissListener(dialog -> {
-            detail.removeCallbacks(expire);
-            linkCodeDialog = null;
-            LunaLink.cancelCode();
-        });
-        linkCodeDialog.show();
-        detail.postDelayed(expire, LinkNode.OFFER_MILLIS + 500);
-    }
-
-    /** Asks for the code that a device nearby shows. */
-    private void typeLinkCode(LunaLink.Nearby device) {
-        EditText input = new EditText(this);
-        input.setHint(R.string.settings_link_code_hint);
-        input.setSingleLine(true);
-        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
-                | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        FrameLayout frame = new FrameLayout(this);
-        frame.setPadding(ui.dp(20), ui.dp(8), ui.dp(20), 0);
-        frame.addView(input);
-        new AlertDialog.Builder(this)
-                .setTitle(getString(R.string.settings_link_with, device.name))
-                .setMessage(R.string.settings_link_type_help)
-                .setView(frame)
-                .setPositiveButton(R.string.settings_link_action, (dialog, which) ->
-                        LunaLink.link(device, input.getText().toString(), this::showLinkResult))
-                .setNegativeButton(R.string.settings_cancel, null).show();
-    }
-
-    /** Says why linking failed; LunaLink itself announces a new link. */
-    private void showLinkResult(LinkResult result) {
-        if (result == LinkResult.OK) return;
-        int text;
-        switch (result) {
-            case WRONG_CODE: text = R.string.settings_link_wrong_code; break;
-            case NO_CODE: text = R.string.settings_link_no_code; break;
-            case UNREACHABLE: text = R.string.settings_link_not_reached; break;
-            default: text = R.string.settings_link_failed; break;
-        }
-        Toast.makeText(this, text, Toast.LENGTH_LONG).show();
-    }
-
-    /** What can be done with a linked device. */
-    private void showLinkedDevice(Peer peer) {
-        new AlertDialog.Builder(this)
-                .setTitle(peer.getName())
-                .setMessage(linkStateText(LunaLink.state(peer)))
-                .setPositiveButton(R.string.settings_link_hello, (dialog, which) -> LunaLink.sayHello(peer, result ->
-                        Toast.makeText(this, result == LinkResult.OK ? R.string.settings_link_hello_sent
-                                : R.string.settings_link_not_reached, Toast.LENGTH_LONG).show()))
-                .setNegativeButton(R.string.settings_link_unlink, (dialog, which) -> LunaLink.unlink(peer))
-                .setNeutralButton(R.string.settings_cancel, null).show();
-    }
-
-    /** A scanned code links only after a question: it can come from anyone. */
-    private void confirmLink(LinkInvite invite) {
-        new AlertDialog.Builder(this)
-                .setTitle(getString(R.string.settings_link_with, invite.getName()))
-                .setMessage(R.string.settings_link_confirm)
-                .setPositiveButton(R.string.settings_link_action,
-                        (dialog, which) -> LunaLink.link(invite, this::showLinkResult))
-                .setNegativeButton(R.string.settings_cancel, null).show();
     }
 
     // ---- Luna modules ----

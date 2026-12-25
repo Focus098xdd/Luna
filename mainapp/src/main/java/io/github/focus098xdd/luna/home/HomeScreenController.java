@@ -1,6 +1,7 @@
 package io.github.focus098xdd.luna.home;
 
 import android.app.Activity;
+import android.graphics.drawable.Drawable;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
@@ -125,6 +126,38 @@ public final class HomeScreenController {
             if (homeApps.get(slot) != null || widgetSlots.contains(slot)) return false;
         }
         return true;
+    }
+
+    // ---- Folders ----
+
+    /** The folder opened last, or null. */
+    private FolderView openFolder;
+
+    /** Opens a folder of the grid over the home screen. */
+    void openFolder(HomeFolder folder) {
+        View icon = pager.cellAt(homeApps.indexOf(folder));
+        if (icon == null || isFolderOpen()) return;
+        openFolder = new FolderView(activity, root.findViewById(R.id.home_content), folder, icons, scale, editor);
+        openFolder.open(dragLayer(), icon);
+    }
+
+    /** True while a folder covers the home screen. */
+    public boolean isFolderOpen() {
+        return openFolder != null && openFolder.isOpen();
+    }
+
+    public void closeFolder() {
+        if (openFolder != null) openFolder.close();
+    }
+
+    /** What the icon in a slot would look like as a folder that {@code app} was added to. */
+    Drawable folderPreview(int slot, LauncherApp app) {
+        LauncherApp there = homeApps.get(slot);
+        List<LauncherApp> together = new ArrayList<>();
+        if (there instanceof HomeFolder) together.addAll(((HomeFolder) there).apps);
+        else together.add(there);
+        together.add(app);
+        return icons.folderPicture(together);
     }
 
     // ---- Widgets ----
@@ -310,7 +343,9 @@ public final class HomeScreenController {
         float labelSize = labelSizePx(scale);
         float labelGap = labelGapPx(scale);
         pager = new AppGridPager(activity, pages, pageDots, scale, icons, app -> {
-            AppIconView icon = icons.createAppIcon(app, null);
+            AppIconView icon = app instanceof HomeFolder
+                    ? icons.createFolderIcon(app.label, ((HomeFolder) app).apps, () -> openFolder((HomeFolder) app))
+                    : icons.createAppIcon(app, null);
             icon.setLabel(app.label, labelSize, labelGap);
             if (editor != null) editor.attachHomeIcon(icon, app);
             return icon;
@@ -328,6 +363,7 @@ public final class HomeScreenController {
     /** Rebuilds the grid and dock from the saved layout. */
     public void refreshIcons() {
         if (root == null) return;
+        if (openFolder != null) openFolder.remove(); // it shows icons of the old grid
         dockApps = layout.dock(apps, getDockApps());
         if (!layout.hasGrid()) layout.saveGrid(defaultGrid(dockApps));
         widgets = layout.widgets();

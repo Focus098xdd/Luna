@@ -4,8 +4,8 @@ import android.content.pm.ActivityInfo;
 
 import java.util.List;
 
-/** Immutable launcher entry describing one launchable activity. */
-public final class LauncherApp {
+/** Immutable launcher entry describing one launchable activity (or a home screen folder, which has none). */
+public class LauncherApp {
     public final String label;
     public final String packageName;
     public final ActivityInfo activityInfo;
@@ -15,6 +15,18 @@ public final class LauncherApp {
         this.label = label;
         this.activityInfo = activityInfo;
         this.packageName = activityInfo.packageName;
+    }
+
+    /** An entry that isn't an app: a folder. */
+    protected LauncherApp(String label) {
+        this.label = label;
+        activityInfo = null;
+        packageName = "";
+    }
+
+    /** What identifies the app in saved lists: "package/activity". */
+    public String key() {
+        return packageName + '/' + activityInfo.name;
     }
 
     /** True if both lists hold the same activities under the same labels, in the same order. */

@@ -4,9 +4,9 @@ import android.content.Context
 import com.example.luna.common.*
 
 /**
- * LunaControlCenter — custom notification feed & quick actions.
+ * LunaControlCenter — quick actions. Notifications are read by mainapp's MediaListenerService,
+ * the only listener, so that Android lists Luna once.
  *
- * Reads posted notifications only after the user grants Notification Access.
  * Quick actions call public Android APIs where available; unsupported
  * controls remain optional.
  */
@@ -15,26 +15,17 @@ class LunaControlCenterModule(private val context: Context) : com.example.luna.c
     override val moduleId: String = "luna-controlcenter"
     override val moduleName: String = "LunaControlCenter"
 
-    private val feed = NotificationFeed()
     private val dispatcher = QuickActionDispatcher(context)
 
-    override fun initialize() {
-        // Frame: listener registered via manifest; user grants access in Settings.
-    }
+    override fun initialize() {}
 
     override fun isAvailable(): Boolean = true
 
     override fun status(): ModuleStatus {
-        // Frame: Notification Access grant is a runtime Settings concern.
-        // The shell should check Settings.Secure.ENABLED_NOTIFICATION_LISTENERS
-        // before routing notification feed events to this module.
         return ModuleStatus.Available
     }
 
-    override fun shutdown() {
-        NotificationReader.release()
-    }
+    override fun shutdown() {}
 
-    fun feed(): NotificationFeed = feed
     fun dispatcher(): QuickActionDispatcher = dispatcher
 }

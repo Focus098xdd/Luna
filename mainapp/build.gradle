@@ -16,6 +16,7 @@ android {
         targetSdk = 37
         versionCode = (int) buildTime.toEpochSecond().intdiv(60)
         versionName = buildTime.format('yyyy.MM.dd.HHmm')
+        ndk { abiFilters 'arm64-v8a', 'armeabi-v7a' } // module/apple has no others
     }
 
     buildTypes {
@@ -54,7 +55,9 @@ dependencies {
 
     implementation libs.appcompat
     implementation libs.material
+    implementation libs.maplibre // LunaMaps
     implementation libs.shizuku.api
     implementation libs.shizuku.provider
     testImplementation libs.junit
+    testImplementation libs.json // Android's own org.json is empty in unit tests
 }

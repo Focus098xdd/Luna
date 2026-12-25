@@ -11,6 +11,7 @@ import javax.crypto.Mac
 import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.PBEKeySpec
 import javax.crypto.spec.SecretKeySpec
+import org.json.JSONArray
 import org.json.JSONObject
 
 // The parts of LunaLink that need no Android: codes, the QR text, proofs and message lines.
@@ -101,3 +102,56 @@ internal fun InputStream.readMessage(): JSONObject {
         line.write(b)
     }
 }
+
+/** What a linked device says about itself. */
+class LinkStatus internal constructor(json: JSONObject, /** Bluetooth carried the answer. */ @JvmField val overBluetooth: Boolean) {
+    /** Percent, or -1. */
+    @JvmField val battery: Int = json.optInt("battery", -1).coerceIn(-1, 100)
+    @JvmField val charging: Boolean = json.optBoolean("charging")
+    /** "wifi", "mobile", "cable" or "none". */
+    @JvmField val network: String = json.optString("network")
+    /** 0 to 4, or -1. */
+    @JvmField val signal: Int = json.optInt("signal", -1).coerceIn(-1, 4)
+    @JvmField val model: String = cleanName(json.optString("model"))
+    @JvmField val isTablet: Boolean = json.optBoolean("tablet")
+    @JvmField val sharesFiles: Boolean = json.optBoolean("files")
+    @JvmField val sharesScreen: Boolean = json.optBoolean("screen")
+}
+
+/** One finger's way over a remote screen: [points] are x, y, x, y… from 0 to 1. */
+class RemoteStroke(@JvmField val startMillis: Long, @JvmField val durationMillis: Long, @JvmField val points: FloatArray) {
+    companion object {
+        private const val MAX_FINGERS = 10
+        private const val MAX_POINTS = 60 // keeps ten fingers' message under the limit of a line
+        private const val MAX_MILLIS = 30_000L
+
+        internal fun write(strokes: List<RemoteStroke>): JSONObject = JSONObject().put("strokes", JSONArray(strokes.map { stroke ->
+            val count = stroke.points.size / 2
+            val step = maxOf(1, (count + MAX_POINTS - 2) / (MAX_POINTS - 1))
+            // Every few points, and always the last one.
+            val kept = (0 until count step step).toMutableList().apply { if (last() != count - 1) add(count - 1) }
+            JSONObject().put("start", stroke.startMillis).put("ms", stroke.durationMillis)
+                .put("points", JSONArray(kept.flatMap { listOf(stroke.points[2 * it], stroke.points[2 * it + 1]) }.map { Math.round(it * 10_000) }))
+        }))
+
+        /** Reads a gesture from another device, kept within what Android accepts; null when there is none. */
+        internal fun read(message: JSONObject): List<RemoteStroke>? {
+            val list = message.optJSONArray("strokes") ?: return null
+            return (0 until minOf(list.length(), MAX_FINGERS)).mapNotNull { list.optJSONObject(it) }.mapNotNull { stroke ->
+                val points = stroke.optJSONArray("points") ?: return@mapNotNull null
+                val values = FloatArray(points.length() / 2 * 2) { (points.optInt(it) / 10_000f).coerceIn(0f, 1f) }
+                if (values.isEmpty()) null
+                else RemoteStroke(stroke.optLong("start").coerceIn(0, MAX_MILLIS), stroke.optLong("ms").coerceIn(1, MAX_MILLIS), values)
+            }.ifEmpty { null }
+        }
+    }
+}
+
+/**
+ * What a device calls itself in Bluetooth announcements: changes every hour, and only linked devices,
+ * who know its [id], can tell whose it is.
+ */
+internal fun bluetoothTag(id: String, millis: Long): ByteArray =
+    MessageDigest.getInstance("SHA-256").digest("luna-link|$id|${millis / HOUR}".toByteArray()).copyOf(6)
+
+internal const val HOUR = 3_600_000L
