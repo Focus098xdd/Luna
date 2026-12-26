@@ -1,10 +1,5 @@
 # Luna Auto
 
-> **Off for now (December 2026), until its rework.** The code still builds and its tests run, but it isn't in the app.
-> To turn it on again: in `mainapp`, add `implementation project(':module:auto')` to `build.gradle` and `new LunaAutoModule(app)` to
-> `LunaModules`, set `android:name="net.prototux.aare.AareApp"` on the manifest's `<application>`, and remove the
-> `ShizukuProvider` there (this module brings its own).
-
 The phone side of Android Auto for Luna: `module/auto` (Android) and `module/aap` (protocol, plain Kotlin).
 
 ## Origin and license

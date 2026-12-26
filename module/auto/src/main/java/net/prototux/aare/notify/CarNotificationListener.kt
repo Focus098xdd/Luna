@@ -11,13 +11,13 @@ import android.graphics.drawable.Icon
 import android.media.AudioAttributes
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.speech.tts.TextToSpeech
 import android.telecom.TelecomManager
 import android.util.Log
 import androidx.core.app.NotificationCompat
-import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.RemoteInput
 import androidx.core.graphics.drawable.toBitmap
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -253,9 +253,10 @@ class CarNotificationListener : NotificationListenerService() {
         /** Turn-by-turn from a navigation app running on the phone (Google Maps, Waze…). */
         val guidance: StateFlow<PhoneGuidance?> = _guidance
 
-        /** Whether the user gave AARE notification access (the listener may still be unbound). */
+        /** Whether the user gave this listener access (it may still be unbound). Luna's own listener is in the same package. */
         fun accessGranted(context: Context): Boolean =
-            NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
+            Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners").orEmpty()
+                .split(':').any { ComponentName.unflattenFromString(it) == ComponentName(context, CarNotificationListener::class.java) }
 
         /**
          * Access is granted but Android hasn't bound the listener (it can stay unbound after an

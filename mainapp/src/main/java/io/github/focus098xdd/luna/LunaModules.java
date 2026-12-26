@@ -4,6 +4,7 @@ import android.content.Context;
 
 import com.example.luna.common.LunaModuleApi;
 import com.example.luna.feature.apple.LunaAppleModule;
+import com.example.luna.feature.auto.LunaAutoModule;
 import com.example.luna.feature.board.LunaBoardModule;
 import com.example.luna.feature.controlcenter.LunaControlCenterModule;
 import com.example.luna.feature.dynamicisland.LunaDynamicIslandModule;
@@ -23,7 +24,7 @@ final class LunaModules {
             Context app = context.getApplicationContext();
             modules = List.of(new LunaLinkModule(app), new LunaBoardModule(app),
                     new LunaControlCenterModule(app), new LunaDynamicIslandModule(app),
-                    new LunaAppleModule(app));
+                    new LunaAppleModule(app), new LunaAutoModule(app));
             for (LunaModuleApi module : modules) module.initialize();
         }
         return modules;

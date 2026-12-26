@@ -38,7 +38,7 @@
 | **Liquid Glass** | 🟢 Works (Android 13+) | Clear, refractive glass for the dock, Control Center, menus and search; can be turned off |
 | **Light & Dark themes** | 🟢 Works | Chosen in Luna Settings, independent of the system theme |
 | **Luna Settings** | 🟢 Works | An iPad-style settings app for all of the above |
-| **Luna Auto** | ⏸️ Not in the app for now, will be reworked | The phone side of Android Auto with Luna's own car screen: live 3D car, OpenStreetMap, LunaCast (your phone's screen in the car) and a test drive page. See [`module/auto`](module/auto/README.md) |
+| **Luna Auto** | ✅ Works in its preview; not tried in a real car yet | The phone side of Android Auto with Luna's own car screen: live 3D car, OpenStreetMap, LunaCast (your phone's screen in the car) and a test drive page. See [`module/auto`](module/auto/README.md) |
 | **AirPods** | 🟡 Not yet tried with real AirPods | Battery of each pod and the case, pause when you take one out, noise control from the Bluetooth list |
 | **AirPlay** | 🟡 Not yet tried with a real iPhone | Shows an iPhone, iPad or Mac screen on your device and plays its sound; turn it on in Luna Settings → Apple Devices |
 | **Widgets** | 🟢 Works | Apple-style Clock, Batteries, Calendar, Weather (Open-Meteo, by city), Music and Photos widgets in Small / Medium / Large; add them from the gallery, hold to move or remove. Other apps can add their own: [make a widget](module/widget/README.md) |
@@ -81,7 +81,7 @@ On Windows, use `gradlew.bat` instead of `./gradlew`.
 | Folder | What it is |
 |---|---|
 | `mainapp/` | The launcher, and the app you install |
-| `module/auto`, `module/aap` | Luna Auto, and the Android Auto protocol it speaks. Not in the app until its rework |
+| `module/auto`, `module/aap` | Luna Auto, and the Android Auto protocol it speaks. |
 | `module/apple` | AirPods and the AirPlay receiver (see its [README](module/apple/README.md)) |
 | `module/link` | LunaLink: links Luna devices with a QR or typed code; status, files and remote control over Wi-Fi, with Bluetooth as the fallback |
 | `module/board` | LunaBoard: the iPad-style keyboard, from [Focus098xdd/LunaBoard](https://github.com/Focus098xdd/LunaBoard) (Luna Settings → LunaBoard) |

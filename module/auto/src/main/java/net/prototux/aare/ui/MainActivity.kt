@@ -132,7 +132,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.app.ActivityCompat
-import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -158,6 +157,7 @@ import net.prototux.aare.host.CarRuntime
 import net.prototux.aare.host.PhoneApp
 import net.prototux.aare.host.UnsupportedCarApp
 import net.prototux.aare.mirror.MirrorTouchService
+import net.prototux.aare.notify.CarNotificationListener
 import net.prototux.aare.launch.AppLauncher
 import net.prototux.aare.car.CarData
 import net.prototux.aare.media.MediaHub
@@ -807,7 +807,7 @@ private fun Setup(state: ProjectionService.State, refresh: Int, recheck: () -> U
     }
     @Suppress("UNUSED_EXPRESSION") refresh
     val perms = runtimePerms.all(::granted)
-    val notificationAccess = NotificationManagerCompat.getEnabledListenerPackages(ctx).contains(ctx.packageName)
+    val notificationAccess = CarNotificationListener.accessGranted(ctx)
     val audio = CaptureMethods.audioPolicyAvailable(ctx) || CaptureMethods.shizukuAvailable() || CaptureMethods.rootAvailable(ctx) || state.audioCapture
     if (perms && notificationAccess && audio) return
 
@@ -1032,7 +1032,7 @@ private fun MessageSettings(settings: Settings, refresh: Int) {
     var autoReply by remember { mutableStateOf(settings.autoReply) }
     var replyText by remember { mutableStateOf(settings.autoReplyText) }
     @Suppress("UNUSED_EXPRESSION") refresh
-    val access = NotificationManagerCompat.getEnabledListenerPackages(ctx).contains(ctx.packageName)
+    val access = CarNotificationListener.accessGranted(ctx)
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
     Section(stringResource(R.string.msg_settings_title)) {
         if (!access) Check(stringResource(R.string.setup_check_notification_access_title), stringResource(R.string.msg_check_notification_access_subtitle), false) {

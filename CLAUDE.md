@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-Luna is an iPadOS-style Android launcher (home screen, launchpad, control center, Dynamic Island, AssistiveTouch, widgets) whose repository also contains Luna Auto, the phone side of Android Auto (currently not in the app).
+Luna is an iPadOS-style Android launcher (home screen, launchpad, control center, Dynamic Island, AssistiveTouch, widgets) whose repository also contains Luna Auto, the phone side of Android Auto.
 
 ## Commands
 
@@ -32,7 +32,7 @@ Needs JDK 17+ and the Android SDK (`local.properties` → `sdk.dir`). minSdk is 
 - `module/board` is real: the LunaBoard keyboard, imported Java that keeps its upstream package `io.github.focus098xdd.lunaboard` (don't rename `LunaBoardService`: Android stores it). Its settings are in `SettingsActivity.buildBoard`. See `module/board/README.md`.
 - `module/link` is real: `LunaLink` (Android: key store, mDNS, settings state) around `LinkNode` (plain Kotlin: one mutual-TLS connection per request, trust by public key id). Linking takes a one-time code, scanned (`ScanActivity`) or typed. Requests: status, files (`SharedFiles`: look, copy, add; never replace or delete) and the screen (`ScreenShare`: MediaProjection as JPEGs, touches back through `RemoteTouch` in `AssistiveTouchService`). Files and screen are off until switched on, on the device that shares them, and Android asks before every screen session: keep it that way. Without a shared network `LinkBluetooth` carries the same TLS (`EngineTls`) over a BLE channel, but never the screen. `LinkNodeTest` runs two devices on the JVM. Its app is `link/` in mainapp (`LinkActivity`, `FilesActivity`, `RemoteActivity`), in the home process.
 - `module/apple` is real, not a frame: `AirPods` (battery, ear detection, noise control; the launcher's widget, island and Bluetooth list read it) and `AirPlayService`/`AirPlayActivity` (screen mirroring and audio receiver, off by default). `src/main/cpp` and `io.github.jqssun.airplay` are imported; the JNI names depend on that package name. See `module/apple/README.md`.
-- **Luna Auto (`module/auto`, `module/aap`) is disabled until its rework**: still in `settings.gradle`, so it builds and its tests run, but `mainapp` doesn't depend on it. `module/auto/README.md` says how to turn it on again.
+- Luna Auto (`module/auto`, `module/aap`) is in the app: its `AareApp` is the application class (in every process), and it brings the `ShizukuProvider` for all of Luna. It has its own notification listener and accessibility service beside Luna's, in the same package, so check access by component, never by package.
 
 - `module/widget` is the library other apps use to make widgets for Luna: plain Java, no dependencies, its own public API and package (`io.github.focus098xdd.luna.widget`), so don't rename or remove what is public there. `LunaWidget` is a ContentProvider that draws in its own app; Luna's `CustomWidgetView` shows the picture and sends taps. Never load another app's code or views into Luna: Luna holds accessibility and Shizuku rights. `module/widget-sample` is the example app the guide (`module/widget/README.md`) starts from; it isn't part of Luna's APK.
 

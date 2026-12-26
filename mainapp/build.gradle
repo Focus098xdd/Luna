@@ -54,7 +54,7 @@ dependencies {
     implementation project(':module:board')
     implementation project(':module:controlcenter')
     implementation project(':module:dynamicisland')
-    // Luna Auto (module/auto) is off until its rework; how to turn it on again: module/auto/README.md
+    implementation project(':module:auto')
     implementation project(':module:apple')
     implementation project(':module:widget')
 
