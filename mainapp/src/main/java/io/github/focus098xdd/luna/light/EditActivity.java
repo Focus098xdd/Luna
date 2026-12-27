@@ -11,6 +11,7 @@ import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
+import android.graphics.Rect;
 import android.net.ConnectivityManager;
 import android.net.Uri;
 import android.os.Build;
@@ -47,6 +48,7 @@ import java.io.OutputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -54,6 +56,8 @@ import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.stream.Collectors;
+
+import ai.onnxruntime.OrtException;
 
 /**
  * LunaLight's editor, laid out like Lightroom: the photo, the panel of the open tool, and the tools at the edge
@@ -102,6 +106,15 @@ public final class EditActivity extends Activity {
     private int selection;
     /** The masks' pixels by file name. */
     private final Map<String, byte[]> pixels = new HashMap<>();
+    /** The Auto Enhance under way, or null; a late answer of a cancelled one is dropped. */
+    private Object enhancing;
+    /** What Auto Enhance made of the sliders last, and with which style. */
+    private float[] enhanced;
+    private int style;
+    /** The photo is shown without its sliders and masks, to compare. */
+    private boolean before;
+    /** The edit as it was when the photo was opened. */
+    private String opened;
     /** The crop's shape in the result, width / height; 0 for any. */
     private float cropRatio;
 
@@ -133,7 +146,8 @@ public final class EditActivity extends Activity {
         library = new PhotoLibrary(this);
         model = new SamModel(this);
         edit = library.edit(id);
-        history.add(edit.toJson());
+        opened = edit.toJson();
+        history.add(opened);
 
         view = new PhotoView(this);
         view.listener = new PhotoView.Listener() {
@@ -143,9 +157,7 @@ public final class EditActivity extends Activity {
 
             @Override public void onHold(boolean held) {
                 if (photo == null || object != null) return;
-                Edit before = new Edit();
-                before.geometry = edit.geometry;
-                if (held) view.setLook(new Develop.Look(before, ratio, false, -1));
+                if (held || before) showBefore();
                 else draw();
             }
 
@@ -275,8 +287,9 @@ public final class EditActivity extends Activity {
         groups.setVisibility(sliders ? View.VISIBLE : View.GONE);
         groups.removeAllViews();
         if (sliders) {
-            if (tool == Tool.EDIT) addTool(groups, R.drawable.ic_light_auto, R.string.light_auto, false, 0, this::auto);
+            if (tool == Tool.EDIT) addTool(groups, R.drawable.ic_light_auto, R.string.light_auto, group == Adjust.Group.AUTO, LightUi.RAISED, this::openAuto);
             addTool(groups, R.drawable.ic_light_light, R.string.light_light, group == Adjust.Group.LIGHT, LightUi.RAISED, () -> open(Adjust.Group.LIGHT));
+            if (tool == Tool.EDIT) addTool(groups, R.drawable.ic_light_curve, R.string.light_curve, group == Adjust.Group.CURVE, LightUi.RAISED, () -> open(Adjust.Group.CURVE));
             addTool(groups, R.drawable.ic_light_color, R.string.light_color, group == Adjust.Group.COLOR, LightUi.RAISED, () -> open(Adjust.Group.COLOR));
             addTool(groups, R.drawable.ic_light_effects, R.string.light_effects, group == Adjust.Group.EFFECTS, LightUi.RAISED, () -> open(Adjust.Group.EFFECTS));
             addTool(groups, R.drawable.ic_light_detail, R.string.light_detail, group == Adjust.Group.DETAIL, LightUi.RAISED, () -> open(Adjust.Group.DETAIL));
@@ -288,6 +301,7 @@ public final class EditActivity extends Activity {
         if (photo != null) {
             if (tool == Tool.PRESETS) addPresets(list);
             else if (tool == Tool.CROP) addCrop(list);
+            else if (tool == Tool.EDIT && group == Adjust.Group.AUTO) addAuto(list);
             else if (tool == Tool.EDIT) addSliders(list, edit.values);
             else if (object != null) addSelecting(list);
             else if (mask != null) addMask(list);
@@ -304,6 +318,7 @@ public final class EditActivity extends Activity {
     private void open(Tool next) {
         if (photo == null || (tool == next && mask == null)) return;
         if (object != null) cancelObject();
+        stopEnhancing();
         tool = next;
         mask = null;
         showPanel();
@@ -311,7 +326,9 @@ public final class EditActivity extends Activity {
     }
 
     private void open(Adjust.Group next) {
+        stopEnhancing();
         group = next;
+        if (before) draw();
         showPanel();
     }
 
@@ -325,7 +342,8 @@ public final class EditActivity extends Activity {
     }
 
     private void back() {
-        if (object != null) cancelObject();
+        if (enhancing != null) stopEnhancing();
+        else if (object != null) cancelObject();
         else if (mask != null) closeMask();
         else finish();
     }
@@ -340,8 +358,23 @@ public final class EditActivity extends Activity {
 
     private void draw() {
         if (photo == null) return;
+        before = false;
         int shown = object != null ? edit.masks.indexOf(object) : mask != null && tinted ? edit.masks.indexOf(mask) : -1;
         view.setLook(new Develop.Look(edit, ratio, tool == Tool.CROP, shown));
+    }
+
+    /** Shows the photo as it came, but cropped the same, so that the two can be compared. */
+    private void showBefore() {
+        Edit plain = new Edit();
+        plain.geometry = edit.geometry;
+        view.setLook(new Develop.Look(plain, ratio, false, -1));
+    }
+
+    /** Keeps the edit and shows it. */
+    private void changed() {
+        commit();
+        draw();
+        showPanel();
     }
 
     /** Keeps the edit as it is now, as a step to undo. */
@@ -368,19 +401,20 @@ public final class EditActivity extends Activity {
     }
 
     private void go(int by) {
+        stopEnhancing();
         step = Math.max(0, Math.min(history.size() - 1, step + by));
         cropRatio = 0; // the crop may have another shape now
-        restore();
+        restore(history.get(step));
         keep();
-        showPanel();
         draw();
+        showPanel();
     }
 
-    /** Puts the edit back to the current step. */
-    private void restore() {
+    /** Puts the edit back to a saved one. */
+    private void restore(String json) {
         int open = mask == null ? -1 : edit.masks.indexOf(mask);
         try {
-            edit = Edit.fromJson(history.get(step));
+            edit = Edit.fromJson(json);
         } catch (JSONException e) {
             throw new IllegalStateException(e); // written by toJson
         }
@@ -410,6 +444,8 @@ public final class EditActivity extends Activity {
             int[] colors = adjust == Adjust.TEMP ? new int[] { 0xFF3B62D9, 0xFF8A8A8A, 0xFFE0C33A }
                     : adjust == Adjust.TINT ? new int[] { 0xFF3FA34D, 0xFF8A8A8A, 0xFFC04FC4 }
                     : adjust == Adjust.SATURATION || adjust == Adjust.VIBRANCE ? new int[] { 0xFF777777, 0xFFA8705F, 0xFFE2553D }
+                    : adjust == Adjust.SHADOW_HUE || adjust == Adjust.HIGHLIGHT_HUE
+                    ? new int[] { 0xFFD94A4A, 0xFFD9D94A, 0xFF4AD94A, 0xFF4AD9D9, 0xFF4A4AD9, 0xFFD94AD9, 0xFFD94A4A }
                     : null;
             list.addView(new AdjustSlider(ui, this, getString(adjust.label), adjust.min, adjust.max,
                     adjust == Adjust.EXPOSURE ? 0.05f : 1, values[adjust.ordinal()], colors, (value, finished) -> {
@@ -421,15 +457,97 @@ public final class EditActivity extends Activity {
         }
     }
 
-    private void auto() {
-        Bitmap small = Develop.small(photo, 128, Math.max(1, Math.round(128 / ratio)));
-        int[] luma = new int[small.getWidth() * small.getHeight()];
-        small.getPixels(luma, 0, small.getWidth(), 0, 0, small.getWidth(), small.getHeight());
-        for (int i = 0; i < luma.length; i++) luma[i] = MaskMath.luma(luma[i]);
-        Edit.auto(luma, edit.values);
-        commit();
-        showPanel();
-        draw();
+    // ---- Auto Enhance ----
+
+    /** The Auto button: enhances a photo whose sliders are untouched right away; otherwise the user picks a style. */
+    private void openAuto() {
+        if (photo == null) return;
+        open(Adjust.Group.AUTO);
+        if (Arrays.equals(edit.values, new float[Adjust.COUNT])) enhance(0);
+    }
+
+    private void addAuto(LinearLayout list) {
+        LinearLayout styles = new LinearLayout(this);
+        styles.setPadding(ui.dp(12), ui.dp(4), ui.dp(4), ui.dp(8));
+        String[] names = getResources().getStringArray(R.array.light_styles);
+        for (int i = 0; i < (SamModel.isSupported() ? names.length : 1); i++) { // only the 64-bit app has the model
+            int which = i;
+            addChip(styles, names[i], style == i && Arrays.equals(edit.values, enhanced), () -> enhance(which));
+        }
+        HorizontalScrollView scroll = new HorizontalScrollView(this);
+        scroll.setHorizontalScrollBarEnabled(false);
+        scroll.addView(styles);
+        list.addView(scroll);
+        styles.post(() -> { // the panel is new after each choice: keep the chosen style in sight
+            View chosen = styles.getChildAt(Math.min(style, styles.getChildCount() - 1));
+            chosen.requestRectangleOnScreen(new Rect(0, 0, chosen.getWidth(), chosen.getHeight()), true);
+        });
+        LinearLayout row = new LinearLayout(this);
+        row.setPadding(ui.dp(12), 0, ui.dp(4), ui.dp(4));
+        addChip(row, getString(R.string.light_before), before, () -> {
+            boolean show = !before;
+            draw();
+            if (show) showBefore();
+            before = show;
+            showPanel();
+        });
+        addChip(row, getString(R.string.light_reset), false, () -> {
+            stopEnhancing();
+            edit.values = new float[Adjust.COUNT];
+            changed();
+        });
+        addChip(row, getString(R.string.light_revert), false, () -> {
+            stopEnhancing();
+            cropRatio = 0;
+            restore(opened);
+            changed();
+        });
+        list.addView(row);
+        TextView note = ui.label(getString(R.string.light_enhance_note), 13, LightUi.MUTED);
+        note.setLineSpacing(0, 1.25f);
+        note.setPadding(ui.dp(16), ui.dp(4), ui.dp(16), ui.dp(8));
+        list.addView(note);
+    }
+
+    private void enhance(int next) {
+        if (enhancing == null && busy.getVisibility() == View.VISIBLE) return; // saving, or SAM 3 is searching
+        Object mine = enhancing = new Object();
+        showBusy(R.string.light_enhancing);
+        float[] values = edit.values.clone();
+        worker.execute(() -> {
+            Bitmap small = Develop.small(photo, PhotoNet.SIDE, PhotoNet.SIDE);
+            int[] pixels = new int[PhotoNet.SIDE * PhotoNet.SIDE];
+            small.getPixels(pixels, 0, PhotoNet.SIDE, 0, 0, PhotoNet.SIDE, PhotoNet.SIDE);
+            small.recycle();
+            PhotoNet.Answer answer = null;
+            if (SamModel.isSupported()) {
+                try {
+                    answer = PhotoNet.look(this, pixels, next);
+                } catch (OrtException | IOException | RuntimeException e) {
+                    Log.w(TAG, "Auto Enhance", e); // the photo is still corrected, without a style
+                }
+            }
+            boolean ok = answer != null || next == 0;
+            AutoEnhance.apply(pixels, answer, values);
+            main.post(() -> {
+                if (mine != enhancing || isDestroyed()) return;
+                stopEnhancing();
+                if (!ok) {
+                    Toast.makeText(this, R.string.light_enhance_failed, Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                edit.values = values;
+                enhanced = values.clone();
+                style = next;
+                changed();
+            });
+        });
+    }
+
+    private void stopEnhancing() {
+        if (enhancing == null) return;
+        enhancing = null;
+        hideBusy();
     }
 
     // ---- Presets ----
@@ -449,7 +567,7 @@ public final class EditActivity extends Activity {
             item.setOrientation(LinearLayout.VERTICAL);
             item.setGravity(Gravity.CENTER);
             item.setPadding(ui.dp(4), ui.dp(4), ui.dp(4), ui.dp(8));
-            boolean selected = java.util.Arrays.equals(values, edit.values);
+            boolean selected = Arrays.equals(values, edit.values);
             ImageView picture = new ImageView(this);
             picture.setScaleType(ImageView.ScaleType.CENTER_CROP);
             picture.setPadding(ui.dp(2), ui.dp(2), ui.dp(2), ui.dp(2));
@@ -461,9 +579,7 @@ public final class EditActivity extends Activity {
             item.addView(name);
             item.setOnClickListener(clicked -> {
                 edit.values = values.clone();
-                commit();
-                showPanel();
-                draw();
+                changed();
             });
             row.addView(item, new LinearLayout.LayoutParams(0, -2, 1));
             Edit sample = new Edit();
@@ -492,16 +608,16 @@ public final class EditActivity extends Activity {
         addChip(row, getString(R.string.light_rotate), false, () -> {
             edit.geometry.turn();
             if (cropRatio > 0) cropRatio = 1 / cropRatio;
-            cropped();
+            changed();
         });
         addChip(row, getString(R.string.light_flip), false, () -> {
             edit.geometry.mirror();
-            cropped();
+            changed();
         });
         addChip(row, getString(R.string.light_reset), false, () -> {
             edit.geometry = new Geometry();
             cropRatio = 0;
-            cropped();
+            changed();
         });
         list.addView(row);
         LinearLayout shapes = new LinearLayout(this);
@@ -521,17 +637,11 @@ public final class EditActivity extends Activity {
         list.addView(scroll);
     }
 
-    private void cropped() {
-        commit();
-        showPanel();
-        draw();
-    }
-
     private void addShape(LinearLayout row, String name, float shape) {
         addChip(row, name, Math.abs(cropRatio - shape) < 0.001f, () -> {
             cropRatio = shape;
             if (shape > 0) edit.geometry.fitCrop(shape / edit.geometry.frameRatio(ratio));
-            cropped();
+            changed();
         });
     }
 
@@ -879,7 +989,7 @@ public final class EditActivity extends Activity {
         pixels.remove(object.file);
         object = null;
         hideBusy();
-        restore();
+        restore(history.get(step));
         showPanel();
         draw();
     }
@@ -1041,6 +1151,15 @@ public final class EditActivity extends Activity {
     /** In the background, what SAM 3 knows of the photo (about 100 MB) goes; it looks again when needed. */
     @Override public void onTrimMemory(int level) {
         super.onTrimMemory(level);
+        if (level >= TRIM_MEMORY_BACKGROUND && !worker.isShutdown()) {
+            worker.execute(() -> {
+                try {
+                    PhotoNet.close();
+                } catch (OrtException e) {
+                    Log.w(TAG, "Close", e);
+                }
+            });
+        }
         if (level < TRIM_MEMORY_BACKGROUND || sam == null || object != null || busy.getVisibility() == View.VISIBLE) return;
         sam.close();
         sam = null;

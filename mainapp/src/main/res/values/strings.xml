@@ -488,6 +488,28 @@
     <string name="light_grain">Grain</string>
     <string name="light_sharpen">Sharpening</string>
     <string name="light_noise">Noise Reduction</string>
+    <string name="light_curve">Curve</string>
+    <string name="light_darks">Darks</string>
+    <string name="light_midtones">Midtones</string>
+    <string name="light_lights">Lights</string>
+    <string name="light_shadow_hue">Shadow Hue</string>
+    <string name="light_shadow_tone">Shadow Tone</string>
+    <string name="light_highlight_hue">Highlight Hue</string>
+    <string name="light_highlight_tone">Highlight Tone</string>
+    <string name="light_fade">Fade</string>
+    <string-array name="light_styles">
+        <item>Natural</item>
+        <item>Vivid</item>
+        <item>Cinema</item>
+        <item>Portrait</item>
+        <item>Film</item>
+        <item>Moody</item>
+    </string-array>
+    <string name="light_enhancing">Enhancing…</string>
+    <string name="light_enhance_failed">Couldn\'t apply this style</string>
+    <string name="light_enhance_note">Corrects light and color, then adds the style. You can change every slider afterwards.</string>
+    <string name="light_before">Before</string>
+    <string name="light_revert">Revert to Opened</string>
     <string-array name="light_presets">
         <item>None</item>
         <item>Vivid</item>

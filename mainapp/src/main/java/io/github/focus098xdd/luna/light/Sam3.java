@@ -135,14 +135,21 @@ final class Sam3 {
     }
 
     private static OrtSession open(File graph) throws OrtException {
-        try (OrtSession.SessionOptions options = new OrtSession.SessionOptions()) {
-            options.setCPUArenaAllocator(false); // it would keep the memory of the largest step
-            options.setMemoryPatternOptimization(false);
-            // The small cores of a phone only slow the others down.
-            options.setIntraOpNumThreads(Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors())));
-            options.addConfigEntry("session.intra_op.allow_spinning", "0"); // waiting threads leave the cores alone
+        try (OrtSession.SessionOptions options = options()) {
             return OrtEnvironment.getEnvironment().createSession(graph.getPath(), options);
         }
+    }
+
+    /** How LunaLight runs its models: without telling anyone, with little memory, and without keeping the phone busy in between. */
+    static OrtSession.SessionOptions options() throws OrtException {
+        OrtEnvironment.getEnvironment().setTelemetry(false); // the manifest takes its sender out as well
+        OrtSession.SessionOptions options = new OrtSession.SessionOptions();
+        options.setCPUArenaAllocator(false); // it would keep the memory of the largest step
+        options.setMemoryPatternOptimization(false);
+        // The small cores of a phone only slow the others down.
+        options.setIntraOpNumThreads(Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors())));
+        options.addConfigEntry("session.intra_op.allow_spinning", "0"); // waiting threads leave the cores alone
+        return options;
     }
 
     /** The object at the taps, as 0..255 for each of the {@link MaskMath#FINE} squared pixels. */
@@ -228,7 +235,7 @@ final class Sam3 {
         return (OnnxTensor) features.get(name).get();
     }
 
-    private static float[] floats(OrtSession.Result result, String name) {
+    static float[] floats(OrtSession.Result result, String name) {
         FloatBuffer buffer = ((OnnxTensor) result.get(name).get()).getFloatBuffer();
         float[] values = new float[buffer.remaining()];
         buffer.get(values);

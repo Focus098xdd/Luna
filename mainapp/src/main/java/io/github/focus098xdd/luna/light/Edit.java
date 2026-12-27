@@ -74,40 +74,4 @@ final class Edit {
     private static void read(JSONArray from, float[] to) throws JSONException {
         for (int i = 0; i < Math.min(from.length(), to.length); i++) to[i] = (float) from.getDouble(i);
     }
-
-    /**
-     * Lightroom's Auto button: slider values from how bright the photo is.
-     * @param luma brightness (0..255) of a small copy's pixels
-     */
-    static void auto(int[] luma, float[] values) {
-        int[] histogram = new int[256];
-        for (int value : luma) histogram[value]++;
-        float low = percentile(histogram, luma.length, 0.02f);
-        float middle = percentile(histogram, luma.length, 0.5f);
-        float high = percentile(histogram, luma.length, 0.98f);
-        // half of the way to a middle grey, in stops of light (the picture's values are about light ^ 1/2.2)
-        float stops = (float) (2.2 * Math.log(0.46 / Math.max(0.04, middle)) / Math.log(2)) * 0.5f;
-        stops = Math.max(-1.5f, Math.min(1.5f, stops));
-        values[Adjust.EXPOSURE.ordinal()] = Math.round(stops * 20) / 20f;
-        float lift = (float) Math.pow(2, stops / 2.2);
-        values[Adjust.HIGHLIGHTS.ordinal()] = -Math.round(range((high * lift - 0.8f) * 150, 0, 60));
-        values[Adjust.SHADOWS.ordinal()] = Math.round(range((0.18f - low * lift) * 200, 0, 40));
-        values[Adjust.WHITES.ordinal()] = Math.round(range((0.95f - high * lift) * 100, 0, 30));
-        values[Adjust.BLACKS.ordinal()] = -Math.round(range((low * lift - 0.03f) * 150, 0, 30));
-        values[Adjust.CONTRAST.ordinal()] = Math.round(range((0.75f - (high - low)) * 60, 0, 25));
-        values[Adjust.VIBRANCE.ordinal()] = 15;
-    }
-
-    private static float percentile(int[] histogram, int count, float part) {
-        int left = Math.round(count * part);
-        for (int i = 0; i < 256; i++) {
-            left -= histogram[i];
-            if (left < 0) return i / 255f;
-        }
-        return 1f;
-    }
-
-    private static float range(float value, float min, float max) {
-        return Math.max(min, Math.min(max, value));
-    }
 }

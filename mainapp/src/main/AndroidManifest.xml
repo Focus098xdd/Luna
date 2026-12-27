@@ -181,6 +181,12 @@
             android:process=":light"
             android:taskAffinity="io.github.focus098xdd.luna.light" />
 
+        <!-- ONNX Runtime would report its use to Microsoft: LunaLight's models stay on the device (see Sam3.options). -->
+        <provider
+            android:name="ai.onnxruntime.TelemetryInitializer"
+            android:authorities="${applicationId}.onnxruntime_telemetry_initializer"
+            tools:node="remove" />
+
         <!-- LunaLink: links Luna devices (module/link). In the home process, where the link runs. -->
         <activity
             android:name=".link.LinkActivity"

@@ -3,10 +3,11 @@
 // With all sliders at 0 the photo comes out unchanged.
 precision highp float;
 
-const int COUNT = 17; // Adjust.java, in its order
+const int COUNT = 27; // Adjust.java, in its order
+const int LOCAL = 17; // the ones a mask can have come first
 const int EXPOSURE = 0, CONTRAST = 1, HIGHLIGHTS = 2, SHADOWS = 3, WHITES = 4, BLACKS = 5, TEMP = 6, TINT = 7,
     VIBRANCE = 8, SATURATION = 9, TEXTURE = 10, CLARITY = 11, DEHAZE = 12, VIGNETTE = 13, GRAIN = 14, SHARPEN = 15,
-    NOISE = 16;
+    NOISE = 16, CURVE = 17, SHADOW_HUE = 22, SHADOW_TONE = 23, HIGHLIGHT_HUE = 24, HIGHLIGHT_TONE = 25, FADE = 26;
 
 uniform sampler2D photo;
 uniform sampler2D soft;    // a small, blurred copy: how bright the surroundings are
@@ -46,12 +47,18 @@ float smoothNoise(vec2 p) {
     return mix(mix(noise(i), noise(i + vec2(1, 0)), f.x), mix(noise(i + vec2(0, 1)), noise(i + vec2(1, 1)), f.x), f.y);
 }
 
+// How far a colour of full strength is from a grey as bright as it.
+vec3 tone(float hue) {
+    vec3 c = clamp(abs(mod(hue * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0);
+    return c - luma(c);
+}
+
 void main() {
     vec2 uv = vec2(dot(toPhotoX, vec3(at, 1.0)), dot(toPhotoY, vec3(at, 1.0)));
     vec4 cover = texture(masks, uv);
     cover = mix(cover, 1.0 - cover, inverted);
-    float v[COUNT];
-    for (int i = 0; i < COUNT; i++) {
+    float v[LOCAL];
+    for (int i = 0; i < LOCAL; i++) {
         float low = i == GRAIN || i == SHARPEN || i == NOISE ? 0.0 : i == EXPOSURE ? -5.0 : -1.0;
         v[i] = clamp(whole[i] + dot(cover, vec4(local[i], local[COUNT + i], local[2 * COUNT + i], local[3 * COUNT + i])),
             low, i == EXPOSURE ? 5.0 : 1.0);
@@ -111,9 +118,18 @@ void main() {
     }
 
     c = clamp(c, 0.0, 1.0);
+    vec3 moved = vec3(0.0);
+    for (int i = 0; i < 5; i++) { // the curve: each slider moves its own fifth, and fades out into the next ones
+        vec3 near = max(vec3(0.0), 1.0 - abs(c * 4.0 - float(i)));
+        moved += 0.25 * whole[CURVE + i] * near * near * (3.0 - 2.0 * near);
+    }
+    c = clamp(c + moved, 0.0, 1.0);
     l = luma(c);
     float colorful = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
     c = l + (c - l) * (1.0 + v[SATURATION]) * (1.0 + v[VIBRANCE] * (v[VIBRANCE] > 0.0 ? 1.0 - colorful : 0.7));
+    c += 0.5 * (tone(whole[SHADOW_HUE]) * whole[SHADOW_TONE] * (1.0 - smoothstep(0.0, 0.65, l))
+        + tone(whole[HIGHLIGHT_HUE]) * whole[HIGHLIGHT_TONE] * smoothstep(0.35, 1.0, l));
+    c = c * (1.0 - 0.3 * whole[FADE]) + 0.22 * whole[FADE];
 
     if (v[VIGNETTE] != 0.0) {
         float edge = smoothstep(0.25, 1.05, length(at - 0.5) * 1.414);

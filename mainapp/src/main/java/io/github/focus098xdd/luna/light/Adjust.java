@@ -20,9 +20,21 @@ enum Adjust {
     VIGNETTE(Group.EFFECTS, R.string.light_vignette, -100, 100, false),
     GRAIN(Group.EFFECTS, R.string.light_grain, 0, 100, false),
     SHARPEN(Group.DETAIL, R.string.light_sharpen, 0, 100, true),
-    NOISE(Group.DETAIL, R.string.light_noise, 0, 100, true);
+    NOISE(Group.DETAIL, R.string.light_noise, 0, 100, true),
+    // From here on for the whole photo only. New ones go to the end: a saved edit is a list in this order.
+    CURVE_BLACKS(Group.CURVE, R.string.light_blacks, -100, 100, false),
+    CURVE_DARKS(Group.CURVE, R.string.light_darks, -100, 100, false),
+    CURVE_MIDTONES(Group.CURVE, R.string.light_midtones, -100, 100, false),
+    CURVE_LIGHTS(Group.CURVE, R.string.light_lights, -100, 100, false),
+    CURVE_WHITES(Group.CURVE, R.string.light_whites, -100, 100, false),
+    SHADOW_HUE(Group.COLOR, R.string.light_shadow_hue, 0, 360, false),
+    SHADOW_TONE(Group.COLOR, R.string.light_shadow_tone, 0, 100, false),
+    HIGHLIGHT_HUE(Group.COLOR, R.string.light_highlight_hue, 0, 360, false),
+    HIGHLIGHT_TONE(Group.COLOR, R.string.light_highlight_tone, 0, 100, false),
+    FADE(Group.EFFECTS, R.string.light_fade, 0, 100, false);
 
-    enum Group { LIGHT, COLOR, EFFECTS, DETAIL }
+    /** AUTO has no sliders: it sets the others' (see {@link AutoEnhance}). */
+    enum Group { AUTO, LIGHT, CURVE, COLOR, EFFECTS, DETAIL }
 
     static final int COUNT = values().length;
 
@@ -41,10 +53,10 @@ enum Adjust {
         this.local = local;
     }
 
-    /** What the shader gets: stops for the exposure, -1..1 for the rest. */
+    /** What the shader gets: stops for the exposure, up to 1 for the rest. */
     static float[] forShader(float[] values) {
         float[] out = values.clone();
-        for (int i = 1; i < COUNT; i++) out[i] /= 100f;
+        for (int i = 1; i < COUNT; i++) out[i] /= values()[i].max;
         return out;
     }
 }

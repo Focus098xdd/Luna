@@ -96,20 +96,81 @@ public class LightTest {
         assertEquals(0.35f, read.values[0], 1e-6f);
     }
 
-    @Test public void autoBrightensDarkAndDarkensBright() {
-        float[] dark = new float[Adjust.COUNT];
-        float[] bright = new float[Adjust.COUNT];
-        int[] pixels = new int[1000];
-        for (int i = 0; i < 1000; i++) pixels[i] = i * 90 / 1000;
-        Edit.auto(pixels, dark);
-        for (int i = 0; i < 1000; i++) pixels[i] = 165 + i * 90 / 1000;
-        Edit.auto(pixels, bright);
-        assertTrue(dark[0] > 0.4f && dark[0] <= 1.5f);
-        assertTrue(bright[0] < -0.2f);
+    /** A photo of grey stripes between two values, with a colour over it. */
+    private static int[] stripes(int from, int to, float red, float blue) {
+        int[] pixels = new int[PhotoNet.SIDE * PhotoNet.SIDE];
+        for (int i = 0; i < pixels.length; i++) {
+            int value = Math.min(255, from + (to - from) * (i % PhotoNet.SIDE) / (PhotoNet.SIDE - 1));
+            pixels[i] = 0xFF000000 | Math.min(255, Math.round(value * red)) << 16 | value << 8 | Math.min(255, Math.round(value * blue));
+        }
+        return pixels;
+    }
+
+    private static float[] enhance(int[] pixels, PhotoNet.Answer answer) {
+        float[] values = new float[Adjust.COUNT];
+        values[Adjust.CLARITY.ordinal()] = 30;
+        values[Adjust.TEMP.ordinal()] = 99;
+        AutoEnhance.apply(pixels, answer, values);
+        assertEquals("Auto leaves Clarity alone", 30, values[Adjust.CLARITY.ordinal()], 0);
         for (Adjust adjust : Adjust.values()) {
-            float value = dark[adjust.ordinal()];
+            float value = values[adjust.ordinal()];
             assertTrue(adjust.name(), value >= adjust.min && value <= adjust.max);
         }
+        return values;
+    }
+
+    private static float value(float[] values, Adjust adjust) {
+        return values[adjust.ordinal()];
+    }
+
+    @Test public void autoCorrectsThePhoto() {
+        float[] good = enhance(stripes(10, 238, 1, 1), null);
+        assertEquals(0, value(good, Adjust.EXPOSURE), 0.1f);
+        assertEquals(0, value(good, Adjust.TEMP), 0);
+        assertEquals("black and white stays so", 0, value(good, Adjust.SATURATION), 0);
+        float[] dark = enhance(stripes(4, 110, 1, 1), null);
+        assertTrue(value(dark, Adjust.EXPOSURE) > 1 && value(dark, Adjust.EXPOSURE) <= 2.5f);
+        float[] bright = enhance(stripes(90, 330, 1, 1), null); // over a quarter is white
+        assertTrue(value(bright, Adjust.EXPOSURE) < 0 && value(bright, Adjust.CURVE_MIDTONES) < -20);
+        assertTrue("white stays white", value(bright, Adjust.WHITES) > 20);
+        assertTrue(value(enhance(stripes(10, 200, 1.2f, 0.7f), null), Adjust.TEMP) < -10);
+        assertTrue(value(enhance(stripes(10, 200, 0.75f, 1.2f), null), Adjust.TEMP) > 10);
+    }
+
+    /** The model's numbers are 0..1 between a slider's ends: a half is no change. */
+    @Test public void autoReadsTheModelsRecipe() {
+        float[] recipe = new float[21];
+        Arrays.fill(recipe, 0, 6, 0.5f);
+        for (int i = 0; i < 5; i++) recipe[6 + i] = i / 4f;
+        recipe[13] = recipe[14] = 0.5f;
+        recipe[18] = recipe[20] = 1; // hue 0
+        int[] photo = stripes(10, 238, 1, 1);
+        assertArrayEquals(enhance(photo, null), enhance(photo, new PhotoNet.Answer(recipe, new float[10])), 0);
+        recipe[0] = 0.75f; // +1 stop
+        recipe[6] = 0.125f; // black becomes 1/8: half of what the slider can do
+        recipe[11] = 1; // at most 0.3
+        recipe[13] = 0.4f;
+        recipe[15] = 0.2f;
+        recipe[16] = 0.25f;
+        recipe[17] = -1; // sine -1, cosine 0
+        recipe[18] = 0;
+        float[] styled = enhance(photo, new PhotoNet.Answer(recipe, new float[10]));
+        assertEquals(1, value(styled, Adjust.EXPOSURE) - value(enhance(photo, null), Adjust.EXPOSURE), 0.051f);
+        assertEquals(50, value(styled, Adjust.CURVE_BLACKS), 0);
+        assertEquals(30, value(styled, Adjust.SHADOW_TONE), 0);
+        assertEquals(270, value(styled, Adjust.SHADOW_HUE), 0);
+        assertEquals(-20, value(styled, Adjust.SATURATION), 0);
+        assertEquals(20, value(styled, Adjust.FADE), 0);
+        assertEquals(-25, value(styled, Adjust.VIGNETTE), 0);
+    }
+
+    /** Edits from before the curve have fewer values. */
+    @Test public void olderEditsStillOpen() throws Exception {
+        Edit old = Edit.fromJson("{\"values\":[0.5,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16],\"turns\":0,\"flip\":false,"
+                + "\"angle\":0,\"crop\":[0,0,1,1],\"masks\":[]}");
+        assertEquals(16, value(old.values, Adjust.NOISE), 0);
+        assertEquals(0, value(old.values, Adjust.CURVE_BLACKS), 0);
+        assertEquals(Adjust.COUNT, old.values.length);
     }
 
     /** The coarse mask is a few pixels off; the finished one ends where the photo's edge is. */
