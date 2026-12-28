@@ -2,6 +2,7 @@
 <!-- LunaLink's linked devices, the words LunaBoard learned, and Luna Auto's settings, pairing codes, keys and 3D cars stay on this device. -->
 <full-backup-content>
     <exclude domain="sharedpref" path="luna_link.xml" />
+    <exclude domain="sharedpref" path="luna_power.xml" />
     <exclude domain="sharedpref" path="learned_words_en.xml" />
     <exclude domain="sharedpref" path="learned_words_es.xml" />
     <exclude domain="sharedpref" path="learned_words_fr.xml" />

@@ -9,13 +9,17 @@ import java.io.Closeable
  * The power and volume buttons as the kernel reports them, read with Android's getevent. That needs the rights of a
  * shell, works while the screen is off too, and can't keep Android from reacting.
  */
-internal class RawKeys(private val host: KeyHost, private val onKey: (Int, Boolean) -> Unit, private val onEnd: () -> Unit) : Closeable {
+internal class RawKeys(private val host: KeyHost, private val onKey: (Int, Boolean) -> Unit, private val onChange: () -> Unit) : Closeable {
     private val main = Handler(Looper.getMainLooper())
     private var stream: Closeable? = null
     private var isClosed = false
 
-    /** It gets the power button; until then, or without the rights, it doesn't. */
+    /** It gets the power button; until then, or without the rights, it doesn't. [onChange] tells of it. */
     var isReading = false
+        private set
+
+    /** It is over, though nobody closed it. */
+    var isOver = false
         private set
 
     fun start() {
@@ -28,16 +32,16 @@ internal class RawKeys(private val host: KeyHost, private val onKey: (Int, Boole
     private fun read(devices: List<String>) {
         if (devices.isEmpty()) return end()
         isReading = true
-        val command = devices.singleOrNull()?.let { "exec getevent -lq $it" }
-            ?: devices.joinToString(" ", postfix = " wait") { "getevent -lq $it &" }
-        stream = host.stream(command, { line ->
+        stream = host.stream(command(devices), { line ->
             key(line)?.let { (code, isDown) -> main.post { if (!isClosed) onKey(code, isDown) } }
         }) { if (!isClosed) end() }
+        onChange()
     }
 
     private fun end() {
         close()
-        onEnd()
+        isOver = true
+        onChange()
     }
 
     override fun close() {
@@ -54,6 +58,13 @@ internal class RawKeys(private val host: KeyHost, private val onKey: (Int, Boole
         )
         private val DEVICE = Regex("""add device \d+: (/dev/input/\w+)""")
         private val KEY = Regex("""\b(KEY_\w+)\s+(DOWN|UP)\b""")
+
+        /**
+         * Reads these devices until none can be read any more. getevent itself would only notice at the next key that
+         * nobody listens, so a second loop writes an empty line now and then, and ends it when that fails.
+         */
+        fun command(devices: List<String>) = devices.joinToString("") { "getevent -lq $it & p=\"\$p \$!\"; " } +
+            "(trap '' PIPE; while sleep 20 >/dev/null 2>&1 && echo; do :; done; kill \$p) & wait \$p; kill -9 \$!"
 
         /** The devices with these buttons in what "getevent -pl" writes. Touchscreens that claim a power button only wake with it. */
         fun devices(list: String): List<String> {

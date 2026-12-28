@@ -18,16 +18,19 @@ import java.util.function.IntConsumer
  * hands it the keys ([onKey]) and does what a button is bound to ([KeyHost.perform]).
  *
  * Android never shows accessibility services the power button. That one is read as a shell ([RawKeys]): Luna notices it,
- * but can't stop it. Without root and Shizuku only the screen, going off and at once on again, tells of two presses.
+ * but only LunaCamera, where it is the shutter ([SHUTTER]), keeps Android from reacting. Without root and Shizuku only the screen, going off and at once on again, tells of two presses.
  *
  * A button is its Android key code, or its negative scan code if Android has no name for it. Main thread only.
  */
 @SuppressLint("StaticFieldLeak") // the host is let go in stop()
 object LunaKeyService {
     const val POWER = KeyEvent.KEYCODE_POWER
+    /** What [KeyHost.perform] gets for the power button in LunaCamera. */
+    const val SHUTTER = "SHUTTER"
     private const val PREFS = "luna_keys"
     private const val KEY_ON = "on"
     private const val KEY_ADDED = "added"
+    private const val KEY_SHUTTER = "shutter"
     /** Between two presses that belong together, in milliseconds like the rest; Android's own double press allows as much. */
     private const val GAP = 300L
     private const val HOLD = 500L
@@ -41,7 +44,8 @@ object LunaKeyService {
     private val pressed = HashSet<Int>()
     /** Volume buttons that are down according to [RawKeys]: with the power button they mean a screenshot, for example. */
     private val rawVolume = HashSet<Int>()
-    private var isPaused = false
+    private var isCamera = false
+    private var isHeld = false
     private var bound = emptyMap<Int, Button>()
     private var screenOff = 0L
     private val changed = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> refresh() }
@@ -52,7 +56,7 @@ object LunaKeyService {
                 for (code in pressed - POWER) bound[code]?.cancel() // Android doesn't tell any more when these are let go
                 pressed.retainAll(setOf(POWER))
             } else if (raw?.isReading != true && SystemClock.elapsedRealtime() - screenOff <= GAP) {
-                bound[POWER]?.actions?.get(Gesture.DOUBLE)?.let { host?.perform(it) }
+                if (POWER in bound) action(context, POWER, Gesture.DOUBLE)?.let { host?.perform(it) }
             }
         }
     }
@@ -64,6 +68,11 @@ object LunaKeyService {
     @JvmStatic fun isOn(context: Context) = prefs(context).getBoolean(KEY_ON, false)
 
     @JvmStatic fun setOn(context: Context, on: Boolean) = prefs(context).edit().putBoolean(KEY_ON, on).apply()
+
+    /** Whether the power button takes photos in LunaCamera. */
+    @JvmStatic fun isShutter(context: Context) = prefs(context).getBoolean(KEY_SHUTTER, true)
+
+    @JvmStatic fun setShutter(context: Context, on: Boolean) = prefs(context).edit().putBoolean(KEY_SHUTTER, on).apply()
 
     /** What this does, or null: what Android does. */
     @JvmStatic fun action(context: Context, button: Int, gesture: Gesture): String? =
@@ -109,11 +118,19 @@ object LunaKeyService {
         refresh()
     }
 
-    /** Leaves all buttons but power alone, for an app that uses them itself. */
-    @JvmStatic fun setPaused(paused: Boolean) {
-        if (paused == isPaused) return
-        isPaused = paused
+    /** LunaCamera came to the front, or left it. The volume buttons go to it as they are: it zooms with them. */
+    @JvmStatic fun setCamera(inFront: Boolean) {
+        if (inFront == isCamera) return
+        isCamera = inFront
         refresh()
+    }
+
+    /** Only while [RawKeys] gets the button may Android not: else nobody would. */
+    private fun hold() {
+        val wanted = raw?.isReading == true && bound[POWER]?.actions?.get(Gesture.PRESS) == SHUTTER
+        if (wanted == isHeld) return
+        isHeld = wanted
+        host?.holdPower(wanted)
     }
 
     @JvmStatic fun stop() {
@@ -123,8 +140,9 @@ object LunaKeyService {
         forget()
         raw?.close()
         raw = null
+        hold()
         learner = null
-        isPaused = false
+        isCamera = false
         context = null
         host = null
     }
@@ -135,21 +153,27 @@ object LunaKeyService {
         val host = host ?: return
         forget()
         if (isOn(context)) {
-            bound = buttons(context).filter { it == POWER || !isPaused }.associateWith { button ->
-                Gesture.entries.mapNotNull { gesture -> action(context, button, gesture)?.let { gesture to it } }.toMap()
+            bound = buttons(context).filter { it == POWER || !isCamera }.associateWith { button ->
+                if (isCamera && isShutter(context) && host.canHoldPower) mapOf(Gesture.PRESS to SHUTTER)
+                else Gesture.entries.mapNotNull { gesture -> action(context, button, gesture)?.let { gesture to it } }.toMap()
             }.filterValues { it.isNotEmpty() }.mapValues { (button, actions) -> Button(button, actions) }
         }
         host.filterKeys(learner != null || bound.keys.any { it != POWER })
-        if (POWER !in bound) {
+        // For the shutter it reads all the time: starting takes a second or more, and it costs nothing until a button is pressed.
+        if (POWER !in bound && !(isOn(context) && isShutter(context) && host.canHoldPower)) {
             raw?.close()
             raw = null
         } else if (raw == null) {
             raw = RawKeys(host, ::onRaw) {
-                raw = null
-                pressed -= POWER
-                rawVolume.clear()
+                if (raw?.isOver == true) {
+                    raw = null
+                    pressed -= POWER
+                    rawVolume.clear()
+                }
+                hold()
             }.also { it.start() }
         }
+        hold()
     }
 
     private fun forget() {

@@ -45,6 +45,10 @@
     <uses-permission
         android:name="android.permission.WRITE_SETTINGS"
         tools:ignore="ProtectedPermissions" />
+    <!-- LunaCamera's shutter on the power button. Luna gives it to itself through root or Shizuku (PowerHold). -->
+    <uses-permission
+        android:name="android.permission.WRITE_SECURE_SETTINGS"
+        tools:ignore="ProtectedPermissions" />
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />

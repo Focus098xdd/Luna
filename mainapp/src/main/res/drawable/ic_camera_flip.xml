@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- LunaCamera: from the back camera to the front one and back. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M4.300,10.700a7.800,7.800 0 0,1 14.200,-3M19.700,13.300a7.800,7.800 0 0,1 -14.200,3M18.900,3.700v4.200h-4.200M5.100,20.300v-4.200h4.200" />
+</vector>

@@ -19,6 +19,30 @@ final class Framing {
     }
 
     /**
+     * Where a picture of this shape (width / height) goes when the controls take something of the edges: as large as it can
+     * be, off them if there is room for that, else under those on the right or at the bottom. Left, top, right, bottom.
+     */
+    static float[] place(float width, float height, float ratio, float left, float top, float right, float bottom) {
+        float w = Math.min(width, height * ratio);
+        float h = w / ratio;
+        float x = along(width, w, left, right);
+        float y = along(height, h, top, bottom);
+        return new float[] { x, y, x + w, y + h };
+    }
+
+    private static float along(float all, float size, float before, float after) {
+        float room = all - before - after - size;
+        return room >= 0 ? before + room / 2 : Math.min(before, all - size);
+    }
+
+    /** How far a device is from level, in degrees clockwise, by where it feels down to be and how its screen is turned (degrees); NaN when it lies too flat to say. */
+    static float roll(float x, float y, int display) {
+        if (Math.hypot(x, y) < 3) return Float.NaN; // of 9.8
+        double roll = Math.toDegrees(Math.atan2(x, y)) - display;
+        return (float) (roll - 360 * Math.floor((roll + 180) / 360));
+    }
+
+    /**
      * A point of the upright picture (0..1 from the top left) on the sensor, in its pixels. The picture is cut from the
      * sensor's middle; a front camera's is shown as in a mirror.
      */

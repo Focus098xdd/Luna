@@ -11,6 +11,15 @@ interface KeyHost {
     /** Whether Android should send the keys here before anyone else gets them. */
     fun filterKeys(on: Boolean)
 
+    /** Whether [holdPower] can work here. */
+    val canHoldPower: Boolean
+
+    /**
+     * Keeps Android from doing its own with a press of the power button, which would switch the screen off, or lets it
+     * again. Nothing else may leave it held: the button would seem dead.
+     */
+    fun holdPower(on: Boolean)
+
     /**
      * Runs a command that goes on, as root or through Shizuku. [line] is called on another thread, [ended] on the main
      * thread and later: when it is over, which is soon without either.

@@ -40,6 +40,8 @@ final class RulerView extends View {
         gap = (every == 1 ? 58 : 9) * density;
         paint.setTypeface(font);
         paint.setTextAlign(Paint.Align.CENTER);
+        paint.setFontFeatureSettings("tnum");
+        paint.setStrokeCap(Paint.Cap.ROUND);
         scroller = new OverScroller(context);
         setContentDescription(name);
         setFocusable(true);
@@ -133,13 +135,13 @@ final class RulerView extends View {
             float x = middle + i * gap - place;
             boolean written = i % every == 0;
             float away = Math.min(1, Math.abs(x - middle) / middle);
-            paint.setColor((int) (255 * (1 - away * 0.75f)) << 24 | (i == selected && every == 1 ? CameraActivity.ACCENT & 0xFFFFFF : 0xFFFFFF));
-            paint.setStrokeWidth(density);
-            canvas.drawLine(x, 4 * density, x, (written ? 16 : 11) * density, paint);
+            paint.setColor((int) (255 * (1 - away * away)) << 24 | (i == selected && every == 1 ? CameraActivity.ACCENT & 0xFFFFFF : 0xFFFFFF));
+            paint.setStrokeWidth(1.5f * density);
+            canvas.drawLine(x, 5 * density, x, (written ? 15 : 11) * density, paint);
             if (written) canvas.drawText(values[i], x, 34 * density, paint);
         }
         paint.setColor(CameraActivity.ACCENT);
-        paint.setStrokeWidth(2 * density);
-        canvas.drawLine(middle, 0, middle, 20 * density, paint);
+        paint.setStrokeWidth(3 * density);
+        canvas.drawLine(middle, 2 * density, middle, 19 * density, paint);
     }
 }

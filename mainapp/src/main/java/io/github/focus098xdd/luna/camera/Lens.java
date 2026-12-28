@@ -29,6 +29,9 @@ import java.util.List;
 final class Lens {
     private static final int[] HEIGHTS = { 4320, 2160, 1080, 720 };
     private static final int[] RATES = { 24, 25, 30, 48, 50, 60 };
+    /** The shapes of photos, width / height, and what they are called. */
+    static final float[] SHAPES = { 4 / 3f, 16 / 9f, 1 };
+    static final String[] SHAPE_NAMES = { "4:3", "16:9", "1:1" };
 
     final String id;
     final CameraCharacteristics info;
@@ -179,8 +182,14 @@ final class Lens {
         return info.get(CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES);
     }
 
-    Size photo() {
-        return largest(map.getOutputSizes(ImageFormat.JPEG), 0);
+    /** @param shape index into {@link #SHAPES}; one this camera doesn't have gives its largest photo */
+    Size photo(int shape) {
+        Size same = largest(map.getOutputSizes(ImageFormat.JPEG), SHAPES[shape]);
+        return same != null ? same : largest(map.getOutputSizes(ImageFormat.JPEG), 0);
+    }
+
+    boolean hasShape(int shape) {
+        return largest(map.getOutputSizes(ImageFormat.JPEG), SHAPES[shape]) != null;
     }
 
     Size rawPhoto() {

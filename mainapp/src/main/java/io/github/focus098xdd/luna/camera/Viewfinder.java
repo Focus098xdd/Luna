@@ -32,8 +32,9 @@ import javax.microedition.khronos.egl.EGLConfig;
 import javax.microedition.khronos.opengles.GL10;
 
 /**
- * The camera's picture on the screen, drawn on the GPU with the aids and the LUT (assets/camera/viewfinder.frag). It also
- * measures the picture, and draws it into the recorder when the LUT is to be saved.
+ * The camera's picture on the screen, drawn on the GPU with the aids and the LUT (assets/camera/viewfinder.frag), and over
+ * it the frosted glass the controls stand on (glass.frag). It also measures the picture, and draws it into the recorder
+ * when the LUT is to be saved.
  */
 @SuppressLint("ViewConstructor")
 final class Viewfinder extends GLSurfaceView implements GLSurfaceView.Renderer {
@@ -41,12 +42,20 @@ final class Viewfinder extends GLSurfaceView implements GLSurfaceView.Renderer {
     private static final int MEASURE_WIDTH = 160;
     private static final int MEASURE_HEIGHT = 90;
     private static final long MEASURE_EVERY_MS = 100;
+    /** The glass shows a copy that is this much smaller than the screen. */
+    private static final int GLASS_SCALE = 8;
+    private static final float GLASS_BLUR_DP = 22;
+    /** Numbers for each piece in {@link #setGlass}. */
+    static final int GLASS = 6;
     private static final int EGL_RECORDABLE = 0x3142;
     private static final int[] PEAKING = { 0xFFFF2D2D, 0xFF35E04A, 0xFF3D8BFF, 0xFFFFFFFF, 0xFFFFD60A };
 
     interface Listener {
         /** The camera can draw into this now. An earlier one is gone. */
         void onTexture(SurfaceTexture texture);
+
+        /** The picture's shape or place may have changed: {@link #picture()}. */
+        void onPlaced();
 
         /** @param bins how many pixels are how bright, for red, then green, then blue; @param brightness the average, 0..1 */
         void onMeasured(int[] bins, float brightness);
@@ -56,7 +65,8 @@ final class Viewfinder extends GLSurfaceView implements GLSurfaceView.Renderer {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Map<String, Integer> uniforms = new HashMap<>();
     private final float[] toFrame = new float[16];
-    private final float stripe = 5 * getResources().getDisplayMetrics().density;
+    private final float density = getResources().getDisplayMetrics().density;
+    private final float stripe = 5 * density;
 
     // Written on the main or the camera's thread, read on the GL thread:
     private volatile Settings settings;
@@ -65,12 +75,18 @@ final class Viewfinder extends GLSurfaceView implements GLSurfaceView.Renderer {
     private volatile Size frame = new Size(16, 9);
     private volatile int sensor = 90;
     private volatile int display;
+    /** What the controls take: left, top, right, bottom. */
+    private volatile float[] taken = new float[4];
+    private volatile float[] glass = new float[0];
 
     // Only on the GL thread:
     private SurfaceTexture texture;
     private int program;
+    private int glassProgram;
     private final int[] textures = new int[3]; // the camera's, the LUT, the measured copy
     private final int[] measured = new int[1];
+    private final int[] copies = new int[2]; // of the screen: small, and softened
+    private final int[] copied = new int[2];
     private int width;
     private int height;
     private long lastMeasured;
@@ -118,13 +134,38 @@ final class Viewfinder extends GLSurfaceView implements GLSurfaceView.Renderer {
     void setFrame(Size size, int sensor) {
         frame = size;
         this.sensor = sensor;
-        main.post(this::requestRender);
+        main.post(this::placed);
+    }
+
+    /** Where the controls are, so that the picture isn't under them if there is room for both. */
+    void setTaken(float left, float top, float right, float bottom) {
+        taken = new float[] { left, top, right, bottom };
+        placed();
+    }
+
+    /**
+     * Where there is frosted glass over the picture, for each piece: left, top, right, bottom and the corners' radius in
+     * pixels, and how dark it is, 0..1.
+     */
+    void setGlass(float[] glass) {
+        this.glass = glass;
+        requestRender();
+    }
+
+    private void placed() {
+        requestRender();
+        listener.onPlaced();
+    }
+
+    @Override protected void onSizeChanged(int width, int height, int oldWidth, int oldHeight) {
+        super.onSizeChanged(width, height, oldWidth, oldHeight);
+        main.post(this::placed); // not while everything is being laid out
     }
 
     /** @param rotation one of Surface.ROTATION_* */
     void setDisplay(int rotation) {
         display = rotation;
-        requestRender();
+        placed();
     }
 
     /** Width / height of the picture as it stands on the screen. */
@@ -135,8 +176,13 @@ final class Viewfinder extends GLSurfaceView implements GLSurfaceView.Renderer {
 
     /** Where the picture is in this view. */
     RectF picture() {
-        float[] at = Framing.fit(getWidth(), getHeight(), shape());
+        float[] at = place(getWidth(), getHeight());
         return new RectF(at[0], at[1], at[2], at[3]);
+    }
+
+    private float[] place(int width, int height) {
+        float[] edges = taken;
+        return Framing.place(width, height, shape(), edges[0], edges[1], edges[2], edges[3]);
     }
 
     /** Draws every new frame into {@code surface} too, with the LUT; null stops it. Returns when that is done. */
@@ -176,14 +222,10 @@ final class Viewfinder extends GLSurfaceView implements GLSurfaceView.Renderer {
     @Override public void onSurfaceCreated(GL10 gl, EGLConfig config) {
         uniforms.clear();
         recorder = null;
+        copies[0] = 0;
         try {
-            program = GLES30.glCreateProgram();
-            GLES30.glAttachShader(program, compile(GLES30.GL_VERTEX_SHADER, "camera/viewfinder.vert"));
-            GLES30.glAttachShader(program, compile(GLES30.GL_FRAGMENT_SHADER, "camera/viewfinder.frag"));
-            GLES30.glLinkProgram(program);
-            int[] ok = new int[1];
-            GLES30.glGetProgramiv(program, GLES30.GL_LINK_STATUS, ok, 0);
-            if (ok[0] == 0) throw new IOException(GLES30.glGetProgramInfoLog(program));
+            program = link("camera/viewfinder.frag");
+            glassProgram = link("camera/glass.frag");
         } catch (IOException e) {
             Log.e(CameraEngine.TAG, "Shader", e);
             return;
@@ -204,6 +246,17 @@ final class Viewfinder extends GLSurfaceView implements GLSurfaceView.Renderer {
         main.post(() -> listener.onTexture(made));
     }
 
+    private int link(String fragments) throws IOException {
+        int made = GLES30.glCreateProgram();
+        GLES30.glAttachShader(made, compile(GLES30.GL_VERTEX_SHADER, "camera/viewfinder.vert"));
+        GLES30.glAttachShader(made, compile(GLES30.GL_FRAGMENT_SHADER, fragments));
+        GLES30.glLinkProgram(made);
+        int[] ok = new int[1];
+        GLES30.glGetProgramiv(made, GLES30.GL_LINK_STATUS, ok, 0);
+        if (ok[0] == 0) throw new IOException(fragments + ": " + GLES30.glGetProgramInfoLog(made));
+        return made;
+    }
+
     private int compile(int type, String asset) throws IOException {
         ByteArrayOutputStream source = new ByteArrayOutputStream();
         try (InputStream in = getContext().getAssets().open(asset)) {
@@ -222,6 +275,10 @@ final class Viewfinder extends GLSurfaceView implements GLSurfaceView.Renderer {
     private void bind(int index, int target) {
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0 + index);
         GLES30.glBindTexture(target, textures[index]);
+        smooth(target);
+    }
+
+    private static void smooth(int target) {
         GLES30.glTexParameteri(target, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR);
         GLES30.glTexParameteri(target, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR);
         GLES30.glTexParameteri(target, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE);
@@ -231,6 +288,21 @@ final class Viewfinder extends GLSurfaceView implements GLSurfaceView.Renderer {
     @Override public void onSurfaceChanged(GL10 gl, int width, int height) {
         this.width = width;
         this.height = height;
+        if (copies[0] != 0) {
+            GLES30.glDeleteTextures(2, copies, 0);
+            GLES30.glDeleteFramebuffers(2, copied, 0);
+        }
+        GLES30.glGenTextures(2, copies, 0);
+        GLES30.glGenFramebuffers(2, copied, 0);
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE2);
+        for (int i = 0; i < 2; i++) {
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, copies[i]);
+            smooth(GLES30.GL_TEXTURE_2D);
+            GLES30.glTexStorage2D(GLES30.GL_TEXTURE_2D, 1, GLES30.GL_RGBA8, Math.max(1, width / GLASS_SCALE), Math.max(1, height / GLASS_SCALE));
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, copied[i]);
+            GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_TEXTURE_2D, copies[i], 0);
+        }
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0);
     }
 
     @Override public void onDrawFrame(GL10 gl) {
@@ -240,19 +312,70 @@ final class Viewfinder extends GLSurfaceView implements GLSurfaceView.Renderer {
         long before = texture.getTimestamp();
         texture.updateTexImage();
         long time = texture.getTimestamp();
-        if (time == 0) return; // nothing came yet
+        if (time == 0) { // nothing came yet
+            drawGlass(() -> { });
+            return;
+        }
         texture.getTransformMatrix(toFrame);
         loadLut();
         Settings now = settings;
         if (time != before && recorder != null) drawForRecorder(time);
-        float[] at = Framing.fit(width, height, shape());
+        float[] at = place(width, height);
         // The camera's picture stands upright for the device held in its usual way: turn it along with the screen.
         int turned = display;
+        float[] rect = clip(at[0], at[1], at[2], at[3]);
+        float[] turn = turned == Surface.ROTATION_90 ? new float[] { 0, 1, -1, 0 } : turned == Surface.ROTATION_270 ? new float[] { 0, -1, 1, 0 }
+                : turned == Surface.ROTATION_180 ? new float[] { -1, 0, 0, -1 } : new float[] { 1, 0, 0, 1 };
         GLES30.glViewport(0, 0, width, height);
-        draw(now, true, now.lut, new float[] { at[0] / width * 2 - 1, at[1] / height * 2 - 1, at[2] / width * 2 - 1, at[3] / height * 2 - 1 },
-                turned == Surface.ROTATION_90 ? new float[] { 0, 1, -1, 0 } : turned == Surface.ROTATION_270 ? new float[] { 0, -1, 1, 0 }
-                        : turned == Surface.ROTATION_180 ? new float[] { -1, 0, 0, -1 } : new float[] { 1, 0, 0, 1 }, toFrame);
+        draw(now, true, now.lut, rect, turn, toFrame);
+        drawGlass(() -> draw(now, false, now.lut, rect, turn, toFrame));
         if (time != before && SystemClock.uptimeMillis() - lastMeasured >= MEASURE_EVERY_MS) measure(now);
+    }
+
+    /** A rectangle of the screen as the shaders take it. */
+    private float[] clip(float left, float top, float right, float bottom) {
+        return new float[] { left / width * 2 - 1, 1 - bottom / height * 2, right / width * 2 - 1, 1 - top / height * 2 };
+    }
+
+    /** @param picture draws what is behind the glass */
+    private void drawGlass(Runnable picture) {
+        float[] pieces = glass;
+        if (pieces.length == 0) return;
+        GLES30.glViewport(0, 0, Math.max(1, width / GLASS_SCALE), Math.max(1, height / GLASS_SCALE));
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, copied[0]);
+        GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT);
+        picture.run();
+
+        GLES30.glUseProgram(glassProgram);
+        GLES30.glUniform1i(at(glassProgram, "behind"), 2);
+        GLES30.glUniform2f(at(glassProgram, "screen"), width, height);
+        GLES30.glUniform1f(at(glassProgram, "dp"), density);
+        GLES30.glUniform4f(at(glassProgram, "turn"), 1, 0, 0, 1);
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE2);
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, copies[0]);
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, copied[1]);
+        GLES30.glUniform1f(at(glassProgram, "soften"), GLASS_BLUR_DP * density / height);
+        GLES30.glUniform4f(at(glassProgram, "rect"), -1, -1, 1, 1);
+        GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4);
+
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, copies[1]);
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0);
+        GLES30.glViewport(0, 0, width, height);
+        GLES30.glUniform1f(at(glassProgram, "soften"), 0);
+        GLES30.glEnable(GLES30.GL_BLEND);
+        GLES30.glBlendFuncSeparate(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA, GLES30.GL_ONE, GLES30.GL_ONE);
+        for (int i = 0; i + GLASS <= pieces.length; i += GLASS) {
+            float left = pieces[i];
+            float top = pieces[i + 1];
+            float right = pieces[i + 2];
+            float bottom = pieces[i + 3];
+            GLES30.glUniform4fv(at(glassProgram, "rect"), 1, clip(left - 1, top - 1, right + 1, bottom + 1), 0);
+            GLES30.glUniform4f(at(glassProgram, "box"), (left + right) / 2, height - (top + bottom) / 2, (right - left) / 2, (bottom - top) / 2);
+            GLES30.glUniform1f(at(glassProgram, "corner"), Math.min(pieces[i + 4], Math.min(right - left, bottom - top) / 2));
+            GLES30.glUniform1f(at(glassProgram, "dark"), pieces[i + 5]);
+            GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4);
+        }
+        GLES30.glDisable(GLES30.GL_BLEND);
     }
 
     private void draw(Settings now, boolean aids, boolean withLut, float[] rect, float[] turn, float[] matrix) {
@@ -278,7 +401,11 @@ final class Viewfinder extends GLSurfaceView implements GLSurfaceView.Renderer {
     }
 
     private int at(String name) {
-        return uniforms.computeIfAbsent(name, each -> GLES30.glGetUniformLocation(program, each));
+        return at(program, name);
+    }
+
+    private int at(int program, String name) {
+        return uniforms.computeIfAbsent(program + name, each -> GLES30.glGetUniformLocation(program, name));
     }
 
     private void loadLut() {

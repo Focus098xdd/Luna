@@ -152,6 +152,24 @@ public class CameraTest {
         assertArrayEquals(new float[] { 25, 0, 75, 100 }, Framing.fit(100, 100, 0.5f), 0.01f);
     }
 
+    @Test public void pictureKeepsOffTheControls() {
+        // A phone on its side, 900 × 400, with 90 taken on the left and 170 on the right.
+        assertArrayEquals("in the middle of what is free", new float[] { 143.3f, 0, 676.7f, 400 }, Framing.place(900, 400, 4 / 3f, 90, 0, 170, 0), 0.1f);
+        assertArrayEquals("under the buttons rather than the settings", new float[] { 90, 0, 801.1f, 400 }, Framing.place(900, 400, 16 / 9f, 90, 0, 170, 0), 0.1f);
+        assertArrayEquals("upright", new float[] { 0, 90, 400, 801.1f }, Framing.place(400, 900, 9 / 16f, 0, 90, 0, 170), 0.1f);
+        assertArrayEquals("never off the screen", new float[] { 11.1f, 0, 722.2f, 400 }, Framing.place(722.2f, 400, 16 / 9f, 90, 0, 170, 0), 0.1f);
+        assertArrayEquals("a tablet's whole width", new float[] { 0, 25.1f, 1333, 774.9f }, Framing.place(1333, 800, 16 / 9f, 90, 0, 170, 0), 0.1f);
+    }
+
+    @Test public void knowsWhatIsLevel() {
+        assertEquals(0, Framing.roll(0, 9.8f, 0), 0.01f);
+        assertEquals("on its side, and the screen with it", 0, Framing.roll(9.8f, 0, 90), 0.01f);
+        assertEquals("on its other side", 0, Framing.roll(-9.8f, 0, 270), 0.01f);
+        assertEquals("upside down", 0, Framing.roll(0, -9.8f, 180), 0.01f);
+        assertEquals("tilted to the left", 10, Framing.roll((float) Math.sin(Math.toRadians(10)) * 9.8f, (float) Math.cos(Math.toRadians(10)) * 9.8f, 0), 0.01f);
+        assertTrue("on a table", Float.isNaN(Framing.roll(0.3f, 0.2f, 0)));
+    }
+
     @Test public void clips() {
         assertEquals("00:00:00:00", Framing.timecode(0, 24));
         assertEquals("00:00:01:12", Framing.timecode(1500 * MS, 24));

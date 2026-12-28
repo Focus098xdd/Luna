@@ -3,6 +3,7 @@
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="sharedpref" path="luna_link.xml" />
+        <exclude domain="sharedpref" path="luna_power.xml" />
         <exclude domain="sharedpref" path="learned_words_en.xml" />
         <exclude domain="sharedpref" path="learned_words_es.xml" />
         <exclude domain="sharedpref" path="learned_words_fr.xml" />
@@ -16,6 +17,7 @@
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="luna_link.xml" />
+        <exclude domain="sharedpref" path="luna_power.xml" />
         <exclude domain="sharedpref" path="learned_words_en.xml" />
         <exclude domain="sharedpref" path="learned_words_es.xml" />
         <exclude domain="sharedpref" path="learned_words_fr.xml" />

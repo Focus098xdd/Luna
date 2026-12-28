@@ -29,6 +29,7 @@ import io.github.focus098xdd.luna.controlcenter.ControlCenterController;
 import io.github.focus098xdd.luna.glass.LiquidGlass;
 import io.github.focus098xdd.luna.home.HomeEditController;
 import io.github.focus098xdd.luna.home.HomeScreenController;
+import io.github.focus098xdd.luna.keys.PowerHold;
 import io.github.focus098xdd.luna.launchpad.LaunchpadController;
 import io.github.focus098xdd.luna.ui.DesignScale;
 import io.github.focus098xdd.luna.ui.LunaTheme;
@@ -106,6 +107,7 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         homeSwipeSlop = ViewConfiguration.get(this).getScaledTouchSlop();
         settingsStamp = SettingsActivity.changeStamp(this);
+        PowerHold.release(this); // Luna is in front, so LunaCamera isn't
         LunaModules.start(this);
         // Luna is portrait on a phone and landscape on a tablet.
         setRequestedOrientation(DesignScale.isPhoneScreen(this)

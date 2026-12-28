@@ -31,6 +31,8 @@ final class Settings implements Cloneable {
     long nanos;
     int iso;
     float ev;
+    /** What is automatic stays as it is. */
+    boolean lockExposure;
 
     boolean autoWhite;
     int kelvin;
@@ -42,6 +44,8 @@ final class Settings implements Cloneable {
 
     // Photos
     boolean raw;
+    /** Index into {@link Lens#SHAPES}. */
+    int shape;
     /** 0 off, 1 on, 2 automatic; while filming, any but 0 is a steady light. */
     int flash;
 
@@ -56,6 +60,8 @@ final class Settings implements Cloneable {
     int guide;
     /** 0 off, 1 thirds, 2 crosshair. */
     int grid;
+    /** Shows how far the device is from level. */
+    boolean level;
     /** The part of the picture to keep things in, in percent; 0 for none. */
     int safeArea;
     boolean lut;
@@ -88,6 +94,7 @@ final class Settings implements Cloneable {
         s.tint = saved.getInt("tint", 0);
         s.autoFocus = true;
         s.raw = saved.getBoolean("raw", false);
+        s.shape = saved.getInt("shape", 0);
         s.flash = OFF;
         s.zebra = saved.getBoolean("zebra", false);
         s.zebraLevel = saved.getInt("zebraLevel", 95);
@@ -95,7 +102,8 @@ final class Settings implements Cloneable {
         s.peakingColor = saved.getInt("peakingColor", 0);
         s.guides = saved.getBoolean("guides", false);
         s.guide = saved.getInt("guide", 0);
-        s.grid = saved.getInt("grid", 0);
+        s.grid = saved.getInt("grid", 1);
+        s.level = saved.getBoolean("level", true);
         s.safeArea = saved.getInt("safeArea", 0);
         s.lut = saved.getBoolean("lut", false);
         s.lutIndex = saved.getInt("lutIndex", 0);
@@ -103,15 +111,15 @@ final class Settings implements Cloneable {
         return s;
     }
 
-    /** Leaves out what belongs to one scene: zoom, focus, light, exposure compensation and false color. */
+    /** Leaves out what belongs to one scene: zoom, focus, light, exposure compensation and lock, and false color. */
     void save(Context context) {
         preferences(context).edit().putBoolean("video", video).putString("lens", lens).putInt("height", height).putInt("fps", fps)
                 .putBoolean("hevc", hevc).putInt("quality", quality).putBoolean("audio", audio).putInt("steady", steady)
                 .putBoolean("autoShutter", autoShutter).putBoolean("autoIso", autoIso).putFloat("angle", angle)
                 .putBoolean("showSpeed", showSpeed).putLong("nanos", nanos).putInt("iso", iso).putBoolean("autoWhite", autoWhite)
-                .putInt("kelvin", kelvin).putInt("tint", tint).putBoolean("raw", raw).putBoolean("zebra", zebra)
+                .putInt("kelvin", kelvin).putInt("tint", tint).putBoolean("raw", raw).putInt("shape", shape).putBoolean("zebra", zebra)
                 .putInt("zebraLevel", zebraLevel).putBoolean("peaking", peaking).putInt("peakingColor", peakingColor)
-                .putBoolean("guides", guides).putInt("guide", guide).putInt("grid", grid).putInt("safeArea", safeArea)
+                .putBoolean("guides", guides).putInt("guide", guide).putInt("grid", grid).putBoolean("level", level).putInt("safeArea", safeArea)
                 .putBoolean("lut", lut).putInt("lutIndex", lutIndex).putBoolean("bakeLut", bakeLut).apply();
     }
 
@@ -138,6 +146,6 @@ final class Settings implements Cloneable {
 
     /** What the camera has to be set up again for. */
     String setup() {
-        return video + "/" + lens + "/" + (video ? height + "/" + fps + "/" + hevc + "/" + quality + "/" + savesLut() : raw);
+        return video + "/" + lens + "/" + (video ? height + "/" + fps + "/" + hevc + "/" + quality + "/" + savesLut() : raw + "/" + shape);
     }
 }

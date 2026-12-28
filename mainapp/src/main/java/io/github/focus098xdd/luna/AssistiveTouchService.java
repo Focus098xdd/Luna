@@ -5,9 +5,11 @@ import android.accessibilityservice.AccessibilityServiceInfo;
 import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.app.KeyguardManager;
+import android.content.BroadcastReceiver;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.PixelFormat;
@@ -39,6 +41,8 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.core.content.ContextCompat;
+
 import com.example.luna.feature.key.KeyHost;
 import com.example.luna.feature.key.LunaKeyService;
 import com.example.luna.feature.link.LunaLink;
@@ -49,6 +53,7 @@ import io.github.focus098xdd.luna.camera.CameraActivity;
 import io.github.focus098xdd.luna.controlcenter.ControlCenterController;
 import io.github.focus098xdd.luna.controlcenter.ControlCenterLayout;
 import io.github.focus098xdd.luna.keys.KeyAction;
+import io.github.focus098xdd.luna.keys.PowerHold;
 import io.github.focus098xdd.luna.link.RemoteTouch;
 import io.github.focus098xdd.luna.overlay.AssistiveTouchButton;
 import io.github.focus098xdd.luna.overlay.DynamicIsland;
@@ -128,6 +133,11 @@ public class AssistiveTouchService extends AccessibilityService {
     private long controlCenterOpenedAt;
     /** Shizuku started after Luna: the power button can be read from now on. */
     private final Shizuku.OnBinderReceivedListener shizukuListener = LunaKeyService::refresh;
+    private final BroadcastReceiver cameraReceiver = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            LunaKeyService.setCamera(intent.getBooleanExtra(CameraActivity.EXTRA_FRONT, false));
+        }
+    };
 
     // ---- Turning the service on and off (called from Luna's home screen) ----
 
@@ -238,8 +248,10 @@ public class AssistiveTouchService extends AccessibilityService {
         island.applyPrefs();
         standby = new StandbyMode(this, windowManager);
         standby.start();
+        PowerHold.release(this);
         LunaKeyService.start(this, keyHost);
         Shizuku.addBinderReceivedListener(shizukuListener);
+        ContextCompat.registerReceiver(this, cameraReceiver, new IntentFilter(CameraActivity.ACTION_FRONT), ContextCompat.RECEIVER_NOT_EXPORTED);
     }
 
     /** Another app or the home screen came to front: close the control center. */
@@ -251,8 +263,8 @@ public class AssistiveTouchService extends AccessibilityService {
         if (pkg == null || SYSTEM_UI.contentEquals(pkg)) return; // volume panel, shade, ...
         // Luna's own overlays and toasts aren't app switches; its activities are.
         if (getPackageName().contentEquals(pkg) && (cls == null || !cls.toString().endsWith("Activity"))) return;
-        // LunaCamera takes photos with the volume buttons.
-        LunaKeyService.setPaused(cls != null && CameraActivity.class.getName().contentEquals(cls));
+        // LunaCamera tells of itself (cameraReceiver), but can't any more once it has crashed.
+        LunaKeyService.setCamera(cls != null && CameraActivity.class.getName().contentEquals(cls));
         if (controlCenter != null
                 && SystemClock.uptimeMillis() - controlCenterOpenedAt >= CONTROL_CENTER_SETTLE_MS) controlCenter.close();
     }
@@ -295,6 +307,7 @@ public class AssistiveTouchService extends AccessibilityService {
             LunaLink.input = null;
             LunaKeyService.stop();
         }
+        if (prefs != null) unregisterReceiver(cameraReceiver);
         Shizuku.removeBinderReceivedListener(shizukuListener);
         super.onDestroy();
     }
@@ -749,11 +762,24 @@ public class AssistiveTouchService extends AccessibilityService {
             setServiceInfo(info);
         }
 
+        @Override public boolean getCanHoldPower() {
+            return PowerHold.isAvailable();
+        }
+
+        @Override public void holdPower(boolean on) {
+            if (on) PowerHold.hold(AssistiveTouchService.this);
+            else PowerHold.release(AssistiveTouchService.this);
+        }
+
         @Override public Closeable stream(String command, Consumer<String> line, Runnable ended) {
             return RootShell.stream(command, line, ended);
         }
 
         @Override public void perform(String saved) {
+            if (LunaKeyService.SHUTTER.equals(saved)) {
+                sendBroadcast(new Intent(CameraActivity.ACTION_SHUTTER).setPackage(getPackageName()).addFlags(Intent.FLAG_RECEIVER_FOREGROUND));
+                return;
+            }
             KeyAction action = KeyAction.of(saved);
             if (action != null) {
                 AssistiveTouchService.this.perform(action);

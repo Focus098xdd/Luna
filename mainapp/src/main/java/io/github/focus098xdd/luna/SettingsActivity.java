@@ -53,6 +53,7 @@ import io.github.focus098xdd.luna.controlcenter.ControlCenterController;
 import io.github.focus098xdd.luna.glass.LiquidGlass;
 import io.github.focus098xdd.luna.home.HomeLayoutStore;
 import io.github.focus098xdd.luna.keys.KeyAction;
+import io.github.focus098xdd.luna.keys.PowerHold;
 import io.github.focus098xdd.luna.overlay.DynamicIsland;
 import io.github.focus098xdd.luna.overlay.StandbyMode;
 import io.github.focus098xdd.luna.settings.SettingsUi;
@@ -105,6 +106,8 @@ public class SettingsActivity extends Activity {
     private static final int HIDE_APPS = 13;
     private static final int KEYS = 14;
     /** The manifest alias behind the keyboard's settings button in Android. */
+    /** Opens the page of LunaKeyService. */
+    public static final String EXTRA_KEYS = "keys";
     private static final String BOARD_ALIAS = "io.github.focus098xdd.luna.BoardSettings";
 
     // iOS Settings tile colours.
@@ -149,7 +152,9 @@ public class SettingsActivity extends Activity {
         ui = new SettingsUi(this);
         if (state != null) section = state.getInt(STATE_SECTION, APPEARANCE);
         boolean toBoard = state == null && getComponentName().getClassName().equals(BOARD_ALIAS);
+        boolean toKeys = state == null && getIntent().getBooleanExtra(EXTRA_KEYS, false);
         if (toBoard) section = BOARD;
+        if (toKeys) section = KEYS;
         // Portrait on a phone, landscape on a tablet, like the home screen.
         setRequestedOrientation(DesignScale.isPhoneScreen(this)
                 ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
@@ -187,7 +192,7 @@ public class SettingsActivity extends Activity {
 
         setContentView(root);
         select(section, false);
-        if (phone && !toBoard) showSections(); // a phone starts on the list of sections
+        if (phone && !toBoard && !toKeys) showSections(); // a phone starts on the list of sections
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
                     OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::handleBack);
@@ -1103,6 +1108,17 @@ public class SettingsActivity extends Activity {
         addGroup(null, main, getString(R.string.settings_keys_footer));
         if (!LunaKeyService.isOn(this)) return;
 
+        LinearLayout camera = ui.group();
+        if (PowerHold.isAvailable()) {
+            ui.addRow(camera, needsShell()
+                    ? ui.row(0, 0, getString(R.string.settings_keys_shutter), getString(R.string.settings_keys_needs_shell), askForShell())
+                    : ui.switchRow(0, 0, getString(R.string.settings_keys_shutter), LunaKeyService.isShutter(this),
+                            wanted -> LunaKeyService.setShutter(this, wanted)), SettingsUi.inset(false));
+        } else {
+            ui.addRow(camera, ui.row(0, 0, getString(R.string.settings_keys_shutter), getString(R.string.settings_keys_needs_android), null), SettingsUi.inset(false));
+        }
+        addGroup(getString(R.string.camera_app), camera, getString(R.string.settings_keys_shutter_footer));
+
         for (int button : LunaKeyService.buttons(this)) {
             boolean power = button == LunaKeyService.POWER;
             boolean volume = button == KeyEvent.KEYCODE_VOLUME_UP || button == KeyEvent.KEYCODE_VOLUME_DOWN;
@@ -1128,16 +1144,22 @@ public class SettingsActivity extends Activity {
     }
 
     /** One gesture of a button and what it does; a tap chooses something else. */
+    private static boolean needsShell() {
+        return !RootShell.isSuInstalled() && !ShizukuShell.hasPermission();
+    }
+
+    /** What touching "Needs Shizuku" does; null for nothing: Shizuku isn't running. */
+    private Runnable askForShell() {
+        return !ShizukuShell.isBinderAvailable() ? null : () -> ShizukuShell.requestPermission(granted -> {
+            LunaKeyService.refresh();
+            if (!isDestroyed() && section == KEYS) select(KEYS, false);
+        });
+    }
+
     private void addKeyRow(LinearLayout group, int button, Gesture gesture, int titleRes) {
         // Without a shell, only the screen going off and on tells of the power button: enough for two presses.
-        boolean needsShell = button == LunaKeyService.POWER && gesture != Gesture.DOUBLE
-                && !RootShell.isSuInstalled() && !ShizukuShell.hasPermission();
-        ui.addRow(group, needsShell
-                ? ui.row(0, 0, getString(titleRes), getString(R.string.settings_keys_needs_shell),
-                        !ShizukuShell.isBinderAvailable() ? null : () -> ShizukuShell.requestPermission(granted -> {
-                            LunaKeyService.refresh();
-                            if (!isDestroyed() && section == KEYS) select(KEYS, false);
-                        }))
+        ui.addRow(group, button == LunaKeyService.POWER && gesture != Gesture.DOUBLE && needsShell()
+                ? ui.row(0, 0, getString(titleRes), getString(R.string.settings_keys_needs_shell), askForShell())
                 : ui.row(0, 0, getString(titleRes), KeyAction.title(this, LunaKeyService.action(this, button, gesture)),
                         () -> chooseKeyAction(button, gesture, titleRes)), SettingsUi.inset(false));
     }

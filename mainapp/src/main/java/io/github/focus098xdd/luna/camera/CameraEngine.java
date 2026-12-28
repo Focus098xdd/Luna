@@ -250,7 +250,7 @@ final class CameraEngine {
     /** The picture's average brightness, for when the exposure is set here. */
     void measured(float brightness) {
         handler.post(() -> {
-            if (session == null || locked || !metersItself()) return;
+            if (session == null || locked || now.lockExposure || !metersItself()) return;
             long longest = Math.min(lens.exposure.getUpper(), now.video ? 1_000_000_000L / now.fps : LONGEST_SHOWN);
             boolean changed = exposure.meter(brightness, now.ev, now.autoShutter ? 0 : shown().nanos,
                     now.autoIso ? 0 : clampIso(now.iso), Math.min(longest, now.video ? Exposure.nanos(180, now.fps) : 1_000_000_000L / 60),
@@ -335,7 +335,7 @@ final class CameraEngine {
 
     /** The size of what is being taken. */
     private Size shot() {
-        return now.video ? filmSize : lens.photo();
+        return now.video ? filmSize : lens.photo(now.shape);
     }
 
     /** @param withPhotos while filming, photos can be taken too; not every camera has enough outputs for that */
@@ -363,7 +363,7 @@ final class CameraEngine {
                 nowhere.delete();
                 if (!drawn) outputs.add(film);
             }
-            Size photo = now.video ? lens.photoIn(filmSize) : lens.photo();
+            Size photo = now.video ? lens.photoIn(filmSize) : lens.photo(now.shape);
             if (photo != null && (!now.video || withPhotos)) {
                 photos = ImageReader.newInstance(photo.getWidth(), photo.getHeight(), ImageFormat.JPEG, 3);
                 outputs.add(photos.getSurface());
@@ -458,7 +458,7 @@ final class CameraEngine {
                     : now.flash == 1 ? CameraMetadata.CONTROL_AE_MODE_ON_ALWAYS_FLASH : CameraMetadata.CONTROL_AE_MODE_ON_AUTO_FLASH);
             if (light && now.video) request.set(FLASH_MODE, CameraMetadata.FLASH_MODE_TORCH);
             if (lens.evStep > 0) request.set(CONTROL_AE_EXPOSURE_COMPENSATION, lens.evSteps.clamp(Math.round(now.ev / lens.evStep)));
-            request.set(CONTROL_AE_LOCK, locked);
+            request.set(CONTROL_AE_LOCK, locked || now.lockExposure);
             Range<Integer> rates = now.video && lens.steady(now.fps) ? new Range<>(now.fps, now.fps) : now.video ? null : lens.photoRates();
             if (rates != null) request.set(CONTROL_AE_TARGET_FPS_RANGE, rates);
             if (aim != null) request.set(CONTROL_AE_REGIONS, aim);
