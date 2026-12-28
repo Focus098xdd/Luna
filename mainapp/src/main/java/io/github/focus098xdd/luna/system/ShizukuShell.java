@@ -6,6 +6,7 @@ import android.os.Bundle;
 import android.os.IBinder;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.ParcelFileDescriptor;
 
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -21,9 +22,10 @@ public final class ShizukuShell {
     private static final Shizuku.UserServiceArgs SERVICE_ARGS = new Shizuku.UserServiceArgs(
             new ComponentName("io.github.focus098xdd.luna", ShizukuCommandService.class.getName()))
             .tag("luna-command-runner")
+            .processNameSuffix("shell") // Shizuku refuses to start it without one
             .daemon(false)
             .debuggable(false)
-            .version(1);
+            .version(2); // raise it when ShizukuCommandService changes, or Shizuku keeps running the old one
 
     public interface PermissionCallback {
         void onResult(boolean granted);
@@ -135,6 +137,17 @@ public final class ShizukuShell {
                     result == null ? "" : result.getString("output", ""));
         } catch (Exception e) {
             return new CommandResult(false, e.getMessage() == null ? "" : e.getMessage());
+        }
+    }
+
+    /** Starts a command that goes on; its output ends when it does, and closing that ends it. Null without Shizuku. */
+    static ParcelFileDescriptor stream(String command) {
+        if (!hasPermission()) return null;
+        try {
+            ICommandRunner runner = connectedService();
+            return runner == null ? null : runner.stream(command);
+        } catch (Exception e) {
+            return null;
         }
     }
 

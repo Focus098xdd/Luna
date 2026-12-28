@@ -52,6 +52,7 @@ dependencies {
     implementation project(':module:common')
     implementation project(':module:link')
     implementation project(':module:board')
+    implementation project(':module:key')
     implementation project(':module:controlcenter')
     implementation project(':module:dynamicisland')
     implementation project(':module:auto')

@@ -13,6 +13,12 @@
     <!-- LunaCalendar, asked for when it first opens. -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />
     <uses-permission android:name="android.permission.WRITE_CALENDAR" />
+    <!-- LunaCamera, asked for when it first opens. Before Android 10 its gallery entries
+         also need the storage permission, which module/link declares. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <!-- Weather widget: fetches forecasts and can use approximate location when requested. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -186,6 +192,23 @@
             android:name="ai.onnxruntime.TelemetryInitializer"
             android:authorities="${applicationId}.onnxruntime_telemetry_initializer"
             tools:node="remove" />
+
+        <!-- LunaCamera: photos and films with manual controls. Its own process, so that its memory goes when it closes. -->
+        <activity
+            android:name=".camera.CameraActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden"
+            android:exported="true"
+            android:icon="@drawable/ic_camera_app"
+            android:label="@string/camera_app"
+            android:launchMode="singleTask"
+            android:process=":camera"
+            android:screenOrientation="fullSensor"
+            android:taskAffinity="io.github.focus098xdd.luna.camera">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
 
         <!-- LunaLink: links Luna devices (module/link). In the home process, where the link runs. -->
         <activity

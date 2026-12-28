@@ -55,6 +55,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 import ai.onnxruntime.OrtException;
@@ -111,6 +112,9 @@ public final class EditActivity extends Activity {
     /** What Auto Enhance made of the sliders last, and with which style. */
     private float[] enhanced;
     private int style;
+    /** What the last wish changed, in words, and the edit it made: they are shown as long as it is the current one. */
+    private String said;
+    private String saidOf;
     /** The photo is shown without its sliders and masks, to compare. */
     private boolean before;
     /** The edit as it was when the photo was opened. */
@@ -287,7 +291,7 @@ public final class EditActivity extends Activity {
         groups.setVisibility(sliders ? View.VISIBLE : View.GONE);
         groups.removeAllViews();
         if (sliders) {
-            if (tool == Tool.EDIT) addTool(groups, R.drawable.ic_light_auto, R.string.light_auto, group == Adjust.Group.AUTO, LightUi.RAISED, this::openAuto);
+            if (tool == Tool.EDIT) addTool(groups, R.drawable.ic_light_auto, R.string.light_auto, group == Adjust.Group.AUTO, LightUi.RAISED, () -> open(Adjust.Group.AUTO));
             addTool(groups, R.drawable.ic_light_light, R.string.light_light, group == Adjust.Group.LIGHT, LightUi.RAISED, () -> open(Adjust.Group.LIGHT));
             if (tool == Tool.EDIT) addTool(groups, R.drawable.ic_light_curve, R.string.light_curve, group == Adjust.Group.CURVE, LightUi.RAISED, () -> open(Adjust.Group.CURVE));
             addTool(groups, R.drawable.ic_light_color, R.string.light_color, group == Adjust.Group.COLOR, LightUi.RAISED, () -> open(Adjust.Group.COLOR));
@@ -444,7 +448,7 @@ public final class EditActivity extends Activity {
             int[] colors = adjust == Adjust.TEMP ? new int[] { 0xFF3B62D9, 0xFF8A8A8A, 0xFFE0C33A }
                     : adjust == Adjust.TINT ? new int[] { 0xFF3FA34D, 0xFF8A8A8A, 0xFFC04FC4 }
                     : adjust == Adjust.SATURATION || adjust == Adjust.VIBRANCE ? new int[] { 0xFF777777, 0xFFA8705F, 0xFFE2553D }
-                    : adjust == Adjust.SHADOW_HUE || adjust == Adjust.HIGHLIGHT_HUE
+                    : adjust.max == 360
                     ? new int[] { 0xFFD94A4A, 0xFFD9D94A, 0xFF4AD94A, 0xFF4AD9D9, 0xFF4A4AD9, 0xFFD94AD9, 0xFFD94A4A }
                     : null;
             list.addView(new AdjustSlider(ui, this, getString(adjust.label), adjust.min, adjust.max,
@@ -459,14 +463,18 @@ public final class EditActivity extends Activity {
 
     // ---- Auto Enhance ----
 
-    /** The Auto button: enhances a photo whose sliders are untouched right away; otherwise the user picks a style. */
-    private void openAuto() {
-        if (photo == null) return;
-        open(Adjust.Group.AUTO);
-        if (Arrays.equals(edit.values, new float[Adjust.COUNT])) enhance(0);
-    }
-
     private void addAuto(LinearLayout list) {
+        TextView wish = ui.chip(getString(R.string.light_wish), false, () -> askWish(""));
+        wish.setTextColor(LightUi.MUTED);
+        wish.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams across = new LinearLayout.LayoutParams(-1, -2);
+        across.setMargins(ui.dp(12), ui.dp(4), ui.dp(12), ui.dp(4));
+        list.addView(wish, across);
+        if (history.get(step).equals(saidOf)) {
+            TextView text = ui.label(said, 13, LightUi.TEXT);
+            text.setPadding(ui.dp(16), ui.dp(4), ui.dp(16), ui.dp(4));
+            list.addView(text);
+        }
         LinearLayout styles = new LinearLayout(this);
         styles.setPadding(ui.dp(12), ui.dp(4), ui.dp(4), ui.dp(8));
         String[] names = getResources().getStringArray(R.array.light_styles);
@@ -494,6 +502,7 @@ public final class EditActivity extends Activity {
         addChip(row, getString(R.string.light_reset), false, () -> {
             stopEnhancing();
             edit.values = new float[Adjust.COUNT];
+            for (Edit.Mask each : edit.masks) each.values = new float[Adjust.COUNT]; // a wish may have changed them
             changed();
         });
         addChip(row, getString(R.string.light_revert), false, () -> {
@@ -544,9 +553,123 @@ public final class EditActivity extends Activity {
         });
     }
 
+    // ---- Changing what the user asks for ----
+
+    private void askWish(String text) {
+        IosDialog dialog = new IosDialog(this).title(getString(R.string.light_wish_title)).message(R.string.light_wish_text)
+                .input(getString(R.string.light_wish_hint), text, InputType.TYPE_TEXT_FLAG_AUTO_CORRECT);
+        dialog.cancel().button(R.string.light_wish_do, IosDialog.Style.STRONG, () -> {
+            if (!dialog.text().isEmpty()) grant(dialog.text());
+        }).show();
+    }
+
+    private void grant(String text) {
+        if (busy.getVisibility() == View.VISIBLE) return; // saving, or SAM 3 is searching
+        Prompt wish = Prompt.read(text);
+        String missed = wish.unknown != null ? getString(R.string.light_wish_unknown, wish.unknown)
+                : wish.open != null ? getString(R.string.light_wish_open, wish.open) : null;
+        if (wish.steps.isEmpty()) {
+            new IosDialog(this).title(missed != null ? missed : getString(R.string.light_wish_unclear))
+                    .message(R.string.light_wish_words).cancel()
+                    .button(R.string.light_sam_again, IosDialog.Style.STRONG, () -> askWish(text)).show();
+            return;
+        }
+        if (missed != null) Toast.makeText(this, missed, Toast.LENGTH_LONG).show(); // the rest is done
+        if (wish.auto) {
+            enhance(0);
+            return;
+        }
+        List<String> parts = new ArrayList<>(); // to find; the others have a mask already
+        for (Prompt.Step each : wish.steps) {
+            if (each.part != null && fileOf(each.part) == null && !parts.contains(each.part)) parts.add(each.part);
+        }
+        Runnable start = () -> {
+            enhancing = new Object();
+            findParts(parts, new HashMap<>(), found -> change(wish, found));
+        };
+        if (parts.isEmpty()) start.run();
+        else withModel(SamModel.Pack.DESCRIBE, start);
+    }
+
+    /** Finds one part after the other. Nothing is changed before all are there, so that it can be cancelled. */
+    private void findParts(List<String> parts, Map<String, byte[]> found, Consumer<Map<String, byte[]>> then) {
+        if (parts.isEmpty()) {
+            then.accept(found);
+            return;
+        }
+        String part = parts.remove(0);
+        find(part, data -> {
+            if (data != null) found.put(part, data);
+            findParts(parts, found, then);
+        });
+    }
+
+    private void change(Prompt wish, Map<String, byte[]> found) {
+        stopEnhancing();
+        StringBuilder text = new StringBuilder();
+        for (Prompt.Step each : wish.steps) {
+            Edit.Mask into = null;
+            if (each.part != null) {
+                into = maskOf(each, found);
+                if (into == null) continue; // not in the photo, or too many masks: the user was told
+            }
+            float[] values = into == null ? edit.values : into.values;
+            float[] old = values.clone();
+            each.addTo(values);
+            StringBuilder changes = new StringBuilder();
+            for (Adjust adjust : Adjust.values()) {
+                int i = adjust.ordinal();
+                if (values[i] == old[i] || adjust.max == 360) continue; // a hue's number says nothing
+                changes.append(changes.length() == 0 ? "" : ", ").append(getString(adjust.label)).append(' ')
+                        .append(AdjustSlider.text(values[i], adjust == Adjust.EXPOSURE));
+            }
+            if (changes.length() == 0) continue; // the sliders are at their ends
+            text.append(text.length() == 0 ? "" : "\n").append(into == null ? getString(R.string.light_wish_photo) : into.name)
+                    .append(": ").append(changes);
+        }
+        uploadMasks();
+        if (text.length() > 0) {
+            said = text.toString();
+            saidOf = edit.toJson();
+        }
+        changed();
+    }
+
+    /** The picture of the mask that shows a part, or null when there is none yet. */
+    private String fileOf(String part) {
+        for (Edit.Mask each : edit.masks) {
+            if (each.name.equalsIgnoreCase(part) || each.name.equalsIgnoreCase(getString(R.string.light_around, part))) return each.file;
+        }
+        return null;
+    }
+
+    /** The mask for a part or for everything around it: the one there is, or a new one. */
+    private Edit.Mask maskOf(Prompt.Step from, Map<String, byte[]> found) {
+        String file = fileOf(from.part);
+        for (Edit.Mask each : edit.masks) if (each.file.equals(file) && each.inverted == from.around) return each;
+        byte[] data = found.get(from.part);
+        if (file == null && data == null) return null;
+        if (edit.masks.size() >= Edit.MAX_MASKS) {
+            Toast.makeText(this, getString(R.string.light_masks_full, Edit.MAX_MASKS), Toast.LENGTH_SHORT).show();
+            return null;
+        }
+        Edit.Mask made = makeMask(from.around ? getString(R.string.light_around, from.part)
+                : from.part.substring(0, 1).toUpperCase(Locale.getDefault()) + from.part.substring(1));
+        made.inverted = from.around;
+        if (file != null) {
+            made.file = file;
+        } else {
+            pixels.put(made.file, data);
+            work(() -> library.saveMask(id, made.file, data));
+        }
+        edit.masks.add(made);
+        return made;
+    }
+
     private void stopEnhancing() {
         if (enhancing == null) return;
         enhancing = null;
+        selection++; // SAM 3 may still be searching for a part
         hideBusy();
     }
 
@@ -900,6 +1023,7 @@ public final class EditActivity extends Activity {
     private void samFailed(int mine) {
         if (mine != selection || isDestroyed()) return;
         if (object != null) cancelObject();
+        enhancing = null;
         hideBusy();
         new IosDialog(this).title(getString(R.string.light_sam_error)).message(R.string.light_sam_error_text)
                 .button(R.string.settings_ok, IosDialog.Style.STRONG, null).show();
@@ -908,7 +1032,8 @@ public final class EditActivity extends Activity {
     private Edit.Mask makeMask(String name) {
         Edit.Mask made = new Edit.Mask();
         made.name = name;
-        made.file = "mask_" + System.currentTimeMillis() + ".png";
+        long now = System.currentTimeMillis();
+        do made.file = "mask_" + now++ + ".png"; while (pixels.containsKey(made.file)); // a wish can make several at once
         return made;
     }
 
@@ -1029,21 +1154,25 @@ public final class EditActivity extends Activity {
     }
 
     private void describe(String text) {
+        find(text, data -> {
+            if (data == null || tool != Tool.MASKS || edit.masks.size() >= Edit.MAX_MASKS) return; // went on with something else
+            Edit.Mask made = makeMask(text.substring(0, 1).toUpperCase(Locale.getDefault()) + text.substring(1));
+            pixels.put(made.file, data);
+            edit.masks.add(made);
+            keepMask(made);
+        });
+    }
+
+    /** Selects what {@code text} names. {@code then} gets null when the photo has none, which the user is told. */
+    private void find(String text, Consumer<byte[]> then) {
         int mine = ++selection;
         look(mine, () -> {
             showBusy(R.string.light_sam_searching);
             sam.describe(text, data -> {
                 if (mine != selection || isDestroyed()) return;
                 hideBusy();
-                if (data == null) {
-                    Toast.makeText(this, getString(R.string.light_not_found, text), Toast.LENGTH_LONG).show();
-                    return;
-                }
-                if (tool != Tool.MASKS || edit.masks.size() >= Edit.MAX_MASKS) return; // went on with something else
-                Edit.Mask made = makeMask(text.substring(0, 1).toUpperCase(Locale.getDefault()) + text.substring(1));
-                pixels.put(made.file, data);
-                edit.masks.add(made);
-                keepMask(made);
+                if (data == null) Toast.makeText(this, getString(R.string.light_not_found, text), Toast.LENGTH_LONG).show();
+                then.accept(data);
             }, () -> samFailed(mine));
         });
     }

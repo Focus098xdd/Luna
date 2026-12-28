@@ -2,14 +2,19 @@ package io.github.focus098xdd.luna.system;
 
 import android.os.Handler;
 import android.os.Looper;
+import android.os.ParcelFileDescriptor;
 
 import java.io.BufferedReader;
+import java.io.Closeable;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.Consumer;
 
 /**
  * Runs shell commands as root through {@code su} (Magisk etc.) on a background thread and
@@ -86,5 +91,66 @@ public final class RootShell {
             String text = output.toString();
             MAIN.post(() -> callback.onResult(result, text));
         });
+    }
+
+    /**
+     * Runs a command that goes on, as root or through Shizuku like {@link #run}.
+     *
+     * @param line gets every line it writes, on a thread of its own
+     * @param ended called on the main thread when it is over, which is soon without root and Shizuku
+     * @return close it to end the command
+     */
+    public static Closeable stream(String command, Consumer<String> line, Runnable ended) {
+        Stream stream = new Stream();
+        new Thread(() -> {
+            try (InputStream output = stream.open(command);
+                    BufferedReader reader = new BufferedReader(new InputStreamReader(output, StandardCharsets.UTF_8))) {
+                String text;
+                while ((text = reader.readLine()) != null) line.accept(text);
+            } catch (IOException ignored) { // closed, or there is no way to run it
+            } finally {
+                stream.close();
+                MAIN.post(ended);
+            }
+        }, "shell-stream").start();
+        return stream;
+    }
+
+    /** The command behind {@link #stream}. */
+    private static final class Stream implements Closeable {
+        private Process process;
+        private ParcelFileDescriptor pipe;
+        private boolean isClosed;
+
+        InputStream open(String command) throws IOException {
+            if (isSuInstalled()) {
+                try {
+                    return keep(new ProcessBuilder("su", "-c", command).redirectErrorStream(true).start(), null);
+                } catch (IOException e) {
+                    suMissing = true; // as in run()
+                }
+            }
+            ParcelFileDescriptor output = ShizukuShell.stream(command);
+            if (output == null) throw new IOException("Neither root nor Shizuku");
+            return keep(null, output);
+        }
+
+        private synchronized InputStream keep(Process newProcess, ParcelFileDescriptor newPipe) throws IOException {
+            process = newProcess;
+            pipe = newPipe;
+            if (isClosed) { // while it was starting
+                close();
+                throw new IOException("Closed");
+            }
+            return newProcess != null ? newProcess.getInputStream() : new FileInputStream(newPipe.getFileDescriptor());
+        }
+
+        @Override public synchronized void close() {
+            isClosed = true;
+            if (process != null) process.destroy();
+            try {
+                if (pipe != null) pipe.close();
+            } catch (IOException ignored) { }
+        }
     }
 }

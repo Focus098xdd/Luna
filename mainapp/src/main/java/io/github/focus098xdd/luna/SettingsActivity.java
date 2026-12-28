@@ -10,16 +10,20 @@ import android.content.pm.ActivityInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.database.ContentObserver;
 import android.graphics.Color;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.Settings;
 import android.text.InputType;
 import android.text.format.DateUtils;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
@@ -40,12 +44,15 @@ import com.example.luna.feature.apple.ApplePrefs;
 import com.example.luna.common.LunaModuleApi;
 import com.example.luna.common.ModuleStatus;
 import com.example.luna.feature.board.LunaBoardModule;
+import com.example.luna.feature.key.Gesture;
+import com.example.luna.feature.key.LunaKeyService;
 
 import io.github.focus098xdd.luna.apps.LauncherApp;
 import io.github.focus098xdd.luna.apps.LauncherAppRepository;
 import io.github.focus098xdd.luna.controlcenter.ControlCenterController;
 import io.github.focus098xdd.luna.glass.LiquidGlass;
 import io.github.focus098xdd.luna.home.HomeLayoutStore;
+import io.github.focus098xdd.luna.keys.KeyAction;
 import io.github.focus098xdd.luna.overlay.DynamicIsland;
 import io.github.focus098xdd.luna.overlay.StandbyMode;
 import io.github.focus098xdd.luna.settings.SettingsUi;
@@ -62,6 +69,8 @@ import io.github.focus098xdd.lunaboard.settings.BoardPrefs;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -94,6 +103,7 @@ public class SettingsActivity extends Activity {
     private static final int APPLE = 10;
     private static final int BOARD = 12;
     private static final int HIDE_APPS = 13;
+    private static final int KEYS = 14;
     /** The manifest alias behind the keyboard's settings button in Android. */
     private static final String BOARD_ALIAS = "io.github.focus098xdd.luna.BoardSettings";
 
@@ -241,7 +251,7 @@ public class SettingsActivity extends Activity {
         // AssistiveTouch, notification access and the default home app can change outside this screen.
         if (section == ASSISTIVE_TOUCH || section == DYNAMIC_ISLAND || section == STANDBY_MODE
                 || section == DEFAULT_HOME || section == MODULES || section == APPLE
-                || (section == BOARD && (!phone || detailShown))) {
+                || ((section == BOARD || section == KEYS) && (!phone || detailShown))) {
             select(section, false);
         }
     }
@@ -253,6 +263,24 @@ public class SettingsActivity extends Activity {
                 && boardSelected != LunaBoardModule.isSelected(this)) {
             select(BOARD, false);
         }
+    }
+
+    /** Android's list of accessibility services: Luna's is added to it a moment after a switch asks for that. */
+    private final ContentObserver accessibility = new ContentObserver(new Handler(Looper.getMainLooper())) {
+        @Override public void onChange(boolean selfChange) {
+            if (section == KEYS && (!phone || detailShown)) select(KEYS, false);
+        }
+    };
+
+    @Override protected void onStart() {
+        super.onStart();
+        getContentResolver().registerContentObserver(
+                Settings.Secure.getUriFor(Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES), false, accessibility);
+    }
+
+    @Override protected void onStop() {
+        super.onStop();
+        getContentResolver().unregisterContentObserver(accessibility);
     }
 
     /** Remembers the open section across recreation. */
@@ -305,7 +333,7 @@ public class SettingsActivity extends Activity {
         addSidebarGroup(column,
                 new int[] { APPEARANCE, HOME_SCREEN, HIDE_APPS, WALLPAPER });
         addSidebarGroup(column,
-                new int[] { CONTROL_CENTER, DYNAMIC_ISLAND, ASSISTIVE_TOUCH, STANDBY_MODE });
+                new int[] { CONTROL_CENTER, DYNAMIC_ISLAND, ASSISTIVE_TOUCH, KEYS, STANDBY_MODE });
         addSidebarGroup(column,
                 new int[] { BOARD, APPLE, MODULES });
         addSidebarGroup(column,
@@ -356,6 +384,7 @@ public class SettingsActivity extends Activity {
             case APPLE: return R.string.settings_apple;
             case BOARD: return R.string.settings_board;
             case HIDE_APPS: return R.string.settings_hide_apps;
+            case KEYS: return R.string.settings_keys;
             default: return R.string.settings_about;
         }
     }
@@ -375,6 +404,7 @@ public class SettingsActivity extends Activity {
             case APPLE: return R.drawable.ic_bluetooth_on;
             case BOARD: return R.drawable.ic_settings_keyboard;
             case HIDE_APPS: return R.drawable.ic_settings_hide;
+            case KEYS: return R.drawable.ic_settings_buttons;
             default: return R.drawable.ic_settings_info;
         }
     }
@@ -393,6 +423,7 @@ public class SettingsActivity extends Activity {
             case APPLE: return DARK_GRAY;
             case BOARD: return GRAY;
             case HIDE_APPS: return DARK_GRAY;
+            case KEYS: return INDIGO;
             default: return GRAY;
         }
     }
@@ -432,6 +463,7 @@ public class SettingsActivity extends Activity {
             case APPLE: buildApple(); break;
             case BOARD: buildBoard(); break;
             case HIDE_APPS: buildHideApps(); break;
+            case KEYS: buildKeys(); break;
             default: buildAbout(); break;
         }
         if (animate) {
@@ -1055,6 +1087,127 @@ public class SettingsActivity extends Activity {
     private void addBoardSwitch(LinearLayout group, BoardPrefs prefs, int titleRes, String key) {
         ui.addRow(group, ui.switchRow(0, 0, getString(titleRes), prefs.isOn(key), on -> prefs.set(key, on)),
                 SettingsUi.inset(false));
+    }
+
+    // ---- LunaKeyService ----
+
+    /** LunaKeyService: its switch, and for each button what pressing and holding it does. */
+    private void buildKeys() {
+        boolean on = LunaKeyService.isOn(this) && AssistiveTouchService.isEnabled(this);
+        LinearLayout main = ui.group();
+        ui.addRow(main, ui.switchRow(0, 0, getString(R.string.settings_keys), on, wanted -> {
+            LunaKeyService.setOn(this, wanted);
+            AssistiveTouchService.sync(this);
+            select(KEYS, false);
+        }), SettingsUi.inset(false));
+        addGroup(null, main, getString(R.string.settings_keys_footer));
+        if (!LunaKeyService.isOn(this)) return;
+
+        for (int button : LunaKeyService.buttons(this)) {
+            boolean power = button == LunaKeyService.POWER;
+            boolean volume = button == KeyEvent.KEYCODE_VOLUME_UP || button == KeyEvent.KEYCODE_VOLUME_DOWN;
+            LinearLayout group = ui.group();
+            addKeyRow(group, button, Gesture.PRESS, R.string.settings_keys_press);
+            addKeyRow(group, button, Gesture.DOUBLE, R.string.settings_keys_double);
+            addKeyRow(group, button, Gesture.TRIPLE, R.string.settings_keys_triple);
+            addKeyRow(group, button, Gesture.HOLD, R.string.settings_keys_hold);
+            if (!power && !volume) {
+                ui.addRow(group, ui.actionRow(getString(R.string.settings_keys_remove), true, () -> {
+                    LunaKeyService.remove(this, button);
+                    select(KEYS, false);
+                }), SettingsUi.inset(false));
+            }
+            addGroup(keyName(button), group, button == KeyEvent.KEYCODE_VOLUME_UP ? null : getString(
+                    power ? R.string.settings_keys_power_footer
+                            : volume ? R.string.settings_keys_volume_footer : R.string.settings_keys_other_footer));
+        }
+
+        LinearLayout more = ui.group();
+        ui.addRow(more, ui.actionRow(getString(R.string.settings_keys_add), false, this::addKey), SettingsUi.inset(false));
+        addGroup(null, more, getString(R.string.settings_keys_add_footer));
+    }
+
+    /** One gesture of a button and what it does; a tap chooses something else. */
+    private void addKeyRow(LinearLayout group, int button, Gesture gesture, int titleRes) {
+        // Without a shell, only the screen going off and on tells of the power button: enough for two presses.
+        boolean needsShell = button == LunaKeyService.POWER && gesture != Gesture.DOUBLE
+                && !RootShell.isSuInstalled() && !ShizukuShell.hasPermission();
+        ui.addRow(group, needsShell
+                ? ui.row(0, 0, getString(titleRes), getString(R.string.settings_keys_needs_shell),
+                        !ShizukuShell.isBinderAvailable() ? null : () -> ShizukuShell.requestPermission(granted -> {
+                            LunaKeyService.refresh();
+                            if (!isDestroyed() && section == KEYS) select(KEYS, false);
+                        }))
+                : ui.row(0, 0, getString(titleRes), KeyAction.title(this, LunaKeyService.action(this, button, gesture)),
+                        () -> chooseKeyAction(button, gesture, titleRes)), SettingsUi.inset(false));
+    }
+
+    private void chooseKeyAction(int button, Gesture gesture, int titleRes) {
+        String chosen = LunaKeyService.action(this, button, gesture);
+        IosDialog dialog = new IosDialog(this);
+        LinearLayout choices = ui.group();
+        addKeyChoice(choices, dialog, button, gesture, null);
+        for (KeyAction action : KeyAction.values()) {
+            // Nobody can take the power button from Android.
+            if (!action.isAvailable() || action == KeyAction.NOTHING && button == LunaKeyService.POWER) continue;
+            addKeyChoice(choices, dialog, button, gesture, action.name());
+        }
+        boolean opensApp = chosen != null && KeyAction.of(chosen) == null;
+        if (opensApp) addKeyChoice(choices, dialog, button, gesture, chosen);
+        ui.addRow(choices, ui.actionRow(getString(R.string.key_open_app), false, () -> {
+            dialog.dismiss();
+            chooseKeyApp(button, gesture);
+        }), SettingsUi.inset(false));
+        dialog.title(keyName(button) + ": " + getString(titleRes)).view(choices).cancel().show();
+    }
+
+    private void chooseKeyApp(int button, Gesture gesture) {
+        IosDialog dialog = new IosDialog(this);
+        LinearLayout choices = ui.group();
+        for (LauncherApp app : new LauncherAppRepository(this).getInstalledApps()) {
+            addKeyChoice(choices, dialog, button, gesture, KeyAction.open(app));
+        }
+        dialog.title(getString(R.string.key_open_app)).view(choices).cancel().show();
+    }
+
+    /** One line of the list of things a button can do. */
+    private void addKeyChoice(LinearLayout choices, IosDialog dialog, int button, Gesture gesture, String action) {
+        boolean chosen = Objects.equals(action, LunaKeyService.action(this, button, gesture));
+        ui.addRow(choices, ui.checkRow(KeyAction.title(this, action), chosen, () -> {
+            dialog.dismiss();
+            LunaKeyService.bind(this, button, gesture, action);
+            select(KEYS, false);
+        }), SettingsUi.inset(false));
+    }
+
+    /** Waits for the button the user wants to add. */
+    private void addKey() {
+        if (!LunaKeyService.isRunning()) {
+            AssistiveTouchService.sync(this);
+            return;
+        }
+        IosDialog dialog = new IosDialog(this);
+        LunaKeyService.learn(button -> {
+            dialog.dismiss();
+            LunaKeyService.add(this, button);
+            select(KEYS, false);
+        });
+        dialog.title(getString(R.string.settings_keys_waiting)).message(R.string.settings_keys_waiting_message)
+                .cancel().onDismiss(() -> LunaKeyService.learn(null)).show();
+    }
+
+    private String keyName(int button) {
+        if (button == LunaKeyService.POWER) return getString(R.string.settings_keys_power);
+        if (button == KeyEvent.KEYCODE_VOLUME_UP) return getString(R.string.settings_keys_volume_up);
+        if (button == KeyEvent.KEYCODE_VOLUME_DOWN) return getString(R.string.settings_keys_volume_down);
+        if (button < 0) return getString(R.string.settings_keys_unknown, -button);
+        // KEYCODE_MEDIA_PLAY_PAUSE: "Media Play Pause"
+        StringBuilder name = new StringBuilder();
+        for (String word : KeyEvent.keyCodeToString(button).replace("KEYCODE_", "").split("_")) {
+            if (name.length() > 0) name.append(' ');
+            name.append(word.charAt(0)).append(word.substring(1).toLowerCase(Locale.ROOT));
+        }
+        return name.toString();
     }
 
     // ---- Luna modules ----

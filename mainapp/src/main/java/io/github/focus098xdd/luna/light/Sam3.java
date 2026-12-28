@@ -18,6 +18,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
@@ -219,7 +220,9 @@ final class Sam3 {
                         any = true;
                         MaskMath.join(bits, i * COARSE * COARSE / 8, mask);
                     }
-                    return any ? MaskMath.refine(mask, photo) : null;
+                    if (!any) return null;
+                    byte[] refined = MaskMath.refine(mask, photo);
+                    return text.toLowerCase(Locale.ROOT).contains("sky") ? MaskMath.reach(refined, photo) : refined;
                 }
             }
         }, done, failed);

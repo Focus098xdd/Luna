@@ -26,7 +26,8 @@
 | **Hide apps** | 🟢 Works | Luna Settings → Hide Apps: takes apps off the home screen, the Dock and LaunchPad without uninstalling them |
 | **LunaMaps** | 🟢 Works | A map app of its own: search, places, favorites, 3D buildings, and driving, walking and cycling directions from OpenStreetMap data, with spoken turn-by-turn navigation (Google text-to-speech or any other engine). Also an Android Auto app; Google's Android Auto shows it in a real car only if it was installed from a store such as Google Play |
 | **LunaCalendar** | 🟢 Works | A calendar app of its own for the events already on the device: month view, day list, and adding, editing and deleting events |
-| **LunaLight** | 🟢 Works | A Lightroom-style photo editor of its own: Auto Enhance, light, curve, color, effects and detail sliders, presets, crop and straighten, undo, and masks. Auto Enhance measures the photo and sets the sliders, in one of six styles; the small AI model for it is in the app, so nothing is downloaded or uploaded, and every slider stays yours to change. Select an object by tapping it or by describing it ("red car") with Meta's SAM 3, which runs on the device after a one-time download (330 to 730 MB) and needs a 64-bit device with about 1.6 GB of free memory. The originals are never changed |
+| **LunaLight** | 🟢 Works | A Lightroom-style photo editor of its own: Auto Enhance, light, curve, color, effects and detail sliders, presets, crop and straighten, undo, and masks. Say what to change, such as "make the sky more dramatic" or "car darker, everything else gray", and it moves the sliders, of the photo or of the part you named (English, light and color only). Auto Enhance measures the photo and sets the sliders, in one of six styles; the small AI model for it is in the app. Nothing is uploaded, and every slider stays yours to change. Select an object by tapping it or by describing it ("red car") with Meta's SAM 3, which runs on the device after a one-time download (330 to 730 MB) and needs a 64-bit device with about 1.6 GB of free memory. The originals are never changed |
+| **LunaCamera** | 🟢 Works | A camera app of its own with film-camera controls, for photos and videos: shutter angle or speed, ISO, white balance and tint, focus and zoom, each automatic or by hand. The viewfinder has zebra, focus assist, false color, frame guides, grid, safe area, histogram, sound levels and LUTs (five looks, or your own `.cube` files), which you can only look through or save into the picture. Videos in H.264 or HEVC up to 4K and 60 frames per second, photos as JPEG and DNG, also while filming. What it offers depends on what the device's camera allows |
 | **LunaLink** | 🟢 Works | Links your phone and tablet: see each other's battery and network, copy files both ways, and see and control each other's screen. Encrypted, and files and screen are off until you share them. Without shared Wi-Fi it falls back to Bluetooth (no remote control there) |
 | **Folders** | 🟢 Works | Drop an app onto another on the home screen; hold a folder to rename it |
 | **Wallpaper** | 🟢 Works | Luna's own wallpaper, independent of the system one, with recent wallpapers to switch back to |
@@ -35,6 +36,7 @@
 | **Notification Center** | 🟢 Works | Your notifications next to the Control Center: tap to open, swipe to dismiss, Clear All |
 | **Dynamic Island** | 🟢 Works | A pill at the top of every app for now playing, charging and new notifications |
 | **AssistiveTouch** | 🟢 Works | A floating button over every app with Home, Back, Recents, Control Center, Notifications, screenshot, lock and volume |
+| **LunaKeyService** | 🟢 Works | Gives the power button, the volume buttons and any other button something else to do when pressed, pressed two or three times, or held: open an app, flashlight, screenshot, play or pause and more. The power button needs root or Shizuku; without them only pressing it twice works. Android's own power button actions still happen too |
 | **Liquid Glass** | 🟢 Works (Android 13+) | Clear, refractive glass for the dock, Control Center, menus and search; can be turned off |
 | **Light & Dark themes** | 🟢 Works | Chosen in Luna Settings, independent of the system theme |
 | **Luna Settings** | 🟢 Works | An iPad-style settings app for all of the above |
@@ -47,10 +49,10 @@
 
 - An Android device running **Android 8.0** or later (tablets use landscape; phones use portrait)
 - **Android 13+** for Liquid Glass (older versions keep a flat translucent look)
-- **Root** (Magisk or similar) or **Shizuku** for privileged Control Center actions. Without either, Luna uses Android's system settings for Wi-Fi and Bluetooth changes.
+- **Root** (Magisk or similar) or **Shizuku** for privileged Control Center actions and for the power button in LunaKeyService. Without either, Luna uses Android's system settings for Wi-Fi and Bluetooth changes.
 - Optional permissions, each asked for only when you use the feature:
   - **Notification access**: Notification Center, Dynamic Island and the now-playing card
-  - **Accessibility service**: AssistiveTouch and the Dynamic Island
+  - **Accessibility service**: AssistiveTouch, the Dynamic Island and LunaKeyService
   - **Modify system settings**: the brightness slider
 
 ## 🚀 Getting started
@@ -85,6 +87,7 @@ On Windows, use `gradlew.bat` instead of `./gradlew`.
 | `module/apple` | AirPods and the AirPlay receiver (see its [README](module/apple/README.md)) |
 | `module/link` | LunaLink: links Luna devices with a QR or typed code; status, files and remote control over Wi-Fi, with Bluetooth as the fallback |
 | `module/board` | LunaBoard: the iPad-style keyboard, from [Focus098xdd/LunaBoard](https://github.com/Focus098xdd/LunaBoard) (Luna Settings → LunaBoard) |
+| `module/key` | LunaKeyService: tells which button was pressed and how, and what it should do (Luna Settings → LunaKeyService) |
 | `module/controlcenter`, `dynamicisland` | Frames for later: they start and report their state in Luna Settings → Luna Modules, but do little yet |
 | `module/widget`, `widget-sample` | The library for making your own Luna widgets, with its [guide](module/widget/README.md), and an example to copy |
 | `module/common` | What the modules share |
@@ -94,5 +97,6 @@ On Windows, use `gradlew.bat` instead of `./gradlew`.
 - [Inter](https://rsms.me/inter/) by Rasmus Andersson, under the SIL Open Font License (see [`licenses/Inter-OFL.txt`](licenses/Inter-OFL.txt))
 - LunaLight's Auto Enhance: the styles and scene recognition are from [AdaptivePhotoNet-6M](https://github.com/phiiggfdg/adaptive-retouch-6m-onnx) by Trần Phi under the [Apache License 2.0](mainapp/src/main/assets/light/PHOTONET_LICENSE.txt), also on [Hugging Face](https://huggingface.co/Phitran21/AdaptivePhotoNet-6M-ONNX). The app has a repaired copy, made by [photonet_graph.py](tools/photonet_graph.py)
 - LunaLight's object selection: [SAM 3](https://github.com/facebookresearch/sam3) by Meta under the [SAM License](mainapp/src/main/assets/light/SAM_LICENSE.txt), run by [ONNX Runtime](https://onnxruntime.ai) (MIT). The app has only a changed copy of the image encoder's graph; the weights are downloaded from [parodiniccolo](https://huggingface.co/parodiniccolo/sam3-dual-webgpu), [onnx-community](https://huggingface.co/onnx-community/sam3-tracker-ONNX), [danilobukvic](https://huggingface.co/danilobukvic/sam3-text-onnx) and [Autognosi](https://huggingface.co/Autognosi/sam3-onnx-vulkan) on Hugging Face. The word list is from OpenAI's [CLIP](https://github.com/openai/CLIP) (MIT). How it is used follows [LightCraft](https://github.com/storytold/lightcraft)
+- LunaCamera's controls follow [Blackmagic Camera](https://www.blackmagicdesign.com/products/blackmagiccamera). It has no code or artwork from it and nothing to do with Blackmagic Design
 - Luna Auto: [AARE](https://github.com/prototux/aare) and F-Auto, GPL-3.0-or-later, so the whole app is distributed under the GPL; its other credits are in [`module/auto/README.md`](module/auto/README.md)
 - Design inspired by Apple's iPadOS

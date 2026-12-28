@@ -650,9 +650,8 @@ final class ConnectivityPanel {
                     bluetooth.cancelDiscovery();
                 } catch (SecurityException ignored) { }
             }
-            for (Map.Entry<Integer, BluetoothProfile> entry : proxies.entrySet()) {
-                bluetooth.closeProfileProxy(entry.getKey(), entry.getValue());
-            }
+            // A copy: closing one may call onServiceDisconnected right away, which removes it.
+            new HashMap<>(proxies).forEach(bluetooth::closeProfileProxy);
         }
         proxies.clear();
         discovering = false;

@@ -3,11 +3,12 @@
 // With all sliders at 0 the photo comes out unchanged.
 precision highp float;
 
-const int COUNT = 27; // Adjust.java, in its order
-const int LOCAL = 17; // the ones a mask can have come first
+const int COUNT = 29; // Adjust.java, in its order
+const int LOCAL = 17; // these add up over the masks; the colour overlay is drawn once for each
 const int EXPOSURE = 0, CONTRAST = 1, HIGHLIGHTS = 2, SHADOWS = 3, WHITES = 4, BLACKS = 5, TEMP = 6, TINT = 7,
     VIBRANCE = 8, SATURATION = 9, TEXTURE = 10, CLARITY = 11, DEHAZE = 12, VIGNETTE = 13, GRAIN = 14, SHARPEN = 15,
-    NOISE = 16, CURVE = 17, SHADOW_HUE = 22, SHADOW_TONE = 23, HIGHLIGHT_HUE = 24, HIGHLIGHT_TONE = 25, FADE = 26;
+    NOISE = 16, CURVE = 17, SHADOW_HUE = 22, SHADOW_TONE = 23, HIGHLIGHT_HUE = 24, HIGHLIGHT_TONE = 25, FADE = 26,
+    COLOR_HUE = 27, COLOR_TONE = 28;
 
 uniform sampler2D photo;
 uniform sampler2D soft;    // a small, blurred copy: how bright the surroundings are
@@ -127,6 +128,11 @@ void main() {
     l = luma(c);
     float colorful = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
     c = l + (c - l) * (1.0 + v[SATURATION]) * (1.0 + v[VIBRANCE] * (v[VIBRANCE] > 0.0 ? 1.0 - colorful : 0.7));
+    for (int i = -1; i < 4; i++) { // the overlay gives another colour, just as bright; white and black stay
+        vec3 other = tone(i < 0 ? whole[COLOR_HUE] : local[i * COUNT + COLOR_HUE]);
+        float room = min((1.0 - l) / max(other.r, max(other.g, other.b)), -l / min(other.r, min(other.g, other.b)));
+        c = mix(c, l + other * min(room, 0.7), i < 0 ? whole[COLOR_TONE] : cover[i] * local[i * COUNT + COLOR_TONE]);
+    }
     c += 0.5 * (tone(whole[SHADOW_HUE]) * whole[SHADOW_TONE] * (1.0 - smoothstep(0.0, 0.65, l))
         + tone(whole[HIGHLIGHT_HUE]) * whole[HIGHLIGHT_TONE] * smoothstep(0.35, 1.0, l));
     c = c * (1.0 - 0.3 * whole[FADE]) + 0.22 * whole[FADE];

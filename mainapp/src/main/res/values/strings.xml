@@ -30,7 +30,7 @@
     <string name="control_volume">Volume</string>
     <string name="control_brightness_permission">Allow Luna to modify system settings to change brightness</string>
     <string name="assistive_touch">AssistiveTouch</string>
-    <string name="assistive_touch_description">Provides AssistiveTouch, Dynamic Island and Standby Mode overlays when enabled in Luna Settings, and taps and swipes for LunaLink\'s remote control when you allow it.</string>
+    <string name="assistive_touch_description">Provides AssistiveTouch, Dynamic Island and Standby Mode overlays when enabled in Luna Settings, taps and swipes for LunaLink\'s remote control when you allow it, and the actions you give to buttons in LunaKeyService.</string>
     <string name="standby_mode">Standby Mode</string>
     <string name="settings_standby_enable">Show while charging in landscape</string>
     <string name="settings_standby_footer">Standby appears on the lock screen while the device is charging in landscape. It uses Luna\'s Accessibility service.</string>
@@ -264,6 +264,35 @@
     <string name="settings_link_hello">Say Hello</string>
     <string name="settings_link_hello_sent">Hello sent</string>
     <string name="settings_link_unlink">Unlink</string>
+    <string name="settings_keys">LunaKeyService</string>
+    <string name="settings_keys_footer">Give the power button, the volume buttons and any other button something else to do. What stays on Default works as before.</string>
+    <string name="settings_keys_power">Power Button</string>
+    <string name="settings_keys_power_footer">Android can\'t be kept from doing its own part too: it turns the screen off or on, and may open the camera after two presses, or the assistant or power menu when you hold the button. The camera can be turned off in Android\'s settings, under Gestures.</string>
+    <string name="settings_keys_needs_shell">Needs Shizuku</string>
+    <string name="settings_keys_volume_up">Volume Up Button</string>
+    <string name="settings_keys_volume_down">Volume Down Button</string>
+    <string name="settings_keys_volume_footer">Works while the screen is on. The volume changes a moment later if two or three presses do something. In LunaCamera the volume buttons take photos.</string>
+    <string name="settings_keys_other_footer">Works while the screen is on. If Press stays on Default, Android also does what it always does with this button.</string>
+    <string name="settings_keys_unknown">Button %1$d</string>
+    <string name="settings_keys_press">Press</string>
+    <string name="settings_keys_double">Press Twice</string>
+    <string name="settings_keys_triple">Press Three Times</string>
+    <string name="settings_keys_hold">Hold</string>
+    <string name="settings_keys_add">Add Another Button…</string>
+    <string name="settings_keys_add_footer">For a camera, assistant or headset button, or a key of a connected keyboard.</string>
+    <string name="settings_keys_waiting">Press the Button</string>
+    <string name="settings_keys_waiting_message">Luna is waiting for the button you want to use. If nothing happens, Android doesn\'t pass this button on to apps.</string>
+    <string name="settings_keys_remove">Remove This Button</string>
+    <string name="key_default">Default</string>
+    <string name="key_nothing">Do Nothing</string>
+    <string name="key_power_menu">Power Menu</string>
+    <string name="key_flashlight">Flashlight</string>
+    <string name="key_play_pause">Play or Pause</string>
+    <string name="key_next">Next Track</string>
+    <string name="key_previous">Previous Track</string>
+    <string name="key_mute">Mute</string>
+    <string name="key_open_app">Open App…</string>
+    <string name="key_app_gone">App not installed</string>
     <string name="settings_modules">Luna Modules</string>
     <string name="settings_modules_footer">LunaControlCenter and LunaDynamicIsland are still being built. The Control Center and Dynamic Island you use now are the launcher\'s own.</string>
     <string name="settings_module_ready">Ready</string>
@@ -497,6 +526,8 @@
     <string name="light_highlight_hue">Highlight Hue</string>
     <string name="light_highlight_tone">Highlight Tone</string>
     <string name="light_fade">Fade</string>
+    <string name="light_color_hue">Overlay Hue</string>
+    <string name="light_color_tone">Overlay</string>
     <string-array name="light_styles">
         <item>Natural</item>
         <item>Vivid</item>
@@ -507,7 +538,18 @@
     </string-array>
     <string name="light_enhancing">Enhancing…</string>
     <string name="light_enhance_failed">Couldn\'t apply this style</string>
-    <string name="light_enhance_note">Corrects light and color, then adds the style. You can change every slider afterwards.</string>
+    <string name="light_enhance_note">Say what you want, or pick a style, which corrects light and color first. You can change every slider afterwards; parts you name are under Masking.</string>
+    <string name="light_wish">Say what to change…</string>
+    <string name="light_wish_title">What should change?</string>
+    <string name="light_wish_text">In English, for the whole photo or a part of it:\n“warmer and softer”\n“make the sky more dramatic”\n“red car darker, everything else gray”</string>
+    <string name="light_wish_hint">make the sky more blue</string>
+    <string name="light_wish_do">Change</string>
+    <string name="light_wish_unclear">How should it look?</string>
+    <string name="light_wish_open">How should “%1$s” look?</string>
+    <string name="light_wish_unknown">LunaLight doesn\'t know “%1$s”</string>
+    <string name="light_wish_words">Use words for light, color or mood: brighter, softer, clearer, bluer, golden, stormy, dreamy, sunset, night… LunaLight changes light and color; it can\'t add, remove or blur things.</string>
+    <string name="light_wish_photo">Photo</string>
+    <string name="light_around">All but %1$s</string>
     <string name="light_before">Before</string>
     <string name="light_revert">Revert to Opened</string>
     <string-array name="light_presets">
@@ -571,4 +613,124 @@
     <string name="light_sam_error_text">It couldn\'t work on this photo, most likely for lack of memory. Close other apps and try again.</string>
     <string name="light_sam_delete">Delete SAM 3 from this device</string>
     <string name="light_sam_delete_text">Frees its storage and forgets your Hugging Face token. The masks you made stay; making new ones downloads it again.</string>
+
+    <!-- LunaCamera -->
+    <string name="camera_app">LunaCamera</string>
+    <string name="camera_none">This device has no camera that LunaCamera can use.</string>
+    <string name="camera_permission">LunaCamera needs the camera, and the microphone for sound in videos.</string>
+    <string name="camera_allow">Allow</string>
+    <string name="camera_lens">LENS</string>
+    <string name="camera_fps">FPS</string>
+    <string name="camera_shutter">SHUTTER</string>
+    <string name="camera_iris">IRIS</string>
+    <string name="camera_iso">ISO</string>
+    <string name="camera_white">WB</string>
+    <string name="camera_tint">TINT</string>
+    <string name="camera_focus">FOCUS</string>
+    <string name="camera_automatic">%1$s A</string>
+    <string name="camera_auto">Auto</string>
+    <string name="camera_manual">Manual</string>
+    <string name="camera_lock">Lock</string>
+    <string name="camera_front">Front</string>
+    <string name="camera_back">Back</string>
+    <string name="camera_only_auto">This camera only sets it by itself.</string>
+    <string name="camera_not_now">Stop recording to change this.</string>
+    <string name="camera_locked">Focus and exposure locked. Tap the picture to release.</string>
+    <string-array name="camera_whites">
+        <item>Lamp</item>
+        <item>Fluorescent</item>
+        <item>Daylight</item>
+        <item>Cloudy</item>
+        <item>Shade</item>
+    </string-array>
+    <string name="camera_zebra">Zebra</string>
+    <string name="camera_peaking">Focus Assist</string>
+    <string name="camera_false_color">False Color</string>
+    <string name="camera_guides">Guides</string>
+    <string name="camera_grid">Grid</string>
+    <string name="camera_lut">LUT</string>
+    <string name="camera_light">Light</string>
+    <string name="camera_flash_off">Flash Off</string>
+    <string name="camera_flash_on">Flash On</string>
+    <string name="camera_flash_auto">Flash Auto</string>
+    <string name="camera_meters">Histogram and sound level</string>
+    <string name="camera_photo">Photo</string>
+    <string name="camera_video">Video</string>
+    <string name="camera_photo_now">Photo</string>
+    <string name="camera_take">Take photo</string>
+    <string name="camera_record">Record</string>
+    <string name="camera_stop">Stop recording</string>
+    <string name="camera_last">Last photo or video</string>
+    <string name="camera_settings">Settings</string>
+    <string name="camera_no_gallery">No app can open this. It is in DCIM/LunaCamera.</string>
+    <string name="camera_minutes">%1$d min left</string>
+    <plurals name="camera_dropped">
+        <item quantity="one">%1$d frame\ndropped</item>
+        <item quantity="other">%1$d frames\ndropped</item>
+    </plurals>
+    <string name="camera_films">Video</string>
+    <string name="camera_photos">Photos</string>
+    <string name="camera_monitor">Viewfinder</string>
+    <string name="camera_resolution">Resolution</string>
+    <string name="camera_rate">Frames per second</string>
+    <string name="camera_codec">Codec</string>
+    <string name="camera_quality">Quality</string>
+    <string-array name="camera_qualities">
+        <item>Low</item>
+        <item>Medium</item>
+        <item>High</item>
+        <item>Max</item>
+    </string-array>
+    <string name="camera_sound">Sound</string>
+    <string name="camera_off">Off</string>
+    <string name="camera_on">On</string>
+    <string name="camera_stabilization">Stabilization</string>
+    <string-array name="camera_steady">
+        <item>Off</item>
+        <item>Standard</item>
+        <item>Optical only</item>
+    </string-array>
+    <string name="camera_shutter_as">Show the shutter as</string>
+    <string-array name="camera_shutters">
+        <item>Angle (180°)</item>
+        <item>Speed (1/50)</item>
+    </string-array>
+    <string name="camera_format">Format</string>
+    <string name="camera_zebra_from">Zebra from</string>
+    <string name="camera_peaking_color">Focus Assist color</string>
+    <string-array name="camera_colors">
+        <item>Red</item>
+        <item>Green</item>
+        <item>Blue</item>
+        <item>White</item>
+        <item>Yellow</item>
+    </string-array>
+    <string name="camera_guide">Frame guide</string>
+    <string-array name="camera_grids">
+        <item>Off</item>
+        <item>Thirds</item>
+        <item>Crosshair</item>
+    </string-array>
+    <string name="camera_safe_area">Safe area</string>
+    <string name="camera_look">Look</string>
+    <string-array name="camera_luts">
+        <item>Teal &amp; Orange</item>
+        <item>Faded Film</item>
+        <item>Black &amp; White</item>
+        <item>Vivid</item>
+        <item>Day for Night</item>
+    </string-array>
+    <string name="camera_lut_import">Import .cube…</string>
+    <string name="camera_lut_save">In photos and videos</string>
+    <string name="camera_lut_show">Only show it</string>
+    <string name="camera_lut_bake">Save it</string>
+    <string name="camera_error_open">The camera can\'t be opened</string>
+    <string name="camera_error_taken">Another app is using the camera</string>
+    <string name="camera_error_setup">This camera can\'t do these settings. Try a lower resolution or frame rate.</string>
+    <string name="camera_error_photo">Couldn\'t take the photo</string>
+    <string name="camera_error_film">Recording stopped: the camera or its encoder had a problem</string>
+    <string name="camera_error_short">The recording was too short to save</string>
+    <string name="camera_error_space">Not enough storage left</string>
+    <string name="camera_error_save">Couldn\'t save the photo</string>
+    <string name="camera_error_lut">This isn\'t a 3D LUT that LunaCamera can read (.cube, up to 65 points)</string>
 </resources>

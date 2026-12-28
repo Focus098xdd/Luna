@@ -1353,9 +1353,10 @@ public final class ControlCenterController implements ControlCenterLayout.Listen
         boolean target = !(pendingAirplane != null ? pendingAirplane : isAirplaneModeOn());
         pendingAirplane = target;
         refreshAirplaneMode();
-        String state = target ? "true" : "false";
-        RootShell.run("settings put global airplane_mode_on " + (target ? "1" : "0")
-                + "; am broadcast -a android.intent.action.AIRPLANE_MODE --ez state " + state,
+        // The first is for Android 11 and later. Only root may send the broadcast, Shizuku's shell may not.
+        RootShell.run("cmd connectivity airplane-mode " + (target ? "enable" : "disable")
+                + " || { settings put global airplane_mode_on " + (target ? "1" : "0")
+                + "; am broadcast -a android.intent.action.AIRPLANE_MODE --ez state " + target + "; }",
                 (success, output) -> {
                     if (!success) {
                         pendingAirplane = null;

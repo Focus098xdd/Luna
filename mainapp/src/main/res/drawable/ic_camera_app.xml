@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- LunaCamera app icon: a lens with a moon in it, and the red light of a film camera. Luna's icon mask rounds the square. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:fillColor="#FF17181C" android:pathData="M0,0h108v108h-108z" />
+    <path android:fillColor="#FF2B2D34" android:pathData="M54,25a29,29 0 1,1 0,58a29,29 0 1,1 0,-58z" />
+    <path android:strokeColor="#FFD9DCE3" android:strokeWidth="4" android:pathData="M54,25a29,29 0 1,1 0,58a29,29 0 1,1 0,-58z" />
+    <path android:fillColor="#FF0B1B33" android:pathData="M54,34a20,20 0 1,1 0,40a20,20 0 1,1 0,-40z" />
+    <path android:fillColor="#FF9CC9FF" android:pathData="M60,41a14.500,14.500 0 1,0 7,19a12,12 0 0,1 -7,-19z" />
+    <path android:fillColor="#FFE5342B" android:pathData="M82,22a4.500,4.500 0 1,1 0,9a4.500,4.500 0 1,1 0,-9z" />
+</vector>

@@ -79,8 +79,12 @@ final class AdjustSlider extends LinearLayout {
     }
 
     private void show(float value) {
-        String text = step < 1 ? String.format(Locale.getDefault(), "%.2f", Math.abs(value)) : String.valueOf(Math.round(Math.abs(value)));
-        number.setText(value == 0 ? text : (value > 0 ? "+ " : "− ") + text);
+        number.setText(text(value, step < 1));
+    }
+
+    static String text(float value, boolean decimals) {
+        String text = decimals ? String.format(Locale.getDefault(), "%.2f", Math.abs(value)) : String.valueOf(Math.round(Math.abs(value)));
+        return value == 0 ? text : (value > 0 ? "+ " : "− ") + text;
     }
 
     @SuppressLint("AppCompatCustomView") // drawn here, nothing for AppCompat to tint

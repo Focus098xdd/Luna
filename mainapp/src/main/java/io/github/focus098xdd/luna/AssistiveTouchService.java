@@ -1,8 +1,10 @@
 package io.github.focus098xdd.luna;
 
 import android.accessibilityservice.AccessibilityService;
+import android.accessibilityservice.AccessibilityServiceInfo;
 import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
+import android.app.KeyguardManager;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
@@ -21,6 +23,7 @@ import android.provider.Settings;
 import android.util.TypedValue;
 import android.view.ContextThemeWrapper;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.LayoutInflater;
 import android.view.MotionEvent;
 import android.view.View;
@@ -36,18 +39,30 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import com.example.luna.feature.key.KeyHost;
+import com.example.luna.feature.key.LunaKeyService;
 import com.example.luna.feature.link.LunaLink;
 
+import io.github.focus098xdd.luna.apps.LauncherApp;
+import io.github.focus098xdd.luna.apps.LauncherAppRepository;
+import io.github.focus098xdd.luna.camera.CameraActivity;
 import io.github.focus098xdd.luna.controlcenter.ControlCenterController;
 import io.github.focus098xdd.luna.controlcenter.ControlCenterLayout;
+import io.github.focus098xdd.luna.keys.KeyAction;
 import io.github.focus098xdd.luna.link.RemoteTouch;
 import io.github.focus098xdd.luna.overlay.AssistiveTouchButton;
 import io.github.focus098xdd.luna.overlay.DynamicIsland;
 import io.github.focus098xdd.luna.overlay.StandbyMode;
+import io.github.focus098xdd.luna.system.Flashlight;
 import io.github.focus098xdd.luna.system.RootShell;
 import io.github.focus098xdd.luna.system.ShizukuShell;
 import io.github.focus098xdd.luna.ui.DesignScale;
 import io.github.focus098xdd.luna.ui.LunaTheme;
+
+import java.io.Closeable;
+import java.util.function.Consumer;
+
+import rikka.shizuku.Shizuku;
 
 /**
  * iOS-style AssistiveTouch over every app, as an accessibility service.
@@ -65,6 +80,8 @@ import io.github.focus098xdd.luna.ui.LunaTheme;
  * switched separately in Luna Settings ({@link #setButtonOn}, {@link DynamicIsland#setEnabled});
  * the service runs while either is on ({@link #sync}) and follows those preferences live. Luna turns the service on through root when it can
  * ({@link #enable}); otherwise the user turns it on in Accessibility settings.
+ *
+ * <p>{@link LunaKeyService} lives here too: it gets the device's buttons and says what to do for them ({@link KeyAction}).
  */
 public class AssistiveTouchService extends AccessibilityService {
     private static final float BUTTON_DP = 60f;
@@ -109,6 +126,8 @@ public class AssistiveTouchService extends AccessibilityService {
     private ControlCenterLayout controlCenterRoot;
     private ControlCenterController controlCenter;
     private long controlCenterOpenedAt;
+    /** Shizuku started after Luna: the power button can be read from now on. */
+    private final Shizuku.OnBinderReceivedListener shizukuListener = LunaKeyService::refresh;
 
     // ---- Turning the service on and off (called from Luna's home screen) ----
 
@@ -129,8 +148,13 @@ public class AssistiveTouchService extends AccessibilityService {
         return false;
     }
 
-    /** Adds the service to the enabled list through root, or opens Accessibility settings. */
+    /** Adds the service to the enabled list as root or through Shizuku (it asks first), or opens Accessibility settings. */
     static void enable(Context context) {
+        if (RootShell.isSuInstalled()) addToEnabled(context);
+        else ShizukuShell.requestPermission(granted -> addToEnabled(context));
+    }
+
+    private static void addToEnabled(Context context) {
         String current = Settings.Secure.getString(context.getContentResolver(),
                 Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
         String self = component(context).flattenToString();
@@ -163,10 +187,10 @@ public class AssistiveTouchService extends AccessibilityService {
         sync(context);
     }
 
-    /** Runs the service while AssistiveTouch, Dynamic Island, Standby mode or LunaLink's remote control is on. */
+    /** Runs the service while AssistiveTouch, Dynamic Island, Standby mode, LunaKeyService or LunaLink's remote control is on. */
     public static void sync(Context context) {
         boolean wanted = isButtonPref(context) || DynamicIsland.isEnabled(context)
-                || StandbyMode.isEnabled(context)
+                || StandbyMode.isEnabled(context) || LunaKeyService.isOn(context)
                 || LunaLink.isOn(context) && LunaLink.sharesScreen(context);
         boolean enabled = isEnabled(context);
         if (wanted && !enabled) {
@@ -214,19 +238,28 @@ public class AssistiveTouchService extends AccessibilityService {
         island.applyPrefs();
         standby = new StandbyMode(this, windowManager);
         standby.start();
+        LunaKeyService.start(this, keyHost);
+        Shizuku.addBinderReceivedListener(shizukuListener);
     }
 
     /** Another app or the home screen came to front: close the control center. */
     @Override public void onAccessibilityEvent(AccessibilityEvent event) {
         if (standby != null) standby.onWindowChanged();
-        if (controlCenter == null || event.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return;
-        if (SystemClock.uptimeMillis() - controlCenterOpenedAt < CONTROL_CENTER_SETTLE_MS) return;
+        if (event.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return;
         CharSequence pkg = event.getPackageName();
         CharSequence cls = event.getClassName();
         if (pkg == null || SYSTEM_UI.contentEquals(pkg)) return; // volume panel, shade, ...
         // Luna's own overlays and toasts aren't app switches; its activities are.
         if (getPackageName().contentEquals(pkg) && (cls == null || !cls.toString().endsWith("Activity"))) return;
-        controlCenter.close();
+        // LunaCamera takes photos with the volume buttons.
+        LunaKeyService.setPaused(cls != null && CameraActivity.class.getName().contentEquals(cls));
+        if (controlCenter != null
+                && SystemClock.uptimeMillis() - controlCenterOpenedAt >= CONTROL_CENTER_SETTLE_MS) controlCenter.close();
+    }
+
+    /** A button of the device, before anyone else gets it; only while LunaKeyService asks for them. */
+    @Override protected boolean onKeyEvent(KeyEvent event) {
+        return LunaKeyService.onKey(event);
     }
 
     /** Required by AccessibilityService; there is no feedback to interrupt. */
@@ -260,7 +293,9 @@ public class AssistiveTouchService extends AccessibilityService {
         if (instance == this) {
             instance = null;
             LunaLink.input = null;
+            LunaKeyService.stop();
         }
+        Shizuku.removeBinderReceivedListener(shizukuListener);
         super.onDestroy();
     }
 
@@ -691,8 +726,8 @@ public class AssistiveTouchService extends AccessibilityService {
 
     /** Hides the button so it isn't in the screenshot, like iOS. */
     private void takeScreenshot() {
-        if (button == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return;
-        button.setVisibility(View.INVISIBLE);
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return;
+        if (button != null) button.setVisibility(View.INVISIBLE);
         if (island != null) island.setHidden(true);
         handler.postDelayed(() -> {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT);
@@ -701,6 +736,73 @@ public class AssistiveTouchService extends AccessibilityService {
             if (button != null) button.setVisibility(View.VISIBLE);
             if (island != null) island.setHidden(false);
         }, 1500);
+    }
+
+    // ---- LunaKeyService ----
+
+    private final KeyHost keyHost = new KeyHost() {
+        @Override public void filterKeys(boolean on) {
+            AccessibilityServiceInfo info = getServiceInfo();
+            if (info == null) return;
+            if (on) info.flags |= AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS;
+            else info.flags &= ~AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS;
+            setServiceInfo(info);
+        }
+
+        @Override public Closeable stream(String command, Consumer<String> line, Runnable ended) {
+            return RootShell.stream(command, line, ended);
+        }
+
+        @Override public void perform(String saved) {
+            KeyAction action = KeyAction.of(saved);
+            if (action != null) {
+                AssistiveTouchService.this.perform(action);
+                return;
+            }
+            LauncherApp app = KeyAction.app(AssistiveTouchService.this, saved);
+            if (app != null) new LauncherAppRepository(AssistiveTouchService.this).launch(AssistiveTouchService.this, app);
+        }
+    };
+
+    /** Does what a button is bound to. */
+    private void perform(KeyAction action) {
+        switch (action) {
+            case HOME: performGlobalAction(GLOBAL_ACTION_HOME); break;
+            case BACK: performGlobalAction(GLOBAL_ACTION_BACK); break;
+            case RECENTS: performGlobalAction(GLOBAL_ACTION_RECENTS); break;
+            case NOTIFICATIONS: togglePanel(true); break;
+            case CONTROL_CENTER: togglePanel(false); break;
+            case SCREENSHOT: takeScreenshot(); break;
+            case LOCK_SCREEN: lockScreen(); break;
+            case POWER_MENU: performGlobalAction(GLOBAL_ACTION_POWER_DIALOG); break;
+            case FLASHLIGHT: Flashlight.toggle(this); break;
+            case PLAY_PAUSE: sendMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE); break;
+            case NEXT_TRACK: sendMediaKey(KeyEvent.KEYCODE_MEDIA_NEXT); break;
+            case PREVIOUS_TRACK: sendMediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS); break;
+            case VOLUME_UP: adjustVolume(AudioManager.ADJUST_RAISE); break;
+            case VOLUME_DOWN: adjustVolume(AudioManager.ADJUST_LOWER); break;
+            case MUTE: adjustVolume(AudioManager.ADJUST_TOGGLE_MUTE); break;
+            case NOTHING: break;
+        }
+    }
+
+    /** Opens or closes Luna's panel; on a locked device Android's own, which knows what may be seen there. */
+    private void togglePanel(boolean notifications) {
+        if (controlCenter != null) {
+            controlCenter.close();
+        } else if (getSystemService(KeyguardManager.class).isDeviceLocked()
+                || !notifications && !ControlCenterController.isAvailable()) {
+            performGlobalAction(notifications ? GLOBAL_ACTION_NOTIFICATIONS : GLOBAL_ACTION_QUICK_SETTINGS);
+        } else {
+            openControlCenter(notifications);
+        }
+    }
+
+    /** Presses a media key for whatever plays. */
+    private void sendMediaKey(int code) {
+        AudioManager audio = getSystemService(AudioManager.class);
+        audio.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, code));
+        audio.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, code));
     }
 
     // ---- Helpers ----

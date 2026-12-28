@@ -164,6 +164,109 @@ public class LightTest {
         assertEquals(-25, value(styled, Adjust.VIGNETTE), 0);
     }
 
+    /** Each part with its sliders, such as "sky: EXPOSURE -0.6 | photo: TEMP 35"; "!" for everything but the part. */
+    private static String wish(String text) {
+        StringBuilder result = new StringBuilder();
+        for (Prompt.Step step : Prompt.read(text).steps) {
+            if (result.length() > 0) result.append(" | ");
+            result.append(step.around ? "!" : "").append(step.part == null ? "photo" : step.part).append(':');
+            for (Adjust adjust : Adjust.values()) {
+                float value = value(step.change, adjust);
+                if (value != 0) result.append(' ').append(adjust).append(' ').append(Math.round(value * 100) / 100.0);
+            }
+        }
+        return result.toString();
+    }
+
+    /** Only which parts a wish is for. */
+    private static String parts(String text) {
+        return wish(text).replaceAll(":[^|]*(\\| |$)", ",").replaceAll(",$", "");
+    }
+
+    @Test public void wishesBecomeSliders() {
+        assertEquals("sky: EXPOSURE -0.6", wish("make the sky darker"));
+        assertEquals("sky: EXPOSURE -0.6", wish("The sky is too bright!"));
+        assertEquals("sky: EXPOSURE -0.3", wish("darken the sky a bit"));
+        assertEquals("photo: TEMP 56.0 TINT 6.4", wish("Make it much warmer please"));
+        assertEquals("photo: CONTRAST -30.0", wish("less contrast"));
+        assertEquals("sky: CONTRAST 30.0", wish("give the sky more contrast"));
+        assertEquals("photo: CONTRAST 20.0", wish("contrast +20"));
+        assertEquals("photo: EXPOSURE -1.0", wish("lower the exposure by 1"));
+        assertEquals("photo: EXPOSURE -0.4", wish("decrease brightness by 20%"));
+        assertEquals("photo: TEMP 35.0 TINT 4.0", wish("make the light warmer"));
+        assertEquals("photo: VIBRANCE 40.0 SATURATION 15.0", wish("more color"));
+        assertEquals("photo: CONTRAST 10.0 SATURATION -100.0", wish("black and white"));
+        assertEquals("photo: SHADOWS -40.0", wish("darker shadows"));
+        assertEquals("photo: SHADOWS 40.0", wish("lift the dark areas"));
+        assertEquals("photo: HIGHLIGHTS -40.0", wish("recover the highlights"));
+        assertEquals("photo: SHADOW_HUE 212.0 SHADOW_TONE 30.0", wish("make the shadows blue"));
+        assertEquals("photo: VIGNETTE -35.0", wish("add a vignette"));
+        assertEquals("a typo", wish("make the sky dramatic"), wish("make the sky more dramtic"));
+        assertEquals("a typo in one half", wish("warmer and softer"), wish("warmer and softr"));
+        for (String typo : new String[] { "brigter", "brighetr", "brightr" }) assertEquals(typo, wish("brighter sky"), wish("make the sky " + typo));
+        assertEquals("two typos", wish("make it dramatic and softer"), wish("Make it look Dramtic and softr"));
+        assertEquals(wish("make the sky more blue"), wish("Bluer sky"));
+        assertEquals("photo: CONTRAST 18.0 CLARITY 15.0 DEHAZE 80.0", wish("remove the haze"));
+        assertTrue(Prompt.read("make it look better").auto);
+        assertTrue(Prompt.read("enhance this photo").auto);
+        assertFalse(Prompt.read("enhance the contrast").auto);
+        assertFalse(Prompt.read("make the sky better").auto);
+    }
+
+    @Test public void wishesNameParts() {
+        assertEquals("sky", parts("make sky look more dramatic"));
+        assertEquals("photo", parts("make the whole picture moody"));
+        assertEquals("red car", parts("make the red car brighter"));
+        assertEquals("car", parts("make the car red"));
+        assertEquals("woman in the red dress", parts("brighten the woman in the red dress"));
+        assertEquals("night sky", parts("make the night sky brighter"));
+        assertEquals("sunset", parts("make the sunset more orange"));
+        assertEquals("sky", parts("make the sky look like a sunset"));
+        assertEquals("sky,trees", parts("make the sky more blue and the trees greener"));
+        assertEquals("sky,sea", parts("make the sky and the sea darker"));
+        assertEquals("sky", parts("make the sky blue, darker and more dramatic"));
+        assertEquals("sky,photo", parts("make the sky pink and the whole photo warmer"));
+        assertEquals("red car,!red car", parts("red car darker, everything else gray"));
+        assertEquals("!person", parts("make the background darker"));
+        assertEquals("!car", parts("everything except the car black and white"));
+        assertEquals("person", parts("make me brighter"));
+        assertEquals("dress", parts("make her dress red"));
+        assertEquals("lights", parts("make the lights brighter"));
+        assertEquals("reds", parts("make the reds more vivid"));
+    }
+
+    @Test public void unknownWishesChangeNothing() {
+        for (String text : new String[] { "make the sky look more xxxx", "make it xxxx" }) {
+            assertEquals(text, "", wish(text));
+            assertEquals(text, "xxxx", Prompt.read(text).unknown);
+        }
+        assertEquals("sky xxxx", Prompt.read("make the sky xxxx").open);
+        assertEquals("not blue", "", wish("blur the background"));
+        assertEquals("not good", "", wish("make the food look scrumptious"));
+        assertEquals("clouds", Prompt.read("add clouds to the sky").open);
+        assertEquals("not burning", "building", Prompt.read("make it warmer and the building").open);
+        assertEquals("not peach", "beach", Prompt.read("sky darker and beach").open);
+        assertEquals("the rest is said too", "xxxx", Prompt.read("make it warmer and look xxxx").unknown);
+        assertEquals("", wish("remove the car"));
+        assertEquals("", wish("ทำให้ท้องฟ้าสวยขึ้น"));
+        assertEquals("", wish("..., and & 12"));
+    }
+
+    @Test public void wishesAddUp() {
+        float[] values = new float[Adjust.COUNT];
+        for (int i = 0; i < 9; i++) Prompt.read("make the sky more pink").steps.get(0).addTo(values);
+        assertEquals("it ends where the slider ends", 100, value(values, Adjust.COLOR_TONE), 0);
+        Prompt.read("make the sky more blue").steps.get(0).addTo(values);
+        assertEquals("another colour starts over", 42, value(values, Adjust.COLOR_TONE), 0);
+        assertEquals(212, value(values, Adjust.COLOR_HUE), 0);
+        Prompt.read("sky less pink").steps.get(0).addTo(values);
+        assertEquals("there is no pink overlay to take away", 42, value(values, Adjust.COLOR_TONE), 0);
+        Prompt.read("make the sky less blue").steps.get(0).addTo(values);
+        assertEquals(0, value(values, Adjust.COLOR_TONE), 0);
+        Prompt.read("make the sky vintage").steps.get(0).addTo(values);
+        assertEquals("a mask has no grain", 0, value(values, Adjust.GRAIN), 0);
+    }
+
     /** Edits from before the curve have fewer values. */
     @Test public void olderEditsStillOpen() throws Exception {
         Edit old = Edit.fromJson("{\"values\":[0.5,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16],\"turns\":0,\"flip\":false,"
@@ -187,6 +290,24 @@ public class LightTest {
         assertTrue((mask[row + edge + 2] & 0xFF) < 100);
         assertEquals(255, mask[row + 100] & 0xFF);
         assertEquals(0, mask[row + 900] & 0xFF);
+    }
+
+    /** A dark roof before a bright sky: the mask that stops 12 pixels short reaches it, and goes no further. */
+    @Test public void skyReachesWhatStandsBeforeIt() {
+        int side = MaskMath.FINE;
+        int[] photo = new int[side * side];
+        byte[] mask = new byte[side * side];
+        for (int i = 0; i < photo.length; i++) {
+            photo[i] = i / side < 500 ? 0xFF80A8E0 : 0xFF403830;
+            if (i / side > 5 && i / side < 488) mask[i] = (byte) 255;
+        }
+        byte[] reached = MaskMath.reach(mask, photo);
+        assertTrue((reached[497 * side + 300] & 0xFF) > 240);
+        assertTrue((reached[503 * side + 300] & 0xFF) < 10);
+        assertEquals(255, reached[100 * side + 300] & 0xFF);
+        assertEquals("up to the photo's edge", 255, reached[300] & 0xFF);
+        Arrays.fill(photo, 0xFF80A8E0);
+        assertEquals("nothing to go by", 0, MaskMath.reach(mask, photo)[495 * side + 300] & 0xFF);
     }
 
     @Test public void foundMasksAreJoined() {
