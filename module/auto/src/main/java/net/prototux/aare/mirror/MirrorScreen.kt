@@ -59,7 +59,7 @@ internal fun MirrorScreen(runtime: CarRuntime, driving: Boolean, modifier: Modif
     val context = LocalContext.current
     val guidance by CarNotificationListener.guidance.collectAsState()
     val foreground by MirrorTouchService.foregroundApp.collectAsState()
-    val navApps = KNOWN_NAVIGATION + listOfNotNull(guidance?.packageName) + runtime.navigationPackages()
+    val navApps = KNOWN_NAVIGATION + listOfNotNull(guidance?.packageName)
     // Driving: only when the app in front is known to be a navigation app. An unknown one (no
     // accessibility service) could be anything, a video included, even while a route is guiding.
     val locked = rememberKeyguardLocked()
@@ -124,10 +124,9 @@ internal fun MirrorScreen(runtime: CarRuntime, driving: Boolean, modifier: Modif
         when {
             locked -> Placeholder(stringResource(R.string.mirror_locked_placeholder),
                 loading = false, icon = Icons.Rounded.Lock)
-            !allowed -> Placeholder(
+            !allowed -> PausedWhileDriving(runtime,
                 if (MirrorTouchService.instance == null) stringResource(R.string.mirror_driving_no_accessibility)
-                else stringResource(R.string.mirror_driving_nav_only),
-                loading = false, icon = Icons.Rounded.PauseCircle)
+                else stringResource(R.string.mirror_driving_nav_only))
             !sharing || !mirroring -> Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(24.dp),
                 Arrangement.spacedBy(16.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
                 Icon(Icons.Rounded.PhoneAndroid, null, Modifier.size(56.dp))
@@ -141,6 +140,17 @@ internal fun MirrorScreen(runtime: CarRuntime, driving: Boolean, modifier: Modif
             MirrorTouchService.instance == null && !runtime.onPhone -> Text(stringResource(R.string.mirror_need_accessibility),
                 Modifier.align(Alignment.BottomCenter).background(Color.Black.copy(alpha = 0.7f)).padding(12.dp), color = Color.White, style = MaterialTheme.typography.bodySmall)
         }
+    }
+}
+
+/** Says why the picture is paused, with a button for a passenger to go on: it holds until the car disconnects. */
+@Composable
+internal fun PausedWhileDriving(runtime: CarRuntime, why: String) {
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(24.dp),
+        Arrangement.spacedBy(16.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+        Icon(Icons.Rounded.PauseCircle, null, Modifier.size(56.dp), tint = MaterialTheme.colorScheme.primary)
+        Text(why, textAlign = TextAlign.Center, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Button({ runtime.passengerWatches = true }) { Text(stringResource(R.string.passenger_watches)) }
     }
 }
 

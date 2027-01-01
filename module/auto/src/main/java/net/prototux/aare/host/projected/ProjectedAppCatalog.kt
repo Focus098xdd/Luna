@@ -38,6 +38,8 @@ object ProjectedAppCatalog {
         ComponentName("com.fauto1.android.apps.maps", SERVICE),
     )
 
+    val packages: Set<String> get() = KNOWN.mapTo(HashSet()) { it.packageName }
+
     /** The projection service component for a known, patched package, if AARE knows one. */
     fun component(packageName: String): ComponentName? = KNOWN.firstOrNull { it.packageName == packageName }
 

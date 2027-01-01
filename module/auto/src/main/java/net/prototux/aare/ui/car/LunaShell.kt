@@ -64,6 +64,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.painter.Painter
@@ -86,6 +87,7 @@ import kotlinx.coroutines.withContext
 import net.prototux.aare.R
 import net.prototux.aare.car.CarData
 import net.prototux.aare.car.CarLight
+import net.prototux.aare.host.CarRuntime
 import net.prototux.aare.host.templates.CarFormat
 import net.prototux.aare.ui.theme.LocalCarDimens
 import net.prototux.aare.ui.theme.SourceSans
@@ -240,6 +242,10 @@ private fun LunaNavigateBox(state: CarUiState, actions: CarActions, c: LunaColor
     val box = modifier.shadow(u * 8, shape).clip(shape).background(c.float).carFocusHighlight(shape).clickable(onClick = open)
     if (step != null) {
         Column(box.width((u * 480).coerceAtLeast(220.dp)).padding(u * 28)) {
+            state.tripArrow?.let {
+                Image(it, null, Modifier.size((u * 110).coerceAtLeast(56.dp)), colorFilter = ColorFilter.tint(c.ink))
+                Spacer(Modifier.height(u * 12))
+            }
             trip.stepTravelEstimates.firstOrNull()?.remainingDistance?.let {
                 Text(CarFormat.distance(it.displayDistance, it.displayUnit), style = lunaText(52, u, c.ink, FontWeight.SemiBold))
             }
@@ -444,14 +450,14 @@ private fun RowScope.LunaButton(icon: ImageVector, label: String, tint: Color, u
 
 // ---------------------------------------------------------------- dock and app menu
 
-/** Settings, Luna's two own apps (the map and LunaCast), all apps, and voice. */
+/** Settings, Luna's two own apps (LunaMaps and LunaCast), all apps, and voice. */
 @Composable
 private fun LunaDock(state: CarUiState, actions: CarActions, u: Dp) {
     Box(Modifier.fillMaxWidth().height((u * 124).coerceAtLeast(60.dp)).background(Brush.verticalGradient(listOf(Color(0xFF1C1C1C), Dock)))) {
         val cell = (u * 124).coerceAtLeast(60.dp)
         val settings = state.apps.firstOrNull { it.kind == CarAppKind.SETTINGS }
         val (driverEnd, otherEnd) = if (state.driverOnRight) Alignment.CenterEnd to Alignment.CenterStart else Alignment.CenterStart to Alignment.CenterEnd
-        val apps = listOf(CarAppKind.OFFLINE_MAP, CarAppKind.PHONE_SCREEN).mapNotNull { kind -> state.apps.firstOrNull { it.kind == kind } }
+        val apps = listOf(CarRuntime.LUNA_MAPS_ID, CarRuntime.PHONE_SCREEN_ID).mapNotNull(state::app)
         LunaDockButton(painterResource(R.drawable.ic_luna_car), stringResource(R.string.setup_app_entry_settings), u, Modifier.align(driverEnd).width(cell)) {
             if (settings == null || state.screen == CarScreen.App(settings.id)) actions.goHome() else actions.openApp(settings)
         }

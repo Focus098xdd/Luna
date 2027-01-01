@@ -55,25 +55,31 @@ final class Develop {
     private float photoHeight = 1;
 
     Develop(Context context) throws IOException {
-        program = GLES30.glCreateProgram();
-        GLES30.glAttachShader(program, compile(context, GLES30.GL_VERTEX_SHADER, "light/develop.vert"));
-        GLES30.glAttachShader(program, compile(context, GLES30.GL_FRAGMENT_SHADER, "light/develop.frag"));
-        GLES30.glLinkProgram(program);
-        int[] ok = new int[1];
-        GLES30.glGetProgramiv(program, GLES30.GL_LINK_STATUS, ok, 0);
-        if (ok[0] == 0) throw new IOException("Shader: " + GLES30.glGetProgramInfoLog(program));
+        program = link(context, "light/develop.frag", "");
         GLES30.glGenTextures(3, textures, 0);
         setMasks(null);
     }
 
-    private static int compile(Context context, int type, String asset) throws IOException {
+    /** @param defines lines to put after the fragment shader's first, its version */
+    static int link(Context context, String fragments, String defines) throws IOException {
+        int program = GLES30.glCreateProgram();
+        GLES30.glAttachShader(program, compile(context, GLES30.GL_VERTEX_SHADER, "light/develop.vert", ""));
+        GLES30.glAttachShader(program, compile(context, GLES30.GL_FRAGMENT_SHADER, fragments, defines));
+        GLES30.glLinkProgram(program);
+        int[] ok = new int[1];
+        GLES30.glGetProgramiv(program, GLES30.GL_LINK_STATUS, ok, 0);
+        if (ok[0] == 0) throw new IOException(fragments + ": " + GLES30.glGetProgramInfoLog(program));
+        return program;
+    }
+
+    private static int compile(Context context, int type, String asset, String defines) throws IOException {
         ByteArrayOutputStream source = new ByteArrayOutputStream();
         try (InputStream in = context.getAssets().open(asset)) {
             byte[] buffer = new byte[8192];
             for (int count; (count = in.read(buffer)) > 0; ) source.write(buffer, 0, count);
         }
         int shader = GLES30.glCreateShader(type);
-        GLES30.glShaderSource(shader, new String(source.toByteArray(), StandardCharsets.UTF_8));
+        GLES30.glShaderSource(shader, new String(source.toByteArray(), StandardCharsets.UTF_8).replaceFirst("\n", "\n" + defines));
         GLES30.glCompileShader(shader);
         int[] ok = new int[1];
         GLES30.glGetShaderiv(shader, GLES30.GL_COMPILE_STATUS, ok, 0);

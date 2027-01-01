@@ -5,6 +5,7 @@ import android.graphics.Rect;
 import android.hardware.display.DisplayManager;
 import android.hardware.display.VirtualDisplay;
 import android.location.Location;
+import android.os.Build;
 import android.view.Gravity;
 import android.widget.FrameLayout;
 import android.widget.TextView;
@@ -37,6 +38,7 @@ final class CarMap implements SurfaceCallback {
     private MapLibreMap map;
     private Style style;
     private TextView credit;
+    private boolean resumed;
     private int width;
     private int height;
     /** The part no template covers. */
@@ -55,28 +57,47 @@ final class CarMap implements SurfaceCallback {
     }
 
     @Override public void onSurfaceAvailable(SurfaceContainer container) {
-        release();
-        if (container.getSurface() == null || container.getWidth() <= 0 || container.getHeight() <= 0) return;
+        if (container.getSurface() == null || container.getWidth() <= 0 || container.getHeight() <= 0) {
+            onSurfaceDestroyed(container);
+            return;
+        }
+        boolean resized = container.getWidth() != width || container.getHeight() != height;
         width = container.getWidth();
         height = container.getHeight();
         visible = new Rect(0, 0, width, height);
+        following = true;
+        // From Luna Auto's dashboard to the whole screen and back: the same map goes on, on another surface. Making
+        // a new one each time showed an empty map first, and could hang while the graphics were still starting.
+        // Before Android 12 a Presentation closes itself when its display changes size.
+        if (display != null && (!resized || Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)) {
+            if (resized) display.resize(width, height, container.getDpi());
+            display.setSurface(container.getSurface());
+            resume();
+            aim();
+            return;
+        }
+        release();
         display = car.getSystemService(DisplayManager.class).createVirtualDisplay("LunaMaps", width, height,
                 container.getDpi(), container.getSurface(), DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY);
         window = new Presentation(car, display.getDisplay());
         MapLibre.getInstance(car.getApplicationContext());
         view = new MapView(window.getContext(), MapLibreMapOptions.createFromAttributes(window.getContext())
-                .textureMode(true).logoEnabled(false).compassEnabled(false).attributionEnabled(false));
+                .textureMode(true).logoEnabled(false).compassEnabled(false).attributionEnabled(false)
+                .foregroundLoadColor(car.isDarkMode() ? 0xFF26282C : 0xFFF7F4EC)); // MapStyle's land, until it is drawn
         view.onCreate(null);
         FrameLayout frame = new FrameLayout(window.getContext());
         frame.addView(view);
         credit = new TextView(window.getContext()); // the attribution button needs a tap, which a car's map doesn't get
         credit.setText("© OpenStreetMap");
         credit.setTextSize(10);
+        credit.setPadding(0, 0, 8, 4);
         frame.addView(credit, new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END));
         window.setContentView(frame);
         window.show();
-        view.onStart();
-        view.onResume();
+        view.addOnLayoutChangeListener((v, left, top, right, bottom, wasLeft, wasTop, wasRight, wasBottom) -> {
+            if (following && (right - left != wasRight - wasLeft || bottom - top != wasBottom - wasTop)) v.post(this::aim);
+        });
+        resume();
         view.getMapAsync(ready -> {
             map = ready;
             Location last = new Locator(car).last();
@@ -87,16 +108,32 @@ final class CarMap implements SurfaceCallback {
         });
     }
 
+    /** Hidden: the map stops drawing, but stays for the next surface until the session ends. */
     @Override public void onSurfaceDestroyed(SurfaceContainer container) {
-        release();
+        if (display == null) return;
+        pause();
+        display.setSurface(null);
+    }
+
+    private void resume() {
+        if (resumed) return;
+        resumed = true;
+        view.onStart();
+        view.onResume();
+    }
+
+    private void pause() {
+        if (!resumed) return;
+        resumed = false;
+        view.onPause();
+        view.onStop();
     }
 
     void release() {
         map = null;
         style = null;
         if (view != null) {
-            view.onPause();
-            view.onStop();
+            pause();
             view.onDestroy();
             view = null;
         }
@@ -167,6 +204,10 @@ final class CarMap implements SurfaceCallback {
         if (navigator.isActive() && dot) {
             covered[1] += visible.height() * 0.35; // the arrow stays low: more of the road ahead
             MapTools.follow(map, covered);
+            return;
+        }
+        if (dot && place == null && preview == null) { // also Luna Auto's dashboard: it drives along without a trip
+            MapTools.center(map, covered);
             return;
         }
         if (dot) map.getLocationComponent().setCameraMode(CameraMode.NONE);

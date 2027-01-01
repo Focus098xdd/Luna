@@ -25,7 +25,7 @@ import androidx.annotation.NonNull;
 
 import com.example.luna.common.Peer;
 import com.example.luna.feature.link.LinkResult;
-import com.example.luna.feature.link.LunaLink;
+import com.example.luna.feature.link.LunaConnect;
 import com.example.luna.feature.link.RemoteScreen;
 import com.example.luna.feature.link.RemoteStroke;
 
@@ -78,7 +78,7 @@ public final class RemoteActivity extends Activity implements RemoteScreen.Liste
         androidx.core.view.WindowInsetsControllerCompat bars = androidx.core.view.WindowCompat.getInsetsController(getWindow(), root);
         bars.setAppearanceLightStatusBars(false);
         bars.setAppearanceLightNavigationBars(false);
-        screen = LunaLink.openScreen(peer, this);
+        screen = LunaConnect.openScreen(peer, this);
     }
 
     private void addButton(int icon, int name, Runnable action) {

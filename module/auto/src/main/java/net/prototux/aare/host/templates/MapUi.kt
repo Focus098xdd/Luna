@@ -129,6 +129,8 @@ internal fun MapScaffold(
     mapActionStrip: ActionStrip?,
     panModeDelegate: PanModeDelegate?,
     modifier: Modifier = Modifier,
+    /** [overlay] is a [MapContentCard], which the map's buttons have to stay above on a narrow screen. */
+    card: Boolean = true,
     overlay: @Composable BoxWithConstraintsScope.() -> Unit,
 ) {
     val host = LocalTemplateHost.current
@@ -172,7 +174,8 @@ internal fun MapScaffold(
                     }
                 }
                 if (!mapActionStrip?.actions.isNullOrEmpty()) {
-                    ActionStripView(mapActionStrip, ActionLook.MapStrip, vertical = true, Modifier.align(Alignment.BottomEnd).obstructsMap())
+                    val above = if (card && narrow && !panMode) maxHeight * SHEET + gutter else 0.dp
+                    ActionStripView(mapActionStrip, ActionLook.MapStrip, vertical = true, Modifier.align(Alignment.BottomEnd).padding(bottom = above).obstructsMap())
                 }
             }
         }
@@ -274,7 +277,13 @@ private fun Modifier.mapGestures(host: TemplateHost, canPan: () -> Boolean, onDr
 internal fun BoxWithConstraintsScope.panelWidth(): Dp = (maxWidth * 0.42f).coerceIn(320.dp, 480.dp).coerceAtMost(maxWidth)
 
 /** Narrow/portrait screens put cards above/below the map instead of beside it. */
-internal val BoxWithConstraintsScope.narrow: Boolean get() = maxWidth < 600.dp || maxHeight > maxWidth
+internal val BoxWithConstraintsScope.narrow: Boolean get() = isNarrow(maxWidth, maxHeight)
+
+/** Not a low and wide screen, however small: 800x480 has no height for a sheet, and room for a panel and the buttons. */
+internal fun isNarrow(width: Dp, height: Dp): Boolean = height > width || width < 480.dp
+
+/** How much of a [narrow] screen the sheet takes. */
+private const val SHEET = 0.55f
 
 /**
  * The floating content card of map templates: start side and full height on wide screens,
@@ -284,7 +293,7 @@ internal val BoxWithConstraintsScope.narrow: Boolean get() = maxWidth < 600.dp |
 internal fun BoxWithConstraintsScope.MapContentCard(content: @Composable () -> Unit) {
     val r = LocalCarDimens.current.cardRadius
     val m = if (narrow) {
-        Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(maxHeight * 0.55f)
+        Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(maxHeight * SHEET)
     } else {
         Modifier.align(Alignment.TopStart).width(panelWidth()).fillMaxHeight()
     }

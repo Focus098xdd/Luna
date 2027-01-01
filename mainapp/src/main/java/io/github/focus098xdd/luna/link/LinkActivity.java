@@ -26,7 +26,7 @@ import com.example.luna.feature.link.LinkInvite;
 import com.example.luna.feature.link.LinkNode;
 import com.example.luna.feature.link.LinkResult;
 import com.example.luna.feature.link.LinkStatus;
-import com.example.luna.feature.link.LunaLink;
+import com.example.luna.feature.link.LunaConnect;
 import com.example.luna.feature.link.QrCodes;
 import com.example.luna.feature.link.ScanActivity;
 
@@ -39,8 +39,8 @@ import io.github.focus098xdd.luna.ui.LunaTheme;
 import java.util.List;
 
 /**
- * The LunaLink app: one linked device at a time with its battery, network and what can be done with it, and
- * pages to link another device and to choose what this one shares. The link itself ({@link LunaLink}) runs with
+ * The LunaConnect app: one linked device at a time with its battery, network and what can be done with it, and
+ * pages to link another device and to choose what this one shares. The link itself ({@link LunaConnect}) runs with
  * the home screen, in the same process, whether or not this is open.
  */
 @SuppressWarnings("deprecation") // a plain Activity has no other way to get a result
@@ -69,7 +69,7 @@ public final class LinkActivity extends Activity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         ui = new LinkUi(this);
-        LunaLink.sync(this); // the home screen may not have run yet
+        LunaConnect.sync(this); // the home screen may not have run yet
         AppWindow.onBack(this, this::back);
         open(Page.DEVICE);
     }
@@ -80,8 +80,8 @@ public final class LinkActivity extends Activity {
             recreate();
             return;
         }
-        LunaLink.listener = this::refresh;
-        LunaLink.sync(this); // a permission may have changed in Android's settings
+        LunaConnect.listener = this::refresh;
+        LunaConnect.sync(this); // a permission may have changed in Android's settings
         build();
         checkPeers();
     }
@@ -89,8 +89,8 @@ public final class LinkActivity extends Activity {
     /** Stops looking for devices while nobody can see them. */
     @Override protected void onPause() {
         content.removeCallbacks(check);
-        LunaLink.listener = null;
-        LunaLink.stopSearch();
+        LunaConnect.listener = null;
+        LunaConnect.stopSearch();
         if (linkCodeDialog != null) linkCodeDialog.dismiss();
         super.onPause();
     }
@@ -113,21 +113,21 @@ public final class LinkActivity extends Activity {
 
     /** Battery and network change: asks again now and then. */
     private void checkPeers() {
-        LunaLink.checkPeers();
+        LunaConnect.checkPeers();
         content.removeCallbacks(check);
         content.postDelayed(check, REFRESH_MS);
     }
 
     @Override public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] results) {
         super.onRequestPermissionsResult(requestCode, permissions, results);
-        if (requestCode == REQUEST_FILES_PERMISSION) LunaLink.setSharesFiles(this, LunaLink.canUseFiles(this));
-        LunaLink.sync(this);
+        if (requestCode == REQUEST_FILES_PERMISSION) LunaConnect.setSharesFiles(this, LunaConnect.canUseFiles(this));
+        LunaConnect.sync(this);
         build();
     }
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == REQUEST_FILES_PERMISSION) LunaLink.setSharesFiles(this, LunaLink.canUseFiles(this));
+        if (requestCode == REQUEST_FILES_PERMISSION) LunaConnect.setSharesFiles(this, LunaConnect.canUseFiles(this));
         if (resultCode != RESULT_OK || data == null) return;
         if (requestCode == REQUEST_FILE && data.getData() != null) {
             Peer peer = device();
@@ -140,14 +140,14 @@ public final class LinkActivity extends Activity {
 
     // ---- Pages ----
 
-    /** Something changed in LunaLink. */
+    /** Something changed in LunaConnect. */
     private void refresh() {
         if (isFinishing()) return;
-        if (linkCodeDialog != null && !LunaLink.isOffered(linkInvite)) {
+        if (linkCodeDialog != null && !LunaConnect.isOffered(linkInvite)) {
             linkCodeDialog.dismiss();
             shown = Page.DEVICE; // the new device is there now
             chosen = null;
-            List<Peer> peers = LunaLink.peers();
+            List<Peer> peers = LunaConnect.peers();
             if (!peers.isEmpty()) chosen = peers.get(peers.size() - 1).getId();
             open(shown);
         } else {
@@ -160,7 +160,7 @@ public final class LinkActivity extends Activity {
         shown = page;
         View bar;
         if (page == Page.DEVICE) {
-            TextView self = ui.label(LunaLink.deviceName(this).substring(0, 1).toUpperCase(java.util.Locale.ROOT), 14, Color.WHITE, true);
+            TextView self = ui.label(LunaConnect.deviceName(this).substring(0, 1).toUpperCase(java.util.Locale.ROOT), 14, Color.WHITE, true);
             self.setGravity(Gravity.CENTER);
             self.setBackground(ui.shape(LinkUi.RED, 16));
             FrameLayout avatar = new FrameLayout(this);
@@ -178,8 +178,8 @@ public final class LinkActivity extends Activity {
 
     private void build() {
         content.removeAllViews();
-        if (LunaLink.isRunning()) LunaLink.startSearch(this); // also finds a linked device's new address
-        else LunaLink.stopSearch();
+        if (LunaConnect.isRunning()) LunaConnect.startSearch(this); // also finds a linked device's new address
+        else LunaConnect.stopSearch();
         if (shown == Page.ADD) buildAdd(ui.narrow(content));
         else if (shown == Page.SELF) buildSelf(ui.narrow(content));
         else buildDevice();
@@ -188,12 +188,12 @@ public final class LinkActivity extends Activity {
     /** The linked device shown, or null. */
     private Peer device() {
         Peer peer = find(chosen);
-        List<Peer> peers = LunaLink.peers();
+        List<Peer> peers = LunaConnect.peers();
         return peer != null || peers.isEmpty() ? peer : peers.get(0);
     }
 
     static Peer find(String id) {
-        for (Peer peer : LunaLink.peers()) if (peer.getId().equals(id)) return peer;
+        for (Peer peer : LunaConnect.peers()) if (peer.getId().equals(id)) return peer;
         return null;
     }
 
@@ -205,14 +205,14 @@ public final class LinkActivity extends Activity {
 
     private void buildDevice() {
         Peer peer = device();
-        boolean ready = LunaLink.isOn(this) && !LunaLink.needsPermission(this);
+        boolean ready = LunaConnect.isOn(this) && !LunaConnect.needsPermission(this);
         if (peer == null || !ready) {
             buildStart(ui.narrow(content), ready);
             return;
         }
-        LunaLink.State state = LunaLink.state(peer);
-        LinkStatus last = LunaLink.status(peer);
-        boolean there = state == LunaLink.State.CONNECTED;
+        LunaConnect.State state = LunaConnect.state(peer);
+        LinkStatus last = LunaConnect.status(peer);
+        boolean there = state == LunaConnect.State.CONNECTED;
         LinkStatus status = there ? last : null; // old numbers would look like today's
 
         LinearLayout hero;
@@ -244,7 +244,7 @@ public final class LinkActivity extends Activity {
         }
         hero.addView(ui.label(getString(status != null && status.overBluetooth ? R.string.link_over_bluetooth : stateText(state)), 14, ui.secondary, false),
                 LinkUi.below(ui.dp(8)));
-        addPicture(hero, last != null && last.isTablet, state != LunaLink.State.UNREACHABLE && state != LunaLink.State.UNLINKED);
+        addPicture(hero, last != null && last.isTablet, state != LunaConnect.State.UNREACHABLE && state != LunaConnect.State.UNLINKED);
 
         LinearLayout actions = new LinearLayout(this);
         addAction(actions, R.drawable.ic_link_control, R.string.link_control, true, () -> openRemote(peer));
@@ -303,12 +303,12 @@ public final class LinkActivity extends Activity {
         to.addView(button, new LinearLayout.LayoutParams(ui.dp(56), ui.dp(48)));
     }
 
-    /** LunaLink is off, or nothing is linked yet: this device's picture and the next step. */
+    /** LunaConnect is off, or nothing is linked yet: this device's picture and the next step. */
     private void buildStart(LinearLayout to, boolean ready) {
-        addName(to, LunaLink.deviceName(this), null);
+        addName(to, LunaConnect.deviceName(this), null);
         to.addView(ui.label(getString(ready ? R.string.link_none : R.string.link_off), 14, ui.secondary, false), LinkUi.below(ui.dp(2)));
         addPicture(to, isTablet(), ready);
-        boolean on = LunaLink.isOn(this);
+        boolean on = LunaConnect.isOn(this);
         to.addView(ui.button(ready ? R.string.settings_link_add : on ? R.string.settings_apple_allow : R.string.link_turn_on, () -> {
             if (ready) open(Page.ADD);
             else if (on) allowNetwork();
@@ -327,7 +327,7 @@ public final class LinkActivity extends Activity {
         to.addView(ui.label(getString(textRes), 16, ui.text, true), LinkUi.below(ui.dp(28)));
     }
 
-    private static int stateText(LunaLink.State state) {
+    private static int stateText(LunaConnect.State state) {
         switch (state) {
             case CONNECTED: return R.string.settings_link_connected;
             case UNREACHABLE: return R.string.settings_link_unreachable;
@@ -360,14 +360,14 @@ public final class LinkActivity extends Activity {
     }
 
     private void sayHello(Peer peer) {
-        LunaLink.sayHello(peer, result -> Toast.makeText(this,
+        LunaConnect.sayHello(peer, result -> Toast.makeText(this,
                 result == LinkResult.OK ? R.string.settings_link_hello_sent : problem(result), Toast.LENGTH_LONG).show());
     }
 
     private void showMore(Peer peer) {
         new IosDialog(this).title(peer.getName())
                 .button(R.string.settings_link_hello, IosDialog.Style.PLAIN, () -> sayHello(peer))
-                .button(R.string.settings_link_unlink, IosDialog.Style.DESTRUCTIVE, () -> LunaLink.unlink(peer))
+                .button(R.string.settings_link_unlink, IosDialog.Style.DESTRUCTIVE, () -> LunaConnect.unlink(peer))
                 .button(R.string.settings_cancel, IosDialog.Style.STRONG, null).show();
     }
 
@@ -375,10 +375,10 @@ public final class LinkActivity extends Activity {
     private void showDevices() {
         IosDialog[] dialog = new IosDialog[1];
         LinearLayout list = ui.column();
-        for (Peer peer : LunaLink.peers()) {
-            LinkStatus status = LunaLink.status(peer);
-            String state = getString(stateText(LunaLink.state(peer)));
-            boolean there = LunaLink.state(peer) == LunaLink.State.CONNECTED;
+        for (Peer peer : LunaConnect.peers()) {
+            LinkStatus status = LunaConnect.status(peer);
+            String state = getString(stateText(LunaConnect.state(peer)));
+            boolean there = LunaConnect.state(peer) == LunaConnect.State.CONNECTED;
             ui.add(list, ui.row(R.drawable.ic_link_device, ui.text, peer.getName(), !there || status == null || status.battery < 0 ? state
                     : getString(R.string.link_state_battery, state, status.battery), () -> {
                         dialog[0].dismiss();
@@ -400,9 +400,9 @@ public final class LinkActivity extends Activity {
     private LinkInvite linkInvite;
 
     private void buildAdd(LinearLayout to) {
-        if (!LunaLink.isRunning()) { // the listener comes back here once it runs
-            to.addView(ui.button(LunaLink.isOn(this) ? R.string.settings_apple_allow : R.string.link_turn_on,
-                    () -> { if (LunaLink.isOn(this)) allowNetwork(); else setOn(true); }), LinkUi.below(ui.dp(16)));
+        if (!LunaConnect.isRunning()) { // the listener comes back here once it runs
+            to.addView(ui.button(LunaConnect.isOn(this) ? R.string.settings_apple_allow : R.string.link_turn_on,
+                    () -> { if (LunaConnect.isOn(this)) allowNetwork(); else setOn(true); }), LinkUi.below(ui.dp(16)));
             addNote(to, R.string.settings_link_footer);
             return;
         }
@@ -413,7 +413,7 @@ public final class LinkActivity extends Activity {
         to.addView(ways, LinkUi.below(ui.dp(8)));
         addHeader(to, R.string.settings_link_nearby);
         LinearLayout nearby = ui.card();
-        for (LunaLink.Nearby device : LunaLink.nearby()) {
+        for (LunaConnect.Nearby device : LunaConnect.nearby()) {
             ui.add(nearby, ui.row(R.drawable.ic_link_device, ui.text, device.name, null, () -> typeLinkCode(device)), true);
         }
         if (nearby.getChildCount() == 0) ui.add(nearby, ui.row(0, 0, getString(R.string.settings_link_searching), null, null), true);
@@ -424,7 +424,7 @@ public final class LinkActivity extends Activity {
     /** Shows a new one-time code, as a QR code and as text, until it's used, expires or is closed. */
     private void showLinkCode() {
         int dialogText = getColor(R.color.menu_text);
-        LinkInvite invite = LunaLink.showCode();
+        LinkInvite invite = LunaConnect.showCode();
         if (invite == null) return;
         linkInvite = invite;
         LinearLayout content = new LinearLayout(this);
@@ -439,7 +439,7 @@ public final class LinkActivity extends Activity {
             qr.setContentDescription(getString(R.string.settings_link_qr));
             content.addView(qr, new LinearLayout.LayoutParams(ui.dp(220), ui.dp(220)));
         }
-        TextView code = ui.label(LunaLink.forDisplay(invite.getCode()), 28, dialogText, true);
+        TextView code = ui.label(LunaConnect.forDisplay(invite.getCode()), 28, dialogText, true);
         code.setGravity(Gravity.CENTER);
         code.setPadding(0, ui.dp(14), 0, ui.dp(10));
         content.addView(code);
@@ -450,13 +450,13 @@ public final class LinkActivity extends Activity {
         linkCodeDialog = new IosDialog(this).view(content).cancel().onDismiss(() -> {
             content.removeCallbacks(expire);
             linkCodeDialog = null;
-            LunaLink.cancelCode();
+            LunaConnect.cancelCode();
         }).show();
         content.postDelayed(expire, LinkNode.OFFER_MILLIS + 500);
     }
 
     /** Asks for the code that a device nearby shows. */
-    private void typeLinkCode(LunaLink.Nearby device) {
+    private void typeLinkCode(LunaConnect.Nearby device) {
         IosDialog dialog = new IosDialog(this);
         dialog.title(getString(R.string.settings_link_with, device.name))
                 .message(R.string.settings_link_type_help)
@@ -464,7 +464,7 @@ public final class LinkActivity extends Activity {
                         InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)
                 .cancel()
                 .button(R.string.settings_link_action, IosDialog.Style.STRONG,
-                        () -> LunaLink.link(device, dialog.text(), this::showLinkResult)).show();
+                        () -> LunaConnect.link(device, dialog.text(), this::showLinkResult)).show();
     }
 
     /** Why something with the other device didn't work. */
@@ -480,10 +480,10 @@ public final class LinkActivity extends Activity {
         }
     }
 
-    /** Says why linking failed; LunaLink itself announces a new link. */
+    /** Says why linking failed; LunaConnect itself announces a new link. */
     private void showLinkResult(LinkResult result) {
         if (result == LinkResult.OK) {
-            List<Peer> peers = LunaLink.peers();
+            List<Peer> peers = LunaConnect.peers();
             chosen = peers.isEmpty() ? null : peers.get(peers.size() - 1).getId();
             open(Page.DEVICE);
             checkPeers();
@@ -499,15 +499,15 @@ public final class LinkActivity extends Activity {
                 .message(R.string.settings_link_confirm)
                 .cancel()
                 .button(R.string.settings_link_action, IosDialog.Style.STRONG,
-                        () -> LunaLink.link(invite, this::showLinkResult)).show();
+                        () -> LunaConnect.link(invite, this::showLinkResult)).show();
     }
 
     // ---- This device ----
 
     private void setOn(boolean on) {
-        LunaLink.setOn(this, on);
+        LunaConnect.setOn(this, on);
         AssistiveTouchService.sync(this);
-        if (on && LunaLink.needsPermission(this)) allowNetwork();
+        if (on && LunaConnect.needsPermission(this)) allowNetwork();
         build();
     }
 
@@ -516,11 +516,11 @@ public final class LinkActivity extends Activity {
     }
 
     private void buildSelf(LinearLayout to) {
-        addName(to, LunaLink.deviceName(this), null);
-        boolean on = LunaLink.isOn(this);
+        addName(to, LunaConnect.deviceName(this), null);
+        boolean on = LunaConnect.isOn(this);
         LinearLayout main = ui.card();
         ui.add(main, ui.switchRow(R.drawable.ic_settings_link, getString(R.string.settings_link), null, on, this::setOn), true);
-        if (on && LunaLink.needsPermission(this)) {
+        if (on && LunaConnect.needsPermission(this)) {
             ui.add(main, ui.row(R.drawable.ic_link_network, LinkUi.ORANGE, getString(R.string.settings_apple_allow), getString(R.string.settings_link_permission_footer), this::allowNetwork), true);
         }
         to.addView(main, LinkUi.below(ui.dp(12)));
@@ -530,13 +530,13 @@ public final class LinkActivity extends Activity {
         addHeader(to, R.string.link_share);
         LinearLayout share = ui.card();
         ui.add(share, ui.switchRow(R.drawable.ic_link_folder, getString(R.string.link_files), getString(R.string.link_share_files_detail),
-                LunaLink.sharesFiles(this) && LunaLink.canUseFiles(this), this::shareFiles), true);
+                LunaConnect.sharesFiles(this) && LunaConnect.canUseFiles(this), this::shareFiles), true);
         ui.add(share, ui.switchRow(R.drawable.ic_link_control, getString(R.string.link_control), getString(R.string.link_share_screen_detail),
-                LunaLink.sharesScreen(this), this::shareScreen), true);
+                LunaConnect.sharesScreen(this), this::shareScreen), true);
         to.addView(share, LinkUi.below(ui.dp(12)));
-        if (LunaLink.sharesScreen(this) && LunaLink.input == null) addNote(to, R.string.link_needs_service);
+        if (LunaConnect.sharesScreen(this) && LunaConnect.input == null) addNote(to, R.string.link_needs_service);
 
-        String[] missing = LunaLink.missingBluetoothPermissions(this);
+        String[] missing = LunaConnect.missingBluetoothPermissions(this);
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return;
         LinearLayout bluetooth = ui.card();
         ui.add(bluetooth, ui.row(R.drawable.ic_bluetooth_on, LinkUi.BLUE, getString(R.string.link_bluetooth),
@@ -547,21 +547,21 @@ public final class LinkActivity extends Activity {
     }
 
     private void shareFiles(boolean on) {
-        if (!on || LunaLink.canUseFiles(this)) {
-            LunaLink.setSharesFiles(this, on);
+        if (!on || LunaConnect.canUseFiles(this)) {
+            LunaConnect.setSharesFiles(this, on);
             return;
         }
         build(); // off until Android allows it
         new IosDialog(this).title(getString(R.string.link_files)).message(R.string.link_files_permission).cancel()
                 .button(R.string.link_continue, IosDialog.Style.STRONG, () -> {
-                    Intent page = LunaLink.filesPage(this);
+                    Intent page = LunaConnect.filesPage(this);
                     if (page == null) requestPermissions(new String[] { Manifest.permission.WRITE_EXTERNAL_STORAGE }, REQUEST_FILES_PERMISSION);
                     else startActivityForResult(page, REQUEST_FILES_PERMISSION);
                 }).show();
     }
 
     private void shareScreen(boolean on) {
-        LunaLink.setSharesScreen(this, on);
+        LunaConnect.setSharesScreen(this, on);
         AssistiveTouchService.sync(this); // it does the touches
         build();
     }

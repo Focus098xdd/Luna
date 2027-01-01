@@ -1,24 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- LunaLink app icon: two chain links on green. Luna's icon mask rounds the square. -->
+<!-- LunaConnect's icon, light. Luna's icon mask rounds the square. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
-    android:viewportWidth="36"
-    android:viewportHeight="36">
-    <path android:pathData="M0,0h36v36h-36z">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:endColor="#FF0BBF4A"
-                android:endX="18"
-                android:endY="36"
-                android:startColor="#FF6BE585"
-                android:startX="18"
-                android:startY="0"
-                android:type="linear" />
-        </aapt:attr>
-    </path>
-    <group android:translateX="6" android:translateY="6">
-        <path android:fillColor="#FFFFFFFF" android:pathData="M3.9,12c0,-1.71 1.39,-3.1 3.1,-3.1h4V7H7c-2.76,0 -5,2.24 -5,5s2.24,5 5,5h4v-1.9H7c-1.71,0 -3.1,-1.39 -3.1,-3.1zM8,13h8v-2H8v2zM17,7h-4v1.9h4c1.71,0 3.1,1.39 3.1,3.1s-1.39,3.1 -3.1,3.1h-4V17h4c2.76,0 5,-2.24 5,-5s-2.24,-5 -5,-5z" />
-    </group>
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <path android:fillColor="#FFFFFFFF" android:pathData="M0,0h48v48h-48z" />
+    <path android:fillColor="#FF3BFB8B"
+        android:fillType="evenOdd" android:pathData="M12,17C12,14.2386 14.2386,12 17,12H23C25.7614,12 28,14.2386 28,17V20H31C33.7614,20 36,22.2386 36,25V31C36,33.7614 33.7614,36 31,36H25C22.2386,36 20,33.7614 20,31V28H17C14.2386,28 12,25.7614 12,23zM20,20V28H28V20z" />
 </vector>

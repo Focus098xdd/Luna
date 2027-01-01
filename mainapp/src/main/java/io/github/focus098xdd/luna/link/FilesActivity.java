@@ -19,7 +19,7 @@ import androidx.annotation.NonNull;
 
 import com.example.luna.common.Peer;
 import com.example.luna.feature.link.LinkResult;
-import com.example.luna.feature.link.LunaLink;
+import com.example.luna.feature.link.LunaConnect;
 import com.example.luna.feature.link.RemoteFile;
 
 import io.github.focus098xdd.luna.R;
@@ -81,7 +81,7 @@ public final class FilesActivity extends Activity {
         params.gravity = Gravity.CENTER_HORIZONTAL;
         params.topMargin = ui.dp(80);
         page.addView(wait, params);
-        LunaLink.listFiles(peer, path, (result, files) -> {
+        LunaConnect.listFiles(peer, path, (result, files) -> {
             if (!isFinishing() && !isDestroyed() && path.equals(folder)) show(result, files);
         });
     }
@@ -115,7 +115,7 @@ public final class FilesActivity extends Activity {
 
     private void copy(RemoteFile file, String path) {
         new IosDialog(this).title(file.name).message(R.string.link_copy_message).cancel()
-                .button(R.string.link_copy, IosDialog.Style.STRONG, () -> LunaLink.download(this, peer, path,
+                .button(R.string.link_copy, IosDialog.Style.STRONG, () -> LunaConnect.download(this, peer, path,
                         new Progress(this, getString(R.string.link_copying, file.name), this::copied))).show();
     }
 
@@ -150,14 +150,14 @@ public final class FilesActivity extends Activity {
 
     /** Sends a picked file and says when it's there. */
     static void send(Activity activity, Peer peer, String folder, Uri file, Runnable done) {
-        LunaLink.upload(activity, peer, folder, file, new Progress(activity, activity.getString(R.string.link_sending, peer.getName()), saved -> {
+        LunaConnect.upload(activity, peer, folder, file, new Progress(activity, activity.getString(R.string.link_sending, peer.getName()), saved -> {
             Toast.makeText(activity, activity.getString(R.string.link_sent, folder), Toast.LENGTH_LONG).show();
             done.run();
         }));
     }
 
     /** A dialog that counts a transfer; closing it cancels. */
-    private static final class Progress extends LunaLink.Transfer {
+    private static final class Progress extends LunaConnect.Transfer {
         interface Done { void onDone(Uri file); }
 
         private final Activity activity;

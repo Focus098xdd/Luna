@@ -18,7 +18,7 @@ import androidx.camera.view.PreviewView
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
-/** Scans another device's LunaLink code, and returns its text as [EXTRA_TEXT]. */
+/** Scans another device's LunaConnect code, and returns its text as [EXTRA_TEXT]. */
 class ScanActivity : ComponentActivity() {
     private lateinit var preview: PreviewView
     private lateinit var hint: TextView

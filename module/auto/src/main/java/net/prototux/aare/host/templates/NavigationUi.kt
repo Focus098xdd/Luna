@@ -77,11 +77,13 @@ import java.util.TimeZone
  */
 @Composable
 internal fun NavigationTemplateView(t: NavigationTemplate) {
-    MapScaffold(t.actionStrip, t.mapActionStrip, t.panModeDelegate) {
+    MapScaffold(t.actionStrip, t.mapActionStrip, t.panModeDelegate, card = false) {
         val info = t.navigationInfo
         val estimate = t.destinationTravelEstimate
         val width = if (narrow) maxWidth else panelWidth()
-        val top = Modifier.align(Alignment.TopStart).width(width)
+        // narrow screens: the turn stays on top, beside the action strip (80 dp a button)
+        val beside = (t.actionStrip?.actions?.size ?: 0) * 80
+        val top = Modifier.align(Alignment.TopStart).width(if (narrow) (maxWidth - beside.dp).coerceAtLeast(200.dp) else width)
         when (info) {
             is RoutingInfo -> RoutingCard(info, t.backgroundColor, top.obstructsMap())
             is MessageInfo -> MessageInfoCard(info, t.backgroundColor, top.obstructsMap())

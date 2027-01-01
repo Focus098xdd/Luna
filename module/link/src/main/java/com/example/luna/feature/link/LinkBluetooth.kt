@@ -30,10 +30,10 @@ import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
 /**
- * LunaLink where there is no shared network: this device announces an open Bluetooth LE channel, and linked
+ * LunaConnect where there is no shared network: this device announces an open Bluetooth LE channel, and linked
  * devices find it by the name only they can work out ([bluetoothTag]). [LinkNode] runs the same TLS over it.
  */
-@SuppressLint("MissingPermission") // LunaLink starts it only with the permissions
+@SuppressLint("MissingPermission") // LunaConnect starts it only with the permissions
 @RequiresApi(Build.VERSION_CODES.Q) // channels need Android 10
 internal class LinkBluetooth(private val context: Context, private val id: String, private val node: LinkNode) {
     private val adapter: BluetoothAdapter? = context.getSystemService(BluetoothManager::class.java)?.adapter
@@ -149,7 +149,7 @@ internal class LinkBluetooth(private val context: Context, private val id: Strin
     private fun BluetoothSocket.raw() = RawLink(inputStream, outputStream, this)
 
     companion object {
-        private const val TAG = "LunaLink"
+        private const val TAG = "LunaConnect"
         private const val SEARCH_SECONDS = 15L
         private val SERVICE = ParcelUuid.fromString("7f3c9a52-1d64-4a7e-9b0d-6c756e614c4b")
 

@@ -273,10 +273,10 @@ class Settings(context: Context) {
     var carDataApp: Boolean
         get() = prefs.getBoolean("car_data_app", false)
         set(v) = prefs.edit { putBoolean("car_data_app", v) }
-    /** Offer the built-in offline OpenStreetMap as a navigation option on the car screen. */
+    /** Also offer the built-in offline OpenStreetMap on the car screen; off, so that LunaMaps is the only map. */
     var offlineMapApp: Boolean
-        get() = prefs.getBoolean("offline_map_app", true)
-        set(v) = prefs.edit { putBoolean("offline_map_app", v) }
+        get() = prefs.getBoolean("offline_map_in_car", false)
+        set(v) = prefs.edit { putBoolean("offline_map_in_car", v) }
     /** A user-set next-service / oil-change reminder, as an epoch-millis date (0 = off). */
     var serviceDueDate: Long
         get() = prefs.getLong("service_due_date", 0L)

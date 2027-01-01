@@ -21,25 +21,37 @@ Both are GPL-3.0-or-later (see `LICENSE`), so an app that contains this module m
 - `assets/luna_car.glb`: Luna's own car in 3D, in five colours; the car screen shows it live unless you choose another. Made from
   "Car Concept" by Eric Chadwick, © 2024 Darmstadt Graphics Group GmbH, CC BY 4.0: credit and changes in `CAR_MODEL_LICENSE.txt`.
 - The parked car can fill the whole screen (`ui/car/LunaCarView.kt`): what is open is written at its hood, trunk and doors.
-- `ui/car/OfflineMapView.kt`: the map, drawn by mapsforge from OpenStreetMap, live or from downloaded files (below). It replaced a
-  Google map; nothing here uses Google Play services.
+- LunaMaps, from the same APK, is the car's map (below). `ui/car/OfflineMapView.kt` draws downloaded countries with mapsforge, for
+  where there is no network. Nothing here uses Google Play services.
 - LunaCast (`mirror/`): shows the phone's screen on the car's screen. Android asks first, on the phone.
+- AirPlay (`mirror/AirPlayScreen`): the screen an iPhone, iPad or Mac mirrors to the phone (`module/apple`), on the car's screen. The two have to be on the same Wi-Fi.
+- Both pause while driving. "A passenger is watching" lifts that until the car disconnects; Passenger mode in the settings lifts every limit for good.
+- Every connection to a car app names a session of its own (`CarAppConnection.connect`): with a shared one, a car that connected while the phone's preview was open got no map.
 - `ui/TestDriveCard.kt`, `car/TestDrive.kt`: Settings > Test drive. Gear, pedals, lights and doors of a pretend car, to try the car screen.
 - Text is in Source Sans 3 by Adobe (`res/font/source_sans.ttf`, SIL Open Font License, see `SOURCE_SANS_LICENSE.txt`).
 - `car/VehicleFeed.kt`: receives speed, gear, battery and other values from another device on the same network, for example
   an app on your car's SDK or an OBD2 reader. Off by default. Protocol: `VEHICLE_FEED.md`; example sender: `vehicle-feed-example.py`.
 - `ui/car/LunaSettingsScreen.kt`: the settings in the car, in the same Figma style.
 - `ui/ConnectScreen.kt`: new first page of the phone app; the phone app uses Luna's grey colors.
+- The question whether to trust a new head unit pops up (its own notification channel). Wireless needs Luna left out of any VPN on
+  the phone: Android gives an app inside a VPN no other network (`EPERM`), and VPN apps leave out only Google's Android Auto by themselves.
 - Removed the update checker (it pointed at F-Auto's releases), unused code and unused texts.
 
 ## Map
 
-The dock's own two apps are **Map** and **LunaCast**; everything else is under All apps. "Map" is a placeholder until LunaMaps: it shows
-where you are, and gives no directions. For those, open a navigation app from All apps.
+The dock's own two apps are **LunaMaps** and **LunaCast**; everything else is under All apps. LunaMaps runs like any other navigation app:
+`host/CarAppCatalog.kt` finds its `CarMapsService`, `host/CarAppConnection.kt` connects to it with the Car App Library, and it draws its
+map on a surface it gets from here. Search, routes, turns and the voice are LunaMaps' own; there is one trip, shared with the phone.
 
-Without a downloaded map it loads tiles from openstreetmap.org and keeps them for a week. Those servers are run by volunteers, under a
-[usage policy](https://operations.osmfoundation.org/policies/tiles/): fine for trying this yourself, but use another tile server before you
-give the app to many people. © OpenStreetMap contributors, ODbL.
+- The dashboard shows its map, which follows the car, with the next turn. A tap on it opens the app.
+- It is the only map: `CarAppCatalog.otherMaps` (known navigation apps and every app that calls itself one) are left out of the car
+  and of the phone's lists. LunaCast can still show one from the phone.
+- `CarRuntime.LUNA_MAPS_ID` stands for it in saved orders and choices, because its package is Luna's own.
+- The small pictures in the phone app show a card instead: they must not start a map or a trip.
+
+**Offline map** is off. Switched on (Settings > Offline maps), it appears under All apps once a country is downloaded. It shows where you are, without
+directions. Live tiles, where it has no file, come from openstreetmap.org and are kept for a week; those servers are run by volunteers,
+under a [usage policy](https://operations.osmfoundation.org/policies/tiles/). © OpenStreetMap contributors, ODbL.
 
 ## Not imported
 

@@ -360,8 +360,7 @@
     <string name="standalone_section_title">Apps on the car screen (advanced)</string>
     <string name="standalone_section_warning">These are not Android Auto apps: Luna Auto runs their normal phone screen on the car display and needs root or Shizuku. Use at your own risk.</string>
     <string name="standalone_toggle_title">Launch phone apps on the car screen</string>
-    <string name="standalone_toggle_subtitle">Pick the apps below. Shown only when parked, except navigation apps.</string>
-    <string name="standalone_nav_hint">Google Maps, Waze and other navigation apps keep running while driving and take the Maps tab and the dashboard\'s map card. Everything else pauses while the car is moving.</string>
+    <string name="standalone_toggle_subtitle">Pick the apps below. Shown only when parked. Other maps aren\'t listed: LunaMaps is the car\'s map.</string>
     <string name="standalone_nav_open">Tap to open on the car screen</string>
     <string name="standalone_need_root">Needs root or Shizuku. Set one up in Audio settings, then come back.</string>
     <string name="standalone_not_native">Not an Android Auto app · parked use</string>
@@ -388,6 +387,7 @@
     <string name="assistant_hint">The steering-wheel voice button and the rail\'s microphone open this assistant. Assistants with a car app, such as Lapin, work best.</string>
 
     <!-- notif: notifications and in-car notices -->
+    <string name="wireless_vpn">A VPN on this phone keeps Luna Auto off the car\'s Wi-Fi. In the VPN app, exclude Luna (often called split tunneling), or turn the VPN off. Then connect again.</string>
     <string name="notif_channel_connection">Car connection</string>
     <string name="notif_action_stop">Stop</string>
     <string name="notif_action_trust">Trust</string>
@@ -405,7 +405,7 @@
     <string name="notif_cert_changed_title">Head unit certificate changed</string>
     <string name="notif_new_head_unit_title">New head unit</string>
     <string name="notif_trust_warning">Only trust a head unit you are connected to right now</string>
-    <string name="notif_untrusted_message">SHA-256 %1$s... %2$s, then reconnect.</string>
+    <string name="notif_untrusted_message">%2$s, then reconnect. SHA-256 %1$s...</string>
     <string name="notif_cert_changed_message">head unit certificate changed: tap Trust in the notification or in Luna Auto only if its software was updated, then reconnect</string>
     <string name="notif_cert_untrusted_message">head unit certificate not trusted yet: tap Trust in the notification or in Luna Auto, then reconnect</string>
     <string name="notif_car_nearby_title">Car nearby</string>
@@ -446,8 +446,8 @@
     <!-- Offline OpenStreetMap navigation option (mapsforge .map country files, like StradaOS) -->
     <string name="setup_page_offline_maps_title">Offline maps</string>
     <string name="setup_page_offline_maps_subtitle">Download OpenStreetMap country maps for offline navigation</string>
-    <string name="offline_map_offer_title">Map in the car</string>
-    <string name="offline_map_offer_subtitle">OpenStreetMap. Uses a downloaded country, else the internet</string>
+    <string name="offline_map_offer_title">Offline map in the car</string>
+    <string name="offline_map_offer_subtitle">Under All apps, once you have downloaded a country. LunaMaps is the map with directions</string>
     <string name="offline_map_downloaded">Downloaded maps</string>
     <string name="offline_map_delete">Delete</string>
     <string name="offline_map_download">Download</string>
@@ -684,7 +684,7 @@
     <string name="tesla_climate_hi">HI</string>
     <string name="tesla_climate_lo">LO</string>
     <string name="tesla_launch_car_ui">Launch Car UI</string>
-    <string name="map_label">Map</string>
+    <string name="map_label">Offline map</string>
     <string name="map_follow">Back to my place</string>
     <string name="map_zoom_in">Zoom in</string>
     <string name="map_zoom_out">Zoom out</string>
@@ -694,6 +694,13 @@
     <string name="lunacast_start">Share phone screen</string>
     <string name="lunacast_stop">Stop sharing</string>
     <string name="lunacast_start_hint">Show your phone\'s screen here. Android asks on the phone first: choose the entire screen.</string>
+    <string name="passenger_watches">A passenger is watching</string>
+    <string name="airplay" translatable="false">AirPlay</string>
+    <string name="airplay_off">Show an iPhone, iPad or Mac on this screen. AirPlay is off.</string>
+    <string name="airplay_turn_on">Turn on AirPlay</string>
+    <string name="airplay_not_started">AirPlay didn\'t start. On the phone, open Luna Settings, then Apple Devices.</string>
+    <string name="airplay_same_network">It has to be on the same Wi-Fi as this phone.</string>
+    <string name="airplay_paused">AirPlay is paused while driving.</string>
     <string name="lunacast_look_at_phone">Answer the question on your phone</string>
     <string name="luna_car_large">Large car view</string>
     <string name="luna_car_small">Back to the map</string>

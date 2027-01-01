@@ -548,8 +548,10 @@ private fun HybridSuggested(state: CarUiState, actions: CarActions, palette: Hyb
         Column(Modifier.fillMaxSize().padding(16.dp)) {
             Text(stringResource(R.string.dash_suggested), style = MaterialTheme.typography.labelLarge, color = palette.muted, maxLines = 1)
             Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                Shortcut("home", stringResource(R.string.dash_menu_home), palette) { actions.navigateTo("Home") }
-                Shortcut("work", stringResource(R.string.dash_work), palette) { actions.navigateTo("Work") }
+                if (state.navApp()?.knowsHome != false) {
+                    Shortcut("home", stringResource(R.string.dash_menu_home), palette) { actions.navigateTo("Home") }
+                    Shortcut("work", stringResource(R.string.dash_work), palette) { actions.navigateTo("Work") }
+                }
                 phone?.let { Shortcut("phone", it.label, palette) { actions.openApp(it) } }
             }
         }

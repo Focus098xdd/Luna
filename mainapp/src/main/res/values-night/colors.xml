@@ -42,4 +42,6 @@
     <!-- Liquid Glass tints (rgb mixed in by alpha); the glass tint is the CSS frost hsl(0 0% 0% / .1). -->
     <color name="liquid_glass_tint">#2E000000</color>
     <color name="liquid_glass_menu_tint">#AD2C2C2E</color>
+    <color name="calendar_icon_page">#FF383838</color>
+    <color name="calendar_icon_day">#FFFFFFFF</color>
 </resources>

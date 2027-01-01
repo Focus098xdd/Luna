@@ -17,6 +17,7 @@ import androidx.car.app.navigation.model.RoutePreviewNavigationTemplate
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,8 +44,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.delay
@@ -55,15 +58,24 @@ import net.prototux.aare.ui.car.AppIconShape
 
 /**
  * One hosted car app on the car screen: its current template, its alerts, and loading/error
- * states. [compact] is the dashboard card version (a navigation app's map and next turn).
+ * states. [compact] is the dashboard card version (a navigation app's map and next turn); with
+ * [onMapTap] only its map, which does that when tapped.
  */
 @Composable
-fun CarAppScreen(conn: CarAppConnection, runtime: CarRuntime, modifier: Modifier = Modifier, compact: Boolean = false) {
+fun CarAppScreen(conn: CarAppConnection, runtime: CarRuntime, modifier: Modifier = Modifier, compact: Boolean = false, onMapTap: (() -> Unit)? = null) {
     DisposableEffect(conn) {
         runtime.acquireVisible(conn)
         onDispose { runtime.releaseVisible(conn) }
     }
     val host = remember(conn) { ConnectionTemplateHost(conn, runtime) }
+    if (onMapTap != null && conn.wantsSurface) {
+        val seen: (IntSize) -> Unit = { host.setVisibleArea(0, 0, it.width, it.height); host.setStableArea(0, 0, it.width, it.height) }
+        Box(modifier.onSizeChanged(seen)) {
+            host.MapSurface(Modifier.fillMaxSize())
+            Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null, onClick = onMapTap))
+        }
+        return
+    }
     Box(modifier) {
         val template = conn.template
         // The map surface outlives template changes: recreating it with each new template (as a

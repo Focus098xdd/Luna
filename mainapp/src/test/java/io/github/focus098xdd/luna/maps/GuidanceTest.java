@@ -19,7 +19,7 @@ public class GuidanceTest {
     private static final double M = 1 / 111_195.0;
 
     private static Route.Step step(int text, double meters) {
-        return new Route.Step(text, "", meters, meters / 10, 0);
+        return new Route.Step(text, "", meters, meters / 10, 0, false);
     }
 
     /** 1000 m north, left, 60 m west, right, 940 m north; the road's name changes after 500 m. */

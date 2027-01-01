@@ -2,8 +2,10 @@ package io.github.focus098xdd.luna;
 
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.ActivityInfo;
 import android.content.pm.LauncherApps;
 import android.os.Bundle;
@@ -35,11 +37,13 @@ import io.github.focus098xdd.luna.ui.DesignScale;
 import io.github.focus098xdd.luna.ui.LunaTheme;
 import io.github.focus098xdd.luna.system.RootShell;
 import io.github.focus098xdd.luna.system.ShizukuShell;
+import io.github.focus098xdd.luna.system.Updater;
 import io.github.focus098xdd.luna.wallpaper.WallpaperController;
 import io.github.focus098xdd.luna.widgets.PhotoStore;
 import io.github.focus098xdd.luna.widgets.WeatherStore;
 import io.github.focus098xdd.luna.widgets.WidgetGalleryController;
 
+import java.time.LocalDate;
 import java.util.List;
 
 public class MainActivity extends Activity {
@@ -57,8 +61,16 @@ public class MainActivity extends Activity {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable reloadApps = () -> showApps(appRepository.getLaunchableApps());
     private final Runnable checkApps = this::checkApps;
+    private final Runnable checkUpdate = () -> Updater.onHome(this);
     /** The apps home and launchpad were last built with. */
     private List<LauncherApp> apps;
+    /** The day LunaCalendar's icon shows. */
+    private LocalDate iconDay = LocalDate.now();
+    private final BroadcastReceiver dayReceiver = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            checkApps();
+        }
+    };
     /** Installs, uninstalls and updates: refresh the grid, dock and launchpad. */
     private final LauncherApps.Callback packageCallback = new LauncherApps.Callback() {
         @Override public void onPackageRemoved(String packageName, UserHandle user) {
@@ -162,6 +174,10 @@ public class MainActivity extends Activity {
         });
         LauncherApps launcherApps = getSystemService(LauncherApps.class);
         if (launcherApps != null) launcherApps.registerCallback(packageCallback, handler);
+        IntentFilter newDay = new IntentFilter(Intent.ACTION_DATE_CHANGED);
+        newDay.addAction(Intent.ACTION_TIME_CHANGED);
+        newDay.addAction(Intent.ACTION_TIMEZONE_CHANGED);
+        registerReceiver(dayReceiver, newDay);
     }
 
     /** Bluetooth connection state requires runtime access on Android 12+. */
@@ -206,6 +222,7 @@ public class MainActivity extends Activity {
     @Override protected void onDestroy() {
         LauncherApps launcherApps = getSystemService(LauncherApps.class);
         if (launcherApps != null) launcherApps.unregisterCallback(packageCallback);
+        unregisterReceiver(dayReceiver);
         handler.removeCallbacksAndMessages(null);
         super.onDestroy();
     }
@@ -216,15 +233,16 @@ public class MainActivity extends Activity {
         handler.postDelayed(reloadApps, 300);
     }
 
-    /** Rebuilds home and launchpad only if the installed apps differ from what they show. */
+    /** Rebuilds home and launchpad only if the installed apps or the day differ from what they show. */
     private void checkApps() {
         List<LauncherApp> installed = appRepository.getLaunchableApps();
-        if (!LauncherApp.sameApps(apps, installed)) showApps(installed);
+        if (!LauncherApp.sameApps(apps, installed) || !iconDay.equals(LocalDate.now())) showApps(installed);
     }
 
     /** Rebuilds home and launchpad with these apps and fresh icons. */
     private void showApps(List<LauncherApp> installed) {
         apps = installed;
+        iconDay = LocalDate.now();
         icons.clearIconCache();
         homeEdit.exitEditMode();
         homeScreen.setApps(apps);
@@ -280,6 +298,8 @@ public class MainActivity extends Activity {
         if (bluetoothStatus != null) bluetoothStatus.refreshStatus();
         WeatherStore.refreshTrackedLocation(this);
         if (controlCenter != null) controlCenter.onResume();
+        handler.removeCallbacks(checkUpdate);
+        handler.postDelayed(checkUpdate, 1000); // after the way back home has been drawn
     }
 
     /** Pressing Home while Luna is in front closes the launchpad and control center. */

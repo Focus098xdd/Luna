@@ -142,8 +142,11 @@ class CarAppConnection(
         error = null
         cleanedUp = false
         val bindIntent = Intent(CarAppInfo.SERVICE_ACTION).setComponent(info.service)
-        // A second session of the same app, for the cluster display: the library tells them apart by SessionInfo.
-        if (cluster) SessionInfoIntentEncoder.encode(SessionInfo(SessionInfo.DISPLAY_TYPE_CLUSTER, "aare-cluster"), bindIntent)
+        // Each connection gets a session of its own: the library and Android tell them apart by SessionInfo. With the
+        // same one, a car joins the session of the phone's preview, or the one it left behind while something else
+        // keeps the app's service running, and an app sets its map's SurfaceCallback only when its session starts.
+        val display = if (cluster) SessionInfo.DISPLAY_TYPE_CLUSTER else SessionInfo.DISPLAY_TYPE_MAIN
+        SessionInfoIntentEncoder.encode(SessionInfo(display, "aare-${java.util.UUID.randomUUID()}"), bindIntent)
         val ok = runCatching {
             // BIND_ABOVE_CLIENT: hosted apps (especially navigation ones) do their own background
             // work — location updates, rerouting — and get killed under memory pressure more often

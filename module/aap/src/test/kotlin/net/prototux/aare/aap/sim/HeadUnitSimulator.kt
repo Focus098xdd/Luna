@@ -89,10 +89,11 @@ class HeadUnitSimulator(
      * does, even the ones aasdk's definitions call required.
      */
     omitZeroFields: Boolean = false,
+    /** Pass the same one again to reconnect as the head unit the phone already trusts. */
+    val huCert: SelfSignedCertificate.Generated = SelfSignedCertificate.generate("AARE simulated head unit"),
 ) {
     /** False when encoding like a proto3 head unit: fields set to 0 are not written. */
     private val writeZeros = !omitZeroFields
-    val huCert = SelfSignedCertificate.generate("AARE simulated head unit")
     private val cryptor = Cryptor(huCert.certificate, huCert.keyPair.private, client = true)
     @Volatile private var tlsUp = false
     private val reader = FrameReader(transport.input) { if (tlsUp) cryptor else null }
@@ -269,14 +270,30 @@ class HeadUnitSimulator(
         sendRaw(mic, pcm)
     }
 
+    /** What the car allows while it drives: 0 is everything, 31 nothing. */
+    fun drivingStatus(status: Int) =
+        send(sensors, SensorMsg.BATCH, SensorBatch.newBuilder().addDrivingStatusData(DrivingStatusData.newBuilder().setStatus(status)).build())
+
     /** Taps the screen at (x, y). */
     fun tap(x: Int, y: Int) {
-        for (action in listOf(PointerAction.ACTION_DOWN, PointerAction.ACTION_UP)) {
-            send(input, InputMsg.INPUT_REPORT, InputReport.newBuilder().setTimestamp(System.nanoTime())
-                .setTouchEvent(TouchEvent.newBuilder().setAction(action).setActionIndex(0)
-                    .addPointerData(TouchEvent.Pointer.newBuilder().setX(x).setY(y).setPointerId(0))).build())
-        }
+        touch(PointerAction.ACTION_DOWN, x, y)
+        touch(PointerAction.ACTION_UP, x, y)
     }
+
+    /** Drags a finger from one spot to another, for a third of a second. */
+    fun drag(x1: Int, y1: Int, x2: Int, y2: Int) {
+        touch(PointerAction.ACTION_DOWN, x1, y1)
+        for (i in 1..20) {
+            Thread.sleep(16)
+            touch(PointerAction.ACTION_MOVED, x1 + (x2 - x1) * i / 20, y1 + (y2 - y1) * i / 20)
+        }
+        touch(PointerAction.ACTION_UP, x2, y2)
+    }
+
+    private fun touch(action: PointerAction, x: Int, y: Int) =
+        send(input, InputMsg.INPUT_REPORT, InputReport.newBuilder().setTimestamp(System.nanoTime())
+            .setTouchEvent(TouchEvent.newBuilder().setAction(action).setActionIndex(0)
+                .addPointerData(TouchEvent.Pointer.newBuilder().setX(x).setY(y).setPointerId(0))).build())
 
     /** Presses and releases a car key (Android keycode numbering). */
     fun key(code: Int) {

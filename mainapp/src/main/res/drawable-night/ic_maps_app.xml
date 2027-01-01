@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- LunaMaps's icon, dark. Luna's icon mask rounds the square. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <path android:fillColor="#FF1F2124" android:pathData="M0,0h48v48h-48z" />
+    <path android:fillColor="#FF88C0FF" android:pathData="M35.3104 14.9112C36.2514 12.8813 34.131 10.7609 32.1011 11.7019L10.1295 22.2158C8.25696 23.1118 8.82074 25.915 10.8941 26.0174L18.7098 26.4035C19.7368 26.4543 20.558 27.2755 20.6087 28.3024L20.9948 36.118C21.0972 38.1914 23.9004 38.7552 24.7964 36.8827L35.3104 14.9112Z" />
+</vector>

@@ -1,11 +1,14 @@
 package io.github.focus098xdd.luna.overlay;
 
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.app.KeyguardManager;
 import android.app.Notification;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
+import android.app.Person;
 import android.content.BroadcastReceiver;
 import android.content.ComponentName;
 import android.content.Context;
@@ -19,6 +22,7 @@ import android.graphics.Color;
 import android.graphics.PixelFormat;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.Icon;
 import android.hardware.display.DisplayManager;
 import android.media.AudioManager;
 import android.media.AudioPlaybackConfiguration;
@@ -59,14 +63,15 @@ import io.github.focus098xdd.luna.controlcenter.ControlCenterController;
 import io.github.focus098xdd.luna.ui.DesignScale;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
 /**
  * iOS-style Dynamic Island: a black horizontal pill at the top centre, over every app. On a phone
- * held sideways it stands vertically around the camera notch. {@link AssistiveTouchService} shows it in
- * its own accessibility overlay window. It morphs
+ * held sideways it is hidden, and only comes out of the top left corner when someone calls.
+ * {@link AssistiveTouchService} shows it in its own accessibility overlay window. It morphs
  * (size and corner radius spring together) between:
  * <ul>
  *   <li>idle: a small pill;</li>
@@ -76,7 +81,9 @@ import java.util.Set;
  *   <li>charging: briefly "Charging" and the battery level in green when a charger is
  *       plugged in; the same for AirPods and their battery when they connect;</li>
  *   <li>notifications: briefly the app icon, title and text of a new notification (tap to
- *       open it). Skipped while the device is locked, for silent / ongoing / filtered ones.</li>
+ *       open it). Skipped while the device is locked, for silent / ongoing / filtered ones;</li>
+ *   <li>a call: who is calling, for as long as it rings, with buttons to decline and answer it
+ *       (tap to open the call). All of it comes from the phone app's notification.</li>
  * </ul>
  * Now playing follows every kind of playback it can see: all active media sessions (each one
  * is watched, so whichever starts playing takes over), sessions that only show up through a
@@ -93,16 +100,18 @@ public final class DynamicIsland implements MediaListenerService.Listener {
     public static final String KEY_CHARGING = "charging";
     public static final String KEY_AIRPODS = "airpods";
     public static final String KEY_NOTIFICATIONS = "notifications";
+    public static final String KEY_CALLS = "calls";
 
     private static final int IDLE = 0;
     private static final int MEDIA = 1;
     private static final int MEDIA_EXPANDED = 2;
     private static final int CHARGING = 3;
     private static final int NOTIFICATION = 4;
+    private static final int CALL = 5;
 
     /** Pill sizes per state, in dp: {width, height}. */
     private static final float[][] SIZE = {
-            { 110, 30 }, { 220, 30 }, { 400, 156 }, { 260, 30 }, { 400, 68 },
+            { 110, 30 }, { 220, 30 }, { 400, 156 }, { 260, 30 }, { 400, 68 }, { 400, 76 },
     };
     private static final float TOP_DP = 6f;
     private static final float MAX_RADIUS_DP = 34f;
@@ -113,6 +122,7 @@ public final class DynamicIsland implements MediaListenerService.Listener {
     /** Session-less audio must last this long before it counts as playing (skips taps and blips). */
     private static final long AUDIO_SETTLE_MS = 1500;
     private static final int CHARGING_GREEN = 0xFF34C759;
+    private static final int DECLINE_RED = 0xFFFF3B30;
     private static final int SECONDARY_TEXT = 0xFFA0A0A8;
 
     private final Context context;
@@ -123,16 +133,16 @@ public final class DynamicIsland implements MediaListenerService.Listener {
     private final AudioManager audio;
     private final ComponentName listenerComponent;
 
-    /** Where the notch of a phone held sideways is (Gravity.LEFT / RIGHT); 0 = the island is horizontal. */
-    private int notchSide;
-    /** Turning a phone from one side to the other moves the notch without a configuration change. */
+    /** Turning a phone from one side to the other moves the camera without a configuration change. */
     private final DisplayManager.DisplayListener displayListener = new DisplayManager.DisplayListener() {
         @Override public void onDisplayAdded(int displayId) { }
 
         @Override public void onDisplayRemoved(int displayId) { }
 
         @Override public void onDisplayChanged(int displayId) {
-            if (DesignScale.isPhoneScreen(context) && findNotchSide() != notchSide) onConfigurationChanged();
+            if (!isSideways() || shownState != CALL || params.x == besideCamera()) return;
+            placeWindow();
+            windowManager.updateViewLayout(windowRoot, params);
         }
     };
 
@@ -140,7 +150,7 @@ public final class DynamicIsland implements MediaListenerService.Listener {
     private FrameLayout windowRoot;
     private GradientDrawable pillBackground;
     private WindowManager.LayoutParams params;
-    private final View[] contents = new View[5];
+    private final View[] contents = new View[6];
     private ValueAnimator morph;
     private int shownState = -1;
 
@@ -160,6 +170,18 @@ public final class DynamicIsland implements MediaListenerService.Listener {
     private TextView notificationTitle;
     private TextView notificationText;
     private PendingIntent notificationIntent;
+    // Call
+    private ImageView callPicture;
+    private TextView callName;
+    private TextView callText;
+    private View declineButton;
+    private View answerButton;
+    /** The notification of the call that rings, and of the one that was dealt with here but may ring on. */
+    private String callKey;
+    private String callDone;
+    private PendingIntent callIntent;
+    private PendingIntent declineIntent;
+    private PendingIntent answerIntent;
 
     private boolean started;
     private boolean expanded;
@@ -181,6 +203,7 @@ public final class DynamicIsland implements MediaListenerService.Listener {
     private boolean audioOnly;
     private Object playbackCallback;
     private final Runnable checkAudio = this::checkAudio;
+    private final Runnable forgetCall = () -> callDone = null;
     private final Set<String> alertedKeys = new HashSet<>();
 
     private final Runnable clearAlert = () -> {
@@ -243,7 +266,7 @@ public final class DynamicIsland implements MediaListenerService.Listener {
         prefs(context).edit().putBoolean(KEY_ENABLED, enabled).apply();
     }
 
-    /** Whether one kind of content (KEY_MEDIA, KEY_CHARGING, KEY_AIRPODS, KEY_NOTIFICATIONS) is shown. */
+    /** Whether one kind of content (KEY_MEDIA, KEY_CHARGING, KEY_AIRPODS, KEY_NOTIFICATIONS, KEY_CALLS) is shown. */
     public static boolean shows(Context context, String key) {
         return prefs(context).getBoolean(key, true);
     }
@@ -261,7 +284,7 @@ public final class DynamicIsland implements MediaListenerService.Listener {
         }
         start();
         if (prefs.getBoolean(KEY_MEDIA, true)) trackSessions(); else untrackSessions();
-        if ((prefs.getBoolean(KEY_MEDIA, true) || prefs.getBoolean(KEY_NOTIFICATIONS, true))
+        if ((prefs.getBoolean(KEY_MEDIA, true) || prefs.getBoolean(KEY_NOTIFICATIONS, true) || prefs.getBoolean(KEY_CALLS, true))
                 && !MediaListenerService.hasAccess(context) && !accessRequested) {
             accessRequested = true; // once per run; Luna Settings offers it again
             MediaListenerService.requestAccessQuietly(context);
@@ -332,6 +355,8 @@ public final class DynamicIsland implements MediaListenerService.Listener {
         expanded = false;
         shownState = -1;
         alertedKeys.clear();
+        callKey = null;
+        callDone = null;
     }
 
     /** Hidden while a screenshot is taken, like the AssistiveTouch button. */
@@ -346,8 +371,9 @@ public final class DynamicIsland implements MediaListenerService.Listener {
         return audioOnly || (mediaController != null && ControlCenterController.isPlaying(mediaController));
     }
 
-    /** What the pill should show now: an alert, the expanded player, the compact player or idle. */
+    /** What the pill should show now: a call, an alert, the expanded player, the compact player or idle. */
     private int targetState() {
+        if (callKey != null) return CALL;
         if (alert >= 0) return alert;
         boolean media = prefs.getBoolean(KEY_MEDIA, true) && (mediaController != null || audioOnly);
         if (expanded && media) return MEDIA_EXPANDED;
@@ -387,11 +413,19 @@ public final class DynamicIsland implements MediaListenerService.Listener {
         next.setAlpha(0f);
         next.animate().alpha(1f).setStartDelay(MORPH_MS / 3).setDuration(200).start();
 
+        if (morph != null) morph.cancel();
+        boolean sideways = isSideways();
+        if (sideways && state == CALL) { // out of nothing, not out of what was hidden
+            int[] idle = sizePx(IDLE);
+            applySize(idle[0], idle[1]);
+            placeWindow();
+        } else if (sideways) {
+            pill.animate().alpha(0f).setDuration(MORPH_MS / 2).start();
+        }
         ViewGroup.LayoutParams current = pill.getLayoutParams();
         int fromWidth = current.width;
         int fromHeight = current.height;
         int[] to = sizePx(state);
-        if (morph != null) morph.cancel();
         morph = ValueAnimator.ofFloat(0f, 1f);
         morph.setDuration(MORPH_MS);
         morph.setInterpolator(new OvershootInterpolator(1.0f));
@@ -401,6 +435,13 @@ public final class DynamicIsland implements MediaListenerService.Listener {
             applySize(Math.round(fromWidth + (to[0] - fromWidth) * f),
                     Math.round(fromHeight + (to[1] - fromHeight) * f));
             windowManager.updateViewLayout(windowRoot, params);
+        });
+        morph.addListener(new AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(Animator animation) {
+                pill.animate().cancel();
+                pill.setAlpha(1f);
+                placeWindow(); // on a phone held sideways it goes away after a call
+            }
         });
         morph.start();
     }
@@ -413,32 +454,32 @@ public final class DynamicIsland implements MediaListenerService.Listener {
         contentParams.width = width;
         contentParams.height = height;
         pill.setLayoutParams(contentParams);
-        boolean vertical = notchSide != 0;
-        params.width = vertical ? height : width;
-        params.height = vertical ? width : height;
-        pill.setRotation(notchSide == Gravity.LEFT ? -90f : vertical ? 90f : 0f); // turns with the phone
+        params.width = width;
+        params.height = height;
         windowRoot.getLayoutParams().width = params.width;
         windowRoot.getLayoutParams().height = params.height;
         pillBackground.setCornerRadius(Math.min(height / 2f, dp(MAX_RADIUS_DP)));
     }
 
-    /** Top centre, or beside the notch of a phone held sideways; hidden on a sideways phone without one. */
+    /** Top centre. A phone held sideways has no room for it there: only a call shows, at the top left. */
     private void placeWindow() {
-        boolean sideways = DesignScale.isPhoneScreen(context) && context.getResources().getConfiguration().orientation
-                == Configuration.ORIENTATION_LANDSCAPE;
-        notchSide = sideways ? findNotchSide() : 0;
-        params.gravity = notchSide == 0 ? Gravity.TOP | Gravity.CENTER_HORIZONTAL : notchSide | Gravity.CENTER_VERTICAL;
-        params.x = notchSide == 0 ? 0 : dp(TOP_DP);
-        params.y = notchSide == 0 ? dp(TOP_DP) : 0;
-        windowRoot.setVisibility(sideways && notchSide == 0 ? View.GONE : View.VISIBLE);
+        boolean sideways = isSideways();
+        params.gravity = Gravity.TOP | (sideways ? Gravity.LEFT : Gravity.CENTER_HORIZONTAL);
+        params.x = sideways ? besideCamera() : 0;
+        params.y = dp(TOP_DP);
+        windowRoot.setVisibility(sideways && shownState != CALL ? View.GONE : View.VISIBLE);
     }
 
-    /** The screen side the camera notch is on now: Gravity.LEFT, Gravity.RIGHT, or 0 for neither. */
-    private int findNotchSide() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return 0;
+    private boolean isSideways() {
+        return DesignScale.isPhoneScreen(context) && context.getResources().getConfiguration().orientation
+                == Configuration.ORIENTATION_LANDSCAPE;
+    }
+
+    /** From the left edge, past the camera if it is on that side. */
+    private int besideCamera() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return dp(2 * TOP_DP);
         DisplayCutout cutout = windowManager.getDefaultDisplay().getCutout();
-        if (cutout == null) return 0;
-        return cutout.getSafeInsetLeft() > 0 ? Gravity.LEFT : cutout.getSafeInsetRight() > 0 ? Gravity.RIGHT : 0;
+        return dp(2 * TOP_DP) + (cutout == null ? 0 : cutout.getSafeInsetLeft());
     }
 
     /** Repositions and resizes the island after the display rotates. */
@@ -451,9 +492,10 @@ public final class DynamicIsland implements MediaListenerService.Listener {
         windowManager.updateViewLayout(windowRoot, params);
     }
 
-    /** Width and height of a state in pixels. */
+    /** Width and height of a state in pixels; never wider than the screen. */
     private int[] sizePx(int state) {
-        return new int[] { dp(SIZE[state][0]), dp(SIZE[state][1]) };
+        int widest = context.getResources().getDisplayMetrics().widthPixels - 2 * dp(TOP_DP);
+        return new int[] { Math.min(dp(SIZE[state][0]), widest), dp(SIZE[state][1]) };
     }
 
     // ---- Taps ----
@@ -479,6 +521,9 @@ public final class DynamicIsland implements MediaListenerService.Listener {
             case CHARGING:
                 handler.removeCallbacks(clearAlert);
                 clearAlert.run();
+                break;
+            case CALL:
+                finishCall(callIntent);
                 break;
             default:
                 break;
@@ -559,19 +604,24 @@ public final class DynamicIsland implements MediaListenerService.Listener {
 
     /** Notification access became available: start following media sessions. */
     @Override public void onListenerConnected() {
+        if (callKey != null && Arrays.stream(MediaListenerService.active()).noneMatch(each -> each.getKey().equals(callKey))) {
+            endCall(callKey); // it stopped while nobody told
+        }
         if (started && prefs.getBoolean(KEY_MEDIA, true)) trackSessions();
     }
 
     /** A removed media notification may take its session with it. */
     @Override public void onNotificationRemoved(StatusBarNotification removed) {
         if (sessionsTracked && sessionToken(removed) != null) rewatch();
+        endCall(removed.getKey());
     }
 
     /** Shows a new notification's icon, title and text if it should alert. */
     @Override public void onNotificationPosted(StatusBarNotification posted,
                                                NotificationListenerService.RankingMap ranking) {
         if (sessionsTracked && sessionToken(posted) != null) rewatch(); // a player's media notification
-        if (!started || !prefs.getBoolean(KEY_NOTIFICATIONS, true) || !shouldShow(posted, ranking)) return;
+        if (!started || showCall(posted, ranking)) return;
+        if (!prefs.getBoolean(KEY_NOTIFICATIONS, true) || !shouldShow(posted, ranking)) return;
         Notification notification = posted.getNotification();
         Bundle extras = notification.extras;
         CharSequence title = extras.getCharSequence(Notification.EXTRA_TITLE);
@@ -601,6 +651,11 @@ public final class DynamicIsland implements MediaListenerService.Listener {
         boolean seen = !alertedKeys.add(posted.getKey());
         if (seen && (notification.flags & Notification.FLAG_ONLY_ALERT_ONCE) != 0) return false;
         if (alertedKeys.size() > 200) alertedKeys.clear();
+        return mayAlert(posted, ranking);
+    }
+
+    /** Neither silent, nor kept back by Do Not Disturb, nor on the lock screen. */
+    private boolean mayAlert(StatusBarNotification posted, NotificationListenerService.RankingMap ranking) {
         if (ranking != null) {
             NotificationListenerService.Ranking rank = new NotificationListenerService.Ranking();
             if (ranking.getRanking(posted.getKey(), rank)) {
@@ -620,6 +675,83 @@ public final class DynamicIsland implements MediaListenerService.Listener {
         } catch (PackageManager.NameNotFoundException e) {
             return packageName;
         }
+    }
+
+    // ---- Calls ----
+
+    /**
+     * Whether a notification with this category and Notification.EXTRA_CALL_TYPE is about a call that rings now.
+     * While the phone app shows the call itself, it neither takes the screen nor pops up.
+     */
+    static boolean isRinging(String category, int callType, boolean takesScreen, boolean popsUp) {
+        if (callType != Notification.CallStyle.CALL_TYPE_UNKNOWN) {
+            return callType == Notification.CallStyle.CALL_TYPE_INCOMING && (takesScreen || popsUp);
+        }
+        return Notification.CATEGORY_CALL.equals(category) && takesScreen; // an older app: only one that rings wants the screen
+    }
+
+    /** Shows who is calling until it is answered or stops; false if this notification isn't about that. */
+    private boolean showCall(StatusBarNotification posted, NotificationListenerService.RankingMap ranking) {
+        Notification notification = posted.getNotification();
+        Bundle extras = notification.extras;
+        NotificationListenerService.Ranking rank = new NotificationListenerService.Ranking();
+        boolean popsUp = ranking != null && ranking.getRanking(posted.getKey(), rank)
+                && rank.getImportance() >= NotificationManager.IMPORTANCE_HIGH;
+        if (!isRinging(notification.category, extras.getInt(Notification.EXTRA_CALL_TYPE),
+                notification.fullScreenIntent != null, popsUp)) {
+            endCall(posted.getKey()); // it was answered, or opened in the phone app
+            return false;
+        }
+        if (!prefs.getBoolean(KEY_CALLS, true)) return false;
+        if (posted.getKey().equals(callDone) || !mayAlert(posted, ranking)) return true;
+        CharSequence name = extras.getCharSequence(Notification.EXTRA_TITLE);
+        CharSequence text = extras.getCharSequence(Notification.EXTRA_TEXT);
+        Icon picture = notification.getLargeIcon();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            Person person = extras.getParcelable(Notification.EXTRA_CALL_PERSON);
+            if (person != null && picture == null) picture = person.getIcon();
+            if (person != null && TextUtils.isEmpty(name)) name = person.getName();
+        }
+        Drawable shown = picture == null ? null : picture.loadDrawable(context);
+        try {
+            if (shown == null) shown = context.getPackageManager().getApplicationIcon(posted.getPackageName());
+        } catch (PackageManager.NameNotFoundException ignored) { }
+        callPicture.setImageDrawable(shown);
+        callName.setText(TextUtils.isEmpty(name) ? appLabel(posted.getPackageName()) : name);
+        callIntent = notification.contentIntent != null ? notification.contentIntent : notification.fullScreenIntent;
+        declineIntent = extras.getParcelable(Notification.EXTRA_DECLINE_INTENT);
+        answerIntent = extras.getParcelable(Notification.EXTRA_ANSWER_INTENT);
+        // Android 15+ takes the caller and the actions out when the text could be a login code, which any bare number could.
+        boolean censored = answerIntent == null && extras.getInt(Notification.EXTRA_CALL_TYPE) == Notification.CallStyle.CALL_TYPE_INCOMING;
+        callText.setText(censored || TextUtils.isEmpty(text) ? context.getString(R.string.island_calling) : text);
+        // Apps that don't say which action is which only get the tap that opens the call.
+        declineButton.setVisibility(declineIntent == null ? View.GONE : View.VISIBLE);
+        answerButton.setVisibility(answerIntent == null ? View.GONE : View.VISIBLE);
+        callKey = posted.getKey();
+        update();
+        return true;
+    }
+
+    /** The call was dealt with here: goes away, also if the phone app still updates its notification. */
+    private void finishCall(PendingIntent intent) {
+        handler.removeCallbacks(forgetCall);
+        callDone = callKey;
+        callKey = null;
+        update();
+        if (intent != null) sendPendingIntent(intent);
+    }
+
+    /** This call doesn't ring any more. */
+    private void endCall(String key) {
+        if (key.equals(callKey)) {
+            callDone = callKey;
+            callKey = null;
+            update();
+        }
+        if (!key.equals(callDone)) return;
+        // Not at once: a phone app takes its notification away and posts it again when its screen turns.
+        handler.removeCallbacks(forgetCall);
+        handler.postDelayed(forgetCall, 1000);
     }
 
     // ---- Media sessions ----
@@ -936,6 +1068,27 @@ public final class DynamicIsland implements MediaListenerService.Listener {
         notice.addView(noticeText, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         contents[NOTIFICATION] = notice;
 
+        // Call: picture, "Incoming call" over the name, then decline and answer.
+        LinearLayout call = new LinearLayout(context);
+        call.setOrientation(LinearLayout.HORIZONTAL);
+        call.setGravity(Gravity.CENTER_VERTICAL);
+        call.setPadding(dp(14), 0, dp(14), 0);
+        callPicture = artView(24);
+        call.addView(callPicture, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        LinearLayout caller = new LinearLayout(context);
+        caller.setOrientation(LinearLayout.VERTICAL);
+        caller.setPadding(dp(12), 0, dp(8), 0);
+        callText = text(13, SECONDARY_TEXT, false);
+        callName = text(16, Color.WHITE, true);
+        caller.addView(callText);
+        caller.addView(callName);
+        call.addView(caller, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        declineButton = callButton(DECLINE_RED, R.string.island_decline, 135, () -> finishCall(declineIntent));
+        call.addView(declineButton);
+        answerButton = callButton(CHARGING_GREEN, R.string.island_answer, 0, () -> finishCall(answerIntent));
+        call.addView(answerButton);
+        contents[CALL] = call;
+
         for (View content : contents) {
             content.setVisibility(View.GONE);
             pill.addView(content, new FrameLayout.LayoutParams(
@@ -964,6 +1117,25 @@ public final class DynamicIsland implements MediaListenerService.Listener {
         button.setOnClickListener(view -> sendMediaAction(action));
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(48), dp(48));
         params.setMargins(dp(18), 0, dp(18), 0);
+        button.setLayoutParams(params);
+        return button;
+    }
+
+    /** A round button with a telephone, turned by some degrees. */
+    private View callButton(int color, int description, float turned, Runnable action) {
+        FrameLayout button = new FrameLayout(context);
+        GradientDrawable circle = new GradientDrawable();
+        circle.setShape(GradientDrawable.OVAL);
+        circle.setColor(color);
+        button.setBackground(circle);
+        ImageView phone = new ImageView(context);
+        phone.setImageResource(R.drawable.ic_island_call);
+        phone.setRotation(turned);
+        button.addView(phone, new FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER));
+        button.setContentDescription(context.getString(description));
+        button.setOnClickListener(view -> action.run());
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(48), dp(48));
+        params.setMarginStart(dp(10));
         button.setLayoutParams(params);
         return button;
     }

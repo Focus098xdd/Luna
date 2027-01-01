@@ -59,6 +59,7 @@ import io.github.focus098xdd.luna.overlay.StandbyMode;
 import io.github.focus098xdd.luna.settings.SettingsUi;
 import io.github.focus098xdd.luna.system.RootShell;
 import io.github.focus098xdd.luna.system.ShizukuShell;
+import io.github.focus098xdd.luna.system.Updater;
 import io.github.focus098xdd.luna.ui.DesignScale;
 import io.github.focus098xdd.luna.ui.IosContextMenu;
 import io.github.focus098xdd.luna.ui.IosDialog;
@@ -138,6 +139,11 @@ public class SettingsActivity extends Activity {
     /** Bumps the change stamp so the home screen recreates itself when it resumes. */
     private void markChanged() {
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putLong(KEY_CHANGED, System.currentTimeMillis()).apply();
+    }
+
+    @Override protected void onDestroy() {
+        if (isFinishing()) Updater.listener = null; // it holds this screen
+        super.onDestroy();
     }
 
     /** Applies Luna's own light / dark theme to this activity. */
@@ -807,6 +813,7 @@ public class SettingsActivity extends Activity {
         addIslandSwitch(shows, R.string.settings_island_charging, DynamicIsland.KEY_CHARGING);
         addIslandSwitch(shows, R.string.airpods, DynamicIsland.KEY_AIRPODS);
         addIslandSwitch(shows, R.string.settings_island_notifications, DynamicIsland.KEY_NOTIFICATIONS);
+        addIslandSwitch(shows, R.string.settings_island_calls, DynamicIsland.KEY_CALLS);
         addGroup(getString(R.string.settings_island_show), shows, null);
 
         LinearLayout access = ui.group();
@@ -1272,5 +1279,14 @@ public class SettingsActivity extends Activity {
         ui.addRow(group, ui.row(0, 0, getString(R.string.settings_model), Build.MODEL, null), inset);
         ui.addRow(group, ui.row(0, 0, getString(R.string.settings_font), getString(R.string.settings_font_value), null), inset);
         addGroup(null, group, null);
+
+        LinearLayout updates = ui.group();
+        ui.addRow(updates, ui.switchRow(0, 0, getString(R.string.update_automatic), Updater.isAutomatic(this),
+                on -> Updater.setAutomatic(this, on)), inset);
+        LinearLayout check = (LinearLayout) ui.actionRow(getString(R.string.update_check), false, () -> Updater.checkNow(this));
+        TextView status = ui.addValue(check, Updater.status());
+        Updater.listener = () -> status.setText(Updater.status());
+        ui.addRow(updates, check, inset);
+        addGroup(getString(R.string.update_header), updates, getString(R.string.update_footer));
     }
 }

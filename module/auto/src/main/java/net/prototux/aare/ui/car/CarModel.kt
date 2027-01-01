@@ -1,6 +1,7 @@
 package net.prototux.aare.ui.car
 
 import android.graphics.Bitmap
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -8,13 +9,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import net.prototux.aare.car.NextEvent
 import net.prototux.aare.car.Weather
+import net.prototux.aare.host.CarRuntime
 import net.prototux.aare.notify.PhoneGuidance
 
 /**
  * What kind of app an entry in the launcher is, which decides where its UI goes. [EXIT] has no UI:
  * it hands the screen back to the car's own.
  */
-enum class CarAppKind { NAVIGATION, MEDIA, TEMPLATED, ASSISTANT, MESSAGING, PHONE_SCREEN, BROWSER, CAR_DATA, STANDALONE, PROJECTED, OFFLINE_MAP, PHONE, SETTINGS, NOTIFICATIONS, EXIT }
+enum class CarAppKind { NAVIGATION, MEDIA, TEMPLATED, ASSISTANT, MESSAGING, PHONE_SCREEN, AIRPLAY, BROWSER, CAR_DATA, STANDALONE, PROJECTED, OFFLINE_MAP, PHONE, SETTINGS, NOTIFICATIONS, EXIT }
 
 /** One launchable app on the car screen. */
 @Stable
@@ -33,6 +35,9 @@ class CarAppEntry(
 ) {
     /** A hosted navigation app, or a navigation phone app launched on the car screen. */
     val isNav: Boolean get() = kind == CarAppKind.NAVIGATION || navigation
+
+    /** Whether it can look up "Home" and "Work". Luna's own maps don't know them. */
+    val knowsHome: Boolean get() = id != CarRuntime.LUNA_MAPS_ID && kind != CarAppKind.OFFLINE_MAP
 }
 
 @Stable
@@ -95,6 +100,8 @@ class CarUiState {
     var wallpaperImage by mutableStateOf<Bitmap?>(null)
     /** The hosted navigation app's trip (next step, distances), for the cluster's turn card. */
     var trip by mutableStateOf<androidx.car.app.navigation.model.Trip?>(null)
+    /** The arrow of [trip]'s next turn. */
+    var tripArrow by mutableStateOf<ImageBitmap?>(null)
     /** The package that sent [trip]: its maneuver icons are opened on that app's behalf. */
     var tripPackage by mutableStateOf<String?>(null)
     /** The weather next to the clock, if known and wanted. */

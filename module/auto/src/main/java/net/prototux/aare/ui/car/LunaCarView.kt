@@ -131,14 +131,14 @@ internal fun isOpen(doors: CarData.Doors, door: CarDoor): Boolean? = when (door)
     else -> doors.doorsOpen.getOrNull(door.ordinal)
 }
 
-/** Opens the map; Home and Work too when the navigation app can look them up (Luna's own map can't yet). */
+/** Opens the map; Home and Work too when the navigation app can look them up. */
 @Composable
 private fun LunaNavigateCard(state: CarUiState, actions: CarActions, c: LunaColors, u: Dp, modifier: Modifier) {
     val shape = RoundedCornerShape(u * 10)
     val nav = state.navApp()
     Column(modifier.shadow(u * 10, shape).clip(shape).background(c.card)) {
         LunaNavigateRow(Icons.Rounded.Search, R.string.luna_navigate, c, u) { nav?.let(actions::openApp) ?: actions.openLauncher() }
-        if (nav != null && nav.kind != CarAppKind.OFFLINE_MAP) {
+        if (nav?.knowsHome == true) {
             LunaNavigateRow(Icons.Rounded.Home, R.string.dash_menu_home, c, u) { actions.navigateTo("Home") }
             LunaNavigateRow(Icons.Rounded.Work, R.string.dash_work, c, u) { actions.navigateTo("Work") }
         }

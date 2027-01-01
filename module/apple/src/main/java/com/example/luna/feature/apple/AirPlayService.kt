@@ -75,13 +75,14 @@ class AirPlayService : Service(), RaopCallbackHandler, LogListener {
             return START_NOT_STICKY
         }
         running = this
+        notifyListeners()
         return START_STICKY
     }
 
     override fun onDestroy() {
         running = null
         stopServer()
-        onChanged?.run()
+        notifyListeners()
         super.onDestroy()
     }
 
@@ -149,11 +150,12 @@ class AirPlayService : Service(), RaopCallbackHandler, LogListener {
         !codec.isEncoder && codec.supportedTypes.any { it.equals(mime, ignoreCase = true) }
     }
 
-    /** The whole screen in its current orientation. */
+    /** The whole screen in its current orientation; lying, for a car's screen. */
     private fun displaySize(): Pair<Int, Int> {
         val mode = getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY).mode
         val long = maxOf(mode.physicalWidth, mode.physicalHeight)
         val short = minOf(mode.physicalWidth, mode.physicalHeight)
+        if (onCar) return long to short
         return if (resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT) short to long else long to short
     }
 
@@ -173,8 +175,8 @@ class AirPlayService : Service(), RaopCallbackHandler, LogListener {
     private fun changed(show: Boolean) = main.post {
         if (running != this) return@post
         getSystemService(NotificationManager::class.java).notify(NOTIFICATION, notification())
-        onChanged?.run()
-        if (!show) return@post
+        notifyListeners()
+        if (!show || onCar) return@post
         try {
             startActivity(Intent(this, AirPlayActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (e: RuntimeException) {
@@ -300,8 +302,23 @@ class AirPlayService : Service(), RaopCallbackHandler, LogListener {
         var running: AirPlayService? = null
             private set
 
-        /** Called on the main thread when the code or the mirroring state changes. */
-        internal var onChanged: Runnable? = null
+        /** The car's screen shows the picture (Luna Auto), so [AirPlayActivity] stays away. Main thread. */
+        var onCar = false
+            set(on) {
+                if (field == on) return
+                field = on
+                running?.run { if (handle != 0L) advertiseSize() }
+                notifyListeners()
+            }
+
+        private val listeners = LinkedHashSet<Runnable>()
+
+        /** [listener] runs on the main thread when the receiver starts or stops, or its code, mirroring or [onCar] changes. */
+        fun addListener(listener: Runnable) { listeners += listener }
+
+        fun removeListener(listener: Runnable) { listeners -= listener }
+
+        private fun notifyListeners() = listeners.toList().forEach(Runnable::run)
 
         /** Android 17 asks before an app may use the local network. */
         @JvmStatic fun needsPermission(context: Context) = Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN &&

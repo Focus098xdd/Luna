@@ -9,7 +9,7 @@ import com.example.luna.feature.board.LunaBoardModule;
 import com.example.luna.feature.controlcenter.LunaControlCenterModule;
 import com.example.luna.feature.dynamicisland.LunaDynamicIslandModule;
 import com.example.luna.feature.key.LunaKeyModule;
-import com.example.luna.feature.link.LunaLinkModule;
+import com.example.luna.feature.link.LunaConnectModule;
 
 import java.util.List;
 
@@ -23,7 +23,7 @@ final class LunaModules {
     static List<LunaModuleApi> start(Context context) {
         if (modules == null) {
             Context app = context.getApplicationContext();
-            modules = List.of(new LunaLinkModule(app), new LunaBoardModule(app), new LunaKeyModule(app),
+            modules = List.of(new LunaConnectModule(app), new LunaBoardModule(app), new LunaKeyModule(app),
                     new LunaControlCenterModule(app), new LunaDynamicIslandModule(app),
                     new LunaAppleModule(app), new LunaAutoModule(app));
             for (LunaModuleApi module : modules) module.initialize();

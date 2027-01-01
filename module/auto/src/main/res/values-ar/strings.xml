@@ -316,8 +316,7 @@
     <string name="standalone_section_title">تطبيقات على شاشة السيارة (متقدم)</string>
     <string name="standalone_section_warning">هذه ليست تطبيقات Android Auto: يشغّل Luna Auto شاشة الهاتف العادية على شاشة السيارة ويحتاج إلى root أو Shizuku. استخدمها على مسؤوليتك الخاصة.</string>
     <string name="standalone_toggle_title">تشغيل تطبيقات الهاتف على شاشة السيارة</string>
-    <string name="standalone_toggle_subtitle">اختر التطبيقات أدناه. تظهر فقط عند التوقف، ما عدا تطبيقات الملاحة.</string>
-    <string name="standalone_nav_hint">خرائط Google وWaze وتطبيقات الملاحة الأخرى تستمر أثناء القيادة وتأخذ تبويب الخرائط وبطاقة الخريطة في لوحة القيادة. ما عداها يتوقف مؤقتًا أثناء حركة السيارة.</string>
+    <string name="standalone_toggle_subtitle">اختر التطبيقات أدناه. تظهر فقط عند التوقف.</string>
     <string name="standalone_nav_open">اضغط للفتح على شاشة السيارة</string>
     <string name="standalone_need_root">يحتاج إلى root أو Shizuku. أعدّ أحدهما في صفحة صوت السيارة، ثم عد إلى هنا.</string>
     <string name="standalone_not_native">ليس تطبيق Android Auto · استخدام أثناء التوقف</string>

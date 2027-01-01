@@ -209,7 +209,7 @@ public final class SettingsUi {
     }
 
     /** Adds the grey value on the right of a row. */
-    TextView addValue(LinearLayout row, CharSequence value) {
+    public TextView addValue(LinearLayout row, CharSequence value) {
         TextView view = label(value, 17, secondary, false);
         view.setMaxLines(1);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(

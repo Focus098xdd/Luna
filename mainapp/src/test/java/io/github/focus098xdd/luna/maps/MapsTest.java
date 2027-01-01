@@ -4,6 +4,9 @@ import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+
+import androidx.car.app.navigation.model.Maneuver;
 
 import io.github.focus098xdd.luna.R;
 
@@ -33,6 +36,15 @@ public class MapsTest {
         assertEquals("Main St", places.get(1).detail);
     }
 
+    @Test public void searchesTheCountryAroundTheDevice() throws Exception {
+        assertEquals("TH", MapsApi.parseCountry("{\"features\":[" + feature("\"name\":\"Asok\",\"countrycode\":\"TH\"", 100.56, 13.74) + "]}"));
+        assertEquals("", MapsApi.parseCountry("{\"features\":[]}")); // the open sea
+        String near = MapsApi.searchUrl("Big C", 13.7373, 100.5603, "TH");
+        assertTrue(near, near.contains("q=Big+C") && near.contains("&lat=13.73730&lon=100.56030&zoom=16") && near.endsWith("&countrycode=TH"));
+        String unknown = MapsApi.searchUrl("Big C", Double.NaN, Double.NaN, "");
+        assertFalse(unknown, unknown.contains("lat=") || unknown.contains("countrycode"));
+    }
+
     @Test public void placeSurvivesSaving() throws Exception {
         Place place = new Place("Café", "", 1.5, -2.5, PlaceKind.CAFE);
         Place read = Place.fromJson(new JSONObject(place.toJson().toString()));
@@ -44,8 +56,8 @@ public class MapsTest {
         String routes = "\"routes\":[{\"distance\":1500,\"duration\":300,"
                 + "\"geometry\":{\"type\":\"LineString\",\"coordinates\":[[10,50],[11,49],[10.5,51]]},"
                 + "\"legs\":[{\"steps\":["
-                + "{\"maneuver\":{\"type\":\"rotary\",\"exit\":2},\"name\":\"\",\"ref\":\"B 1\",\"distance\":1500,\"duration\":300},"
-                + "{\"maneuver\":{\"type\":\"arrive\",\"modifier\":\"left\"},\"name\":\"X\",\"distance\":0}]}]}]}";
+                + "{\"maneuver\":{\"type\":\"rotary\",\"exit\":2},\"name\":\"\",\"ref\":\"B 1\",\"driving_side\":\"left\",\"distance\":1500,\"duration\":300},"
+                + "{\"maneuver\":{\"type\":\"arrive\",\"modifier\":\"left\"},\"name\":\"X; Y\",\"distance\":0}]}]}]}";
         Route route = MapsApi.parseRoute("{\"waypoints\":[{\"distance\":12},{\"distance\":0}]," + routes);
         assertNull(MapsApi.parseRoute("{\"waypoints\":[{\"distance\":8000000},{\"distance\":0}]," + routes));
         assertArrayEquals(new double[] { 49, 10, 51, 11 }, route.bounds, 0);
@@ -54,11 +66,16 @@ public class MapsTest {
         assertEquals(300, route.steps.get(0).seconds, 0);
         assertArrayEquals(new double[] { 49, 11 }, route.points[1], 0);
         assertEquals(R.string.maps_step_arrive, route.steps.get(1).textRes);
+        assertEquals("X", route.steps.get(1).road);
+        assertEquals(true, route.steps.get(0).keepsLeft);
+        assertEquals(Maneuver.TYPE_ROUNDABOUT_ENTER_AND_EXIT_CW, Turns.maneuver(route.steps.get(0)));
     }
 
     @Test public void namesTurns() {
         assertEquals(R.string.maps_step_left, MapsApi.stepText("turn", "left"));
         assertEquals(R.string.maps_step_keep_left, MapsApi.stepText("fork", "left"));
+        assertEquals(R.string.maps_step_left, MapsApi.stepText("on ramp", "left"));
+        assertEquals(R.string.maps_step_keep_left, MapsApi.stepText("on ramp", "slight left"));
         assertEquals(R.string.maps_step_straight, MapsApi.stepText("new name", "straight"));
         assertEquals(R.string.maps_step_roundabout, MapsApi.stepText("rotary", "right"));
     }

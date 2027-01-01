@@ -81,6 +81,16 @@ final class Exposure {
         return short_;
     }
 
+    /** What the sensor is asked for: as far as it goes, and more only if {@code boost} percent can't make up for the rest. */
+    static int sensorPart(int iso, int most, int boost) {
+        return Math.max(Math.min(iso, most), iso * 100 / boost);
+    }
+
+    /** What is missing to {@code iso} when the sensor does {@code sensor}, in percent: 100 for nothing. */
+    static int boost(int iso, int sensor) {
+        return Math.round(100f * iso / sensor);
+    }
+
     private static long clamp(double value, long min, long max) {
         return Math.round(Math.max(min, Math.min(max, value)));
     }

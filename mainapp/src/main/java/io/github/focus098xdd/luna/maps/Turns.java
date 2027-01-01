@@ -1,15 +1,11 @@
 package io.github.focus098xdd.luna.maps;
 
 import android.content.Context;
-import android.icu.util.TimeZone;
-import android.telephony.TelephonyManager;
 
 import androidx.car.app.navigation.model.Maneuver;
 
 import io.github.focus098xdd.luna.R;
 
-import java.util.Arrays;
-import java.util.List;
 import java.util.Locale;
 
 /** How the steps of a route are written, spoken and drawn, the same on the phone and in the car. */
@@ -25,10 +21,6 @@ final class Turns {
             { R.string.maps_step_straight, R.drawable.ic_nav_straight, Maneuver.TYPE_STRAIGHT },
             { R.string.maps_step_merge, R.drawable.ic_nav_merge, Maneuver.TYPE_MERGE_SIDE_UNSPECIFIED },
     };
-    /** Where traffic keeps left. The directions server always says "right", even for the United Kingdom. */
-    private static final List<String> LEFT_HAND = Arrays.asList(("AG AI AU BB BD BM BN BS BT BW CY DM FJ FK GB GD GG GY HK "
-            + "ID IE IM IN JE JM JP KE KI KN KY LC LK LS MO MS MT MU MV MW MY MZ NA NP NR NZ PG PK SB SC SG SH SR SZ TC TH TL "
-            + "TO TT TV TZ UG VC VG VI WS ZA ZM ZW").split(" "));
 
     private Turns() { }
 
@@ -78,18 +70,18 @@ final class Turns {
         return Math.max(10, Math.round(meters / unit) * unit);
     }
 
-    static int icon(Context context, Route.Step step) {
+    static int icon(Route.Step step) {
         if (step.textRes == R.string.maps_step_uturn) {
-            return keepsLeft(context) ? R.drawable.ic_nav_uturn_right : R.drawable.ic_nav_uturn_left;
+            return step.keepsLeft ? R.drawable.ic_nav_uturn_right : R.drawable.ic_nav_uturn_left;
         }
         for (int[] look : LOOKS) if (look[0] == step.textRes) return look[1];
         return R.drawable.ic_nav_roundabout;
     }
 
     /** One of {@link Maneuver}'s types. */
-    static int maneuver(Context context, Route.Step step) {
+    static int maneuver(Route.Step step) {
         for (int[] look : LOOKS) if (look[0] == step.textRes) return look[2];
-        boolean left = keepsLeft(context);
+        boolean left = step.keepsLeft;
         if (step.textRes == R.string.maps_step_uturn) return left ? Maneuver.TYPE_U_TURN_RIGHT : Maneuver.TYPE_U_TURN_LEFT;
         if (step.textRes == R.string.maps_step_exit_roundabout) {
             return left ? Maneuver.TYPE_ROUNDABOUT_EXIT_CW : Maneuver.TYPE_ROUNDABOUT_EXIT_CCW;
@@ -98,13 +90,5 @@ final class Turns {
             return left ? Maneuver.TYPE_ROUNDABOUT_ENTER_AND_EXIT_CW : Maneuver.TYPE_ROUNDABOUT_ENTER_AND_EXIT_CCW;
         }
         return left ? Maneuver.TYPE_ROUNDABOUT_ENTER_CW : Maneuver.TYPE_ROUNDABOUT_ENTER_CCW;
-    }
-
-    /** By the country of the mobile network, else that of the time zone: the language says little. */
-    private static boolean keepsLeft(Context context) {
-        TelephonyManager phone = context.getSystemService(TelephonyManager.class);
-        String country = phone == null ? "" : phone.getNetworkCountryIso();
-        if (country == null || country.isEmpty()) country = TimeZone.getRegion(java.util.TimeZone.getDefault().getID());
-        return LEFT_HAND.contains(country.toUpperCase(Locale.ROOT));
     }
 }

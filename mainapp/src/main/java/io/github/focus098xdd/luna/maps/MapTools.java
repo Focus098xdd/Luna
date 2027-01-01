@@ -113,10 +113,20 @@ final class MapTools {
     }
 
     /** Looks ahead along the road from behind the arrow; {@code covered} is what lies over the map: left, top, right, bottom. */
-    @SuppressLint("MissingPermission")
     static void follow(MapLibreMap map, double[] covered) {
+        track(map, CameraMode.TRACKING_GPS, 16.8, null, 50.0, covered);
+    }
+
+    /** Keeps the dot in the middle of what isn't {@code covered}, seen from above with north up. */
+    static void center(MapLibreMap map, double[] covered) {
+        track(map, CameraMode.TRACKING, 15.0, 0.0, 0.0, covered);
+    }
+
+    @SuppressLint("MissingPermission")
+    private static void track(MapLibreMap map, int cameraMode, double zoom, Double bearing, Double tilt, double[] covered) {
         LocationComponent dot = map.getLocationComponent();
-        dot.setCameraMode(CameraMode.TRACKING_GPS, 700, 16.8, null, 50.0, new OnLocationCameraTransitionListener() {
+        if (dot.getCameraMode() != cameraMode) dot.setCameraMode(CameraMode.NONE); // from tracking to tracking it would skip zoom and tilt
+        dot.setCameraMode(cameraMode, 700, zoom, bearing, tilt, new OnLocationCameraTransitionListener() {
             @Override public void onLocationCameraTransitionFinished(int mode) {
                 dot.paddingWhileTracking(covered); // ignored during the transition
             }

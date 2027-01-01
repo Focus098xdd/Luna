@@ -22,6 +22,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
@@ -42,6 +43,7 @@ import net.prototux.aare.host.projected.ProjectedAppScreen
 import net.prototux.aare.host.projected.ProjectedHost
 import net.prototux.aare.launch.AppLauncher
 import net.prototux.aare.media.MediaHub
+import net.prototux.aare.mirror.AirPlayScreen
 import net.prototux.aare.mirror.MirrorScreen
 import net.prototux.aare.notify.CarNotificationListener
 import net.prototux.aare.notify.MessagingScreen
@@ -124,6 +126,10 @@ class CarRuntime(
      */
     var showsLiveProjection = false
         set(on) { field = on; ui.live3d = on }
+
+    /** Someone said a passenger watches: LunaCast and AirPlay go on while driving, until this car screen ends. */
+    var passengerWatches by mutableStateOf(false)
+    private val videoPaused get() = ui.drivingRestricted && !passengerWatches
 
     /** This car screen is on the phone itself (the preview). */
     val onPhone get() = !primary
@@ -250,7 +256,7 @@ class CarRuntime(
         // One navigation at a time, as in Android Auto: the other app is told to stop.
         connections.values.filter { it !== app && it.navigating }.forEach { it.stopNavigation() }
         navigatingApp = app
-        idOf(app)?.let { ui.activeNavAppId = it; settings.lastNavApp = app.info.packageName }
+        idOf(app)?.let { ui.activeNavAppId = it; ui.app(it)?.let { entry -> settings.lastNavApp = orderKey(entry) } }
     }
 
     override fun navigationEnded(app: CarAppConnection) {
@@ -258,6 +264,7 @@ class CarRuntime(
         if (app.cluster || navigatingApp !== app) return
         navigatingApp = null
         ui.trip = null
+        ui.tripArrow = null
         ui.tripPackage = null
         onTrip?.invoke(app, null)
     }
@@ -266,6 +273,7 @@ class CarRuntime(
         if (app.cluster) return // the main session reports the same trip
         if (navigatingApp != null && navigatingApp !== app) return
         ui.trip = trip
+        ui.tripArrow = trip.steps.firstOrNull()?.maneuver?.icon?.let { icons.load(it, 192, app.info.packageName) }
         ui.tripPackage = app.info.packageName
         onTrip?.invoke(app, trip)
     }
@@ -421,14 +429,14 @@ class CarRuntime(
     /** Rescans car apps (package manager work and icons on a background thread). */
     fun refreshApps() {
         scope.launch {
-            val (found, messaging) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                CarAppCatalog.query(context) to AndroidAutoApps.messagingApps(context)
+            val (found, messaging, otherMaps) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                Triple(CarAppCatalog.query(context), AndroidAutoApps.messagingApps(context), CarAppCatalog.otherMaps(context))
             }
-            applyApps(found, messaging)
+            applyApps(found, messaging, otherMaps)
         }
     }
 
-    private fun applyApps(found: List<CarAppInfo>, messaging: List<PhoneApp>) {
+    private fun applyApps(found: List<CarAppInfo>, messaging: List<PhoneApp>, otherMaps: Set<String>) {
         val hidden = settings.hiddenApps
         val assistantPkg = assistantPackage()
         carApps.clear()
@@ -446,7 +454,7 @@ class CarRuntime(
         }
         for (m in media.apps.value) {
             // An app that has a car UI of its own is shown once, as that.
-            if (m.packageName in hidden || entries.any { it.packageName == m.packageName }) continue
+            if (m.packageName in hidden || m.packageName in CarAppInfo.KNOWN_NAVIGATION_PACKAGES || entries.any { it.packageName == m.packageName }) continue
             entries += CarAppEntry(mediaId(m.packageName), m.packageName, m.label, m.icon, CarAppKind.MEDIA)
         }
         // Built in, like Android Auto's: calls and the car-side settings.
@@ -456,26 +464,20 @@ class CarRuntime(
         if (settings.phoneScreen && phoneScreenAllowed) {
             entries += CarAppEntry(PHONE_SCREEN_ID, context.packageName, context.getString(R.string.lunacast), builtinIcon(R.drawable.ic_phone_screen), CarAppKind.PHONE_SCREEN)
         }
-        // Ordinary phone apps the user allowed onto the car screen (needs root/Shizuku). A navigation
-        // app among them (Google Maps, Waze…) counts as the car's maps app and runs while driving;
-        // anything else is parked-only.
+        // An iPhone's or iPad's screen is as private as the phone's own.
+        if (phoneScreenAllowed) {
+            entries += CarAppEntry(AIRPLAY_ID, context.packageName, context.getString(R.string.airplay), builtinIcon(R.drawable.ic_car_airplay), CarAppKind.AIRPLAY)
+        }
+        // Ordinary phone apps the user allowed onto the car screen (needs root/Shizuku):
+        // parked-only.
         if (settings.standaloneApps && AppLauncher.available(context)) {
             for (pkg in settings.standaloneAppPackages) {
-                if (pkg in hidden || entries.any { it.packageName == pkg }) continue
+                if (pkg in hidden || pkg in otherMaps || entries.any { it.packageName == pkg }) continue
                 val info = runCatching { context.packageManager.getApplicationInfo(pkg, 0) }.getOrNull() ?: continue
                 val label = context.packageManager.getApplicationLabel(info).toString()
                 val icon = runCatching { context.packageManager.getApplicationIcon(info).toAppIcon(128) }.getOrNull()
-                entries += CarAppEntry(standaloneId(pkg), pkg, label, icon, CarAppKind.STANDALONE,
-                    navigation = pkg in CarAppInfo.KNOWN_NAVIGATION_PACKAGES)
+                entries += CarAppEntry(standaloneId(pkg), pkg, label, icon, CarAppKind.STANDALONE)
             }
-        }
-        // Projection apps: a patched Google Maps whose car UI renders through the private
-        // ICarProjection protocol. No root/Shizuku needed — the patch opens Maps' own permission
-        // guard, so AARE binds it directly. A navigation app: it takes the Maps card and the
-        // dashboard map, and keeps running while driving.
-        for (p in ProjectedAppCatalog.query(context)) {
-            if (p.packageName in hidden || entries.any { it.packageName == p.packageName }) continue
-            entries += CarAppEntry(projectedId(p.packageName), p.packageName, p.label, p.icon, CarAppKind.PROJECTED, navigation = true)
         }
         if (settings.browser) {
             entries += CarAppEntry(BROWSER_ID, context.packageName, context.getString(R.string.browser_app_label), builtinIcon(R.drawable.ic_car_browser), CarAppKind.BROWSER)
@@ -483,8 +485,8 @@ class CarRuntime(
         if (settings.carDataApp) {
             entries += CarAppEntry(CAR_DATA_ID, context.packageName, context.getString(R.string.car_data_app_label), builtinIcon(R.drawable.ic_car_data), CarAppKind.CAR_DATA)
         }
-        // OpenStreetMap, built in. LunaMaps will take this place.
-        if (settings.offlineMapApp) {
+        // Without internet: a map of a downloaded country, but no directions.
+        if (settings.offlineMapApp && OfflineMaps.hasAny(context)) {
             entries += CarAppEntry(OFFLINE_MAP_ID, context.packageName, context.getString(R.string.map_label),
                 builtinIcon(R.drawable.ic_car_map), CarAppKind.OFFLINE_MAP, navigation = true)
         }
@@ -505,10 +507,7 @@ class CarRuntime(
         // Restore the last navigation and media apps, so the dashboard isn't empty. Not a navigation app that
         // finished itself: its map card would stay blank instead of offering the picker.
         if (ui.activeNavAppId == null) {
-            val nav = entries.filter { it.isNav && it.id !in finished }
-            ui.activeNavAppId = // Built-in maps share this app's package: those are remembered by id.
-                (nav.firstOrNull { it.id == settings.lastNavApp } ?: nav.firstOrNull { it.packageName == settings.lastNavApp && it.packageName != context.packageName }
-                    ?: nav.firstOrNull { it.kind == CarAppKind.OFFLINE_MAP } ?: nav.singleOrNull())?.id
+            ui.activeNavAppId = firstNavApp(entries.filter { it.isNav && it.id !in finished }, settings.lastNavApp, ::orderKey)?.id
         }
         if (ui.activeMediaAppId == null) {
             ui.activeMediaAppId = entries.firstOrNull { it.kind == CarAppKind.MEDIA && it.packageName == settings.lastMediaApp }?.id
@@ -612,9 +611,6 @@ class CarRuntime(
 
     private fun builtinIcon(res: Int) = ContextCompat.getDrawable(context, res)?.toBitmap(128, 128)
 
-    /** Packages of the navigation apps hosted on the car screen. */
-    fun navigationPackages(): Set<String> = carApps.values.filter { it.isNavigation }.mapTo(HashSet()) { it.packageName }
-
     /** The connection for a car app entry, created on first use. */
     fun connection(id: String): CarAppConnection? {
         finished.remove(id)
@@ -694,7 +690,7 @@ class CarRuntime(
                 }
                 CarAppKind.NAVIGATION -> {
                     ui.activeNavAppId = app.id
-                    settings.lastNavApp = app.packageName
+                    settings.lastNavApp = orderKey(app)
                     connection(app.id)?.connect()
                 }
                 CarAppKind.STANDALONE -> if (app.navigation) {
@@ -800,7 +796,8 @@ class CarRuntime(
                                 if (m != null) media.Screen(m, ui.drivingRestricted, mod)
                             }
                             CarAppKind.MESSAGING -> MessagingScreen(app, ui.drivingRestricted, this, mod)
-                            CarAppKind.PHONE_SCREEN -> MirrorScreen(this, ui.drivingRestricted, mod)
+                            CarAppKind.PHONE_SCREEN -> MirrorScreen(this, videoPaused, mod)
+                            CarAppKind.AIRPLAY -> AirPlayScreen(this, videoPaused, mod)
                             CarAppKind.STANDALONE -> StandaloneAppScreen(this, ui.drivingRestricted, app.packageName, app.navigation, mod)
                             CarAppKind.PROJECTED -> ProjectedAppCatalog.component(app.packageName)?.let { comp ->
                                 ProjectedAppScreen(
@@ -842,7 +839,12 @@ class CarRuntime(
                             // it on the dashboard card; thumbnails get a button.
                             CarAppKind.OFFLINE_MAP -> if (showsLiveProjection) OfflineMapScreen(ui.night, mod)
                                 else StandaloneNavCard(app, mod) { actions.openApp(app) }
-                            else -> shownConnection(app.id)?.let { CarAppScreen(it, this, mod, compact = true) }
+                            else -> if (app.id == LUNA_MAPS_ID && !showsLiveProjection) StandaloneNavCard(app, mod) { actions.openApp(app) }
+                                // Luna's layout has a turn box of its own, so there it is only the map.
+                                else shownConnection(app.id)?.let { conn ->
+                                    val open = { actions.openApp(app) }
+                                    CarAppScreen(conn, this, mod, compact = true, onMapTap = open.takeIf { ui.shellLayout == Settings.LAYOUT_LUNA })
+                                }
                         }
                     },
                     overlay = { mod ->
@@ -862,14 +864,16 @@ class CarRuntime(
 
     companion object {
         private const val TAG = "AareRuntime"
-        fun carId(app: CarAppInfo) = "car:${app.service.flattenToShortString()}"
+        fun carId(app: CarAppInfo) = if (app.builtIn) LUNA_MAPS_ID else "car:${app.service.flattenToShortString()}"
         fun mediaId(pkg: String) = "media:$pkg"
         fun messagingId(pkg: String) = "messages:$pkg"
         fun standaloneId(pkg: String) = "standalone:$pkg"
         fun projectedId(pkg: String) = "projected:$pkg"
         const val PHONE_SCREEN_ID = "phone-screen"
+        const val AIRPLAY_ID = "airplay"
         const val BROWSER_ID = "browser"
         const val CAR_DATA_ID = "car-data"
+        const val LUNA_MAPS_ID = "luna-maps"
         const val OFFLINE_MAP_ID = "offline-map"
         const val PHONE_ID = "phone"
         const val SETTINGS_ID = "car-settings"
@@ -894,3 +898,7 @@ internal fun onRight(side: String, auto: Boolean): Boolean = when (side) {
     Settings.RAIL_RIGHT -> true
     else -> auto
 }
+
+/** The navigation app the dashboard starts with: the one used last ([last], as [key] names it), else LunaMaps, else the only one. */
+internal fun firstNavApp(apps: List<CarAppEntry>, last: String?, key: (CarAppEntry) -> String): CarAppEntry? =
+    apps.firstOrNull { key(it) == last } ?: apps.firstOrNull { it.id == CarRuntime.LUNA_MAPS_ID } ?: apps.singleOrNull()

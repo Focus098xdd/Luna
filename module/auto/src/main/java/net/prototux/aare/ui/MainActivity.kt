@@ -1317,7 +1317,7 @@ private fun Choices(title: String, options: List<Pair<String, String>>, selected
 // ---------------------------------------------------------------- apps
 
 /** Everything the car's launcher lists, as it groups it. */
-private class LauncherLists(val carApps: List<CarAppInfo>, val projected: List<PhoneApp>, val media: List<PhoneApp>, val messaging: List<PhoneApp>)
+private class LauncherLists(val carApps: List<CarAppInfo>, val media: List<PhoneApp>, val messaging: List<PhoneApp>)
 
 @Composable
 private fun AppsCard(settings: Settings) {
@@ -1331,13 +1331,9 @@ private fun AppsCard(settings: Settings) {
         value = withContext(Dispatchers.IO) {
             val car = CarAppCatalog.query(ctx)
             val carPkgs = car.mapTo(HashSet()) { it.packageName }
-            // Projected apps (patched Maps) are navigation apps; list them with the nav apps and
-            // keep them out of Messages (Maps uses notifications, so it matches the messaging filter).
-            val projected = net.prototux.aare.host.projected.ProjectedAppCatalog.query(ctx)
-                .map { PhoneApp(it.packageName, it.label, it.icon) }
             val media = AndroidAutoApps.mediaApps(ctx).filter { it.packageName !in carPkgs }
-            val shown = carPkgs + projected.map { it.packageName } + media.map { it.packageName }
-            LauncherLists(car, projected, media, AndroidAutoApps.messagingApps(ctx).filter { it.packageName !in shown })
+            val shown = carPkgs + media.map { it.packageName }
+            LauncherLists(car, media, AndroidAutoApps.messagingApps(ctx).filter { it.packageName !in shown })
         }
     }
     fun toggle(pkg: String, visible: Boolean) {
@@ -1353,12 +1349,9 @@ private fun AppsCard(settings: Settings) {
                 return@Section
             }
             AppGroup(stringResource(R.string.setup_app_group_nav))
-            if (l.carApps.isEmpty() && l.projected.isEmpty()) Text(stringResource(R.string.setup_app_list_no_nav), style = MaterialTheme.typography.bodyMedium)
+            if (l.carApps.isEmpty()) Text(stringResource(R.string.setup_app_list_no_nav), style = MaterialTheme.typography.bodyMedium)
             val navigationKind = stringResource(R.string.setup_app_kind_navigation)
             val genericKind = stringResource(R.string.setup_app_kind_generic)
-            l.projected.forEach { app ->
-                AppRow(app.icon, app.label, navigationKind, app.packageName !in hidden) { toggle(app.packageName, it) }
-            }
             l.carApps.forEach { app ->
                 val kind = if (app.isNavigation) navigationKind
                     else app.categories.firstOrNull()?.substringAfterLast('.')?.lowercase()?.replaceFirstChar { it.uppercase() } ?: genericKind
@@ -1407,8 +1400,7 @@ private fun AppsCard(settings: Settings) {
 private fun AppOrder(settings: Settings, l: LauncherLists, hidden: Set<String>, phoneScreen: Boolean, browser: Boolean) {
     // Keys as CarRuntime.orderKey: packages, or the built-in apps' ids.
     val all = buildList {
-        l.projected.forEach { add(Triple(it.packageName, it.label, it.icon)) }
-        l.carApps.forEach { add(Triple(it.packageName, it.label, it.icon)) }
+        l.carApps.forEach { add(Triple(if (it.builtIn) CarRuntime.LUNA_MAPS_ID else it.packageName, it.label, it.icon)) }
         l.media.forEach { add(Triple(it.packageName, it.label, it.icon)) }
         l.messaging.forEach { add(Triple(it.packageName, it.label, it.icon)) }
     }.filter { it.first !in hidden } + listOfNotNull(
@@ -1416,6 +1408,7 @@ private fun AppOrder(settings: Settings, l: LauncherLists, hidden: Set<String>, 
         Triple(CarRuntime.SETTINGS_ID, stringResource(R.string.setup_app_entry_settings), null),
         Triple(CarRuntime.NOTIFICATIONS_ID, stringResource(R.string.setup_app_entry_notifications), null),
         if (phoneScreen) Triple(CarRuntime.PHONE_SCREEN_ID, stringResource(R.string.lunacast), null) else null,
+        Triple(CarRuntime.AIRPLAY_ID, stringResource(R.string.airplay), null),
         if (browser) Triple(CarRuntime.BROWSER_ID, stringResource(R.string.browser_app_label), null) else null,
     )
     var order by remember { mutableStateOf(settings.appOrder) }
@@ -1468,8 +1461,6 @@ private fun StandaloneAppsSection(settings: Settings, ctx: android.content.Conte
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
         }
         if (enabled) {
-            Text(stringResource(R.string.standalone_nav_hint), style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
             val apps by produceState<List<Triple<String, String, android.graphics.Bitmap?>>?>(null) {
                 value = withContext(Dispatchers.IO) { launchableApps(ctx) }
             }
@@ -1489,19 +1480,20 @@ private fun StandaloneAppsSection(settings: Settings, ctx: android.content.Conte
     }
 }
 
-/** Every app with a launcher icon, except AARE itself, for the standalone allow-list: navigation apps first. */
+/** Every app with a launcher icon, except AARE itself and other maps, for the standalone allow-list. */
 private fun launchableApps(ctx: android.content.Context): List<Triple<String, String, android.graphics.Bitmap?>> {
     val pm = ctx.packageManager
     val intent = android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_LAUNCHER)
+    val otherMaps = CarAppCatalog.otherMaps(ctx)
     return pm.queryIntentActivities(intent, 0)
         .mapNotNull { it.activityInfo?.packageName }
-        .filter { it != ctx.packageName }
+        .filter { it != ctx.packageName && it !in otherMaps }
         .distinct()
         .mapNotNull { pkg ->
             val info = runCatching { pm.getApplicationInfo(pkg, 0) }.getOrNull() ?: return@mapNotNull null
             val icon = runCatching { pm.getApplicationIcon(info).toAppIcon(96) }.getOrNull()
             Triple(pkg, pm.getApplicationLabel(info).toString(), icon)
-        }.sortedWith(compareBy({ it.first !in net.prototux.aare.host.CarAppInfo.KNOWN_NAVIGATION_PACKAGES }, { it.second.lowercase() }))
+        }.sortedBy { it.second.lowercase() }
 }
 
 @Composable

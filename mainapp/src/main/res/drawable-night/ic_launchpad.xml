@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Launchpad's icon, dark. Luna's icon mask rounds the square. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <path android:fillColor="#FF1F2124" android:pathData="M0,0h48v48h-48z" />
+    <path android:fillColor="#FF000000" android:pathData="M0,38C0,42.9706 4.47715,47 10,47H38C43.5228,47 48,42.9706 48,38V48H0z" />
+    <path android:fillColor="#FFEE97FF" android:pathData="M22,17h4a3,3 0,0 1,3,3v4a3,3 0,0 1,-3,3h-4a3,3 0,0 1,-3,-3v-4a3,3 0,0 1,3,-3z" />
+    <path android:fillColor="#FF6D6D6D" android:pathData="M9,7h30a3,3 0,0 1,3,3v1a3,3 0,0 1,-3,3h-30a3,3 0,0 1,-3,-3v-1a3,3 0,0 1,3,-3z" />
+    <path android:fillColor="#FF81E4FF" android:pathData="M22,30h4a3,3 0,0 1,3,3v4a3,3 0,0 1,-3,3h-4a3,3 0,0 1,-3,-3v-4a3,3 0,0 1,3,-3z" />
+    <path android:fillColor="#FF3AE08D" android:pathData="M9,17h4a3,3 0,0 1,3,3v4a3,3 0,0 1,-3,3h-4a3,3 0,0 1,-3,-3v-4a3,3 0,0 1,3,-3z" />
+    <path android:fillColor="#FF6D6D6D" android:pathData="M9,30h4a3,3 0,0 1,3,3v4a3,3 0,0 1,-3,3h-4a3,3 0,0 1,-3,-3v-4a3,3 0,0 1,3,-3z" />
+    <path android:fillColor="#FFFFB326" android:pathData="M35,17h4a3,3 0,0 1,3,3v4a3,3 0,0 1,-3,3h-4a3,3 0,0 1,-3,-3v-4a3,3 0,0 1,3,-3z" />
+    <path android:fillColor="#FFAF53FF" android:pathData="M35,30h4a3,3 0,0 1,3,3v4a3,3 0,0 1,-3,3h-4a3,3 0,0 1,-3,-3v-4a3,3 0,0 1,3,-3z" />
+</vector>

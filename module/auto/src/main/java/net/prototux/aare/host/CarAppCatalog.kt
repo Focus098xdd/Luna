@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.os.Build
+import net.prototux.aare.host.projected.ProjectedAppCatalog
 import net.prototux.aare.ui.car.toAppIcon
 
 /** A Car App Library app installed on the phone. */
@@ -15,14 +16,12 @@ data class CarAppInfo(
     val icon: Bitmap?,
     val categories: Set<String>,
     val minApiLevel: Int,
+    /** LunaMaps: it is in this very app. */
+    val builtIn: Boolean = false,
 ) {
     val packageName: String get() = service.packageName
-    /**
-     * The NAVIGATION category is self-declared by the app, in its own manifest — nothing stops an
-     * app that isn't a map from claiming it to grab the dashboard's map widget (seen with Nuvio).
-     * So it's trusted only for packages in [KNOWN_NAVIGATION_PACKAGES], actual map/navigation apps.
-     */
-    val isNavigation: Boolean get() = CATEGORY_NAVIGATION in categories && packageName in KNOWN_NAVIGATION_PACKAGES
+    /** Only LunaMaps: [CarAppCatalog.otherMaps] are left out. */
+    val isNavigation: Boolean get() = CATEGORY_NAVIGATION in categories && builtIn
 
     companion object {
         const val SERVICE_ACTION = "androidx.car.app.CarAppService"
@@ -33,7 +32,7 @@ data class CarAppInfo(
         const val CATEGORY_CLUSTER = "androidx.car.app.category.FEATURE_CLUSTER"
         const val MIN_API_KEY = "androidx.car.app.minCarApiLevel"
 
-        /** Popular map/navigation apps allowed onto the dashboard's map widget. Ask to add more. */
+        /** Popular map/navigation apps: LunaCast may show them while driving. */
         val KNOWN_NAVIGATION_PACKAGES = setOf(
             "com.google.android.apps.maps", // Google Maps
             "com.waze",                     // Waze
@@ -53,15 +52,26 @@ data class CarAppInfo(
 /** Finds Car App Library apps: services answering `androidx.car.app.CarAppService`. */
 object CarAppCatalog {
 
+    /**
+     * Every navigation app but LunaMaps, which is the car's only one: the known ones, and whatever calls
+     * itself one. The car and the phone's lists of car apps leave them out.
+     */
+    fun otherMaps(context: Context): Set<String> {
+        val intent = Intent(CarAppInfo.SERVICE_ACTION).addCategory(CarAppInfo.CATEGORY_NAVIGATION)
+        @Suppress("DEPRECATION")
+        val declared = context.packageManager.queryIntentServices(intent, 0).map { it.serviceInfo.packageName }
+        return CarAppInfo.KNOWN_NAVIGATION_PACKAGES + ProjectedAppCatalog.packages + declared - context.packageName
+    }
+
     fun query(context: Context, iconSizePx: Int = 128): List<CarAppInfo> {
         val pm = context.packageManager
         val intent = Intent(CarAppInfo.SERVICE_ACTION)
         val flags = PackageManager.GET_META_DATA or PackageManager.GET_RESOLVED_FILTER
         val found = if (Build.VERSION.SDK_INT >= 33) pm.queryIntentServices(intent, PackageManager.ResolveInfoFlags.of(flags.toLong()))
             else @Suppress("DEPRECATION") pm.queryIntentServices(intent, flags)
+        val otherMaps = otherMaps(context)
         return found.mapNotNull { ri ->
-            val si = ri.serviceInfo ?: return@mapNotNull null
-            if (si.packageName == context.packageName) return@mapNotNull null
+            val si = ri.serviceInfo?.takeIf { it.packageName !in otherMaps } ?: return@mapNotNull null
             val categories = buildSet {
                 ri.filter?.categoriesIterator()?.forEach { add(it) }
             }
@@ -74,6 +84,7 @@ object CarAppCatalog {
                 icon = runCatching { si.loadIcon(pm).toAppIcon(iconSizePx) }.getOrNull(),
                 categories = categories,
                 minApiLevel = minApi,
+                builtIn = si.packageName == context.packageName,
             )
         }.distinctBy { it.service }
     }

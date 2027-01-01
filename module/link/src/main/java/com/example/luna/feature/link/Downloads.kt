@@ -17,9 +17,9 @@ import java.util.concurrent.TimeUnit
 
 /** Files on this device's side of a copy. */
 internal object Downloads {
-    private const val FOLDER = "LunaLink"
+    private const val FOLDER = "LunaConnect"
 
-    /** Saves what [write] writes as Download/LunaLink/[name]. Unless it ends OK, nothing stays. */
+    /** Saves what [write] writes as Download/LunaConnect/[name]. Unless it ends OK, nothing stays. */
     fun save(context: Context, name: String, write: (OutputStream) -> LinkResult): Pair<LinkResult, Uri?> {
         val clean = SharedFiles.cleanFileName(name)
         if (Build.VERSION.SDK_INT < 29) return saveOld(context, clean, write)

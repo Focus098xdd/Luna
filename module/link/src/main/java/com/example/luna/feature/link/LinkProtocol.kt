@@ -14,7 +14,7 @@ import javax.crypto.spec.SecretKeySpec
 import org.json.JSONArray
 import org.json.JSONObject
 
-// The parts of LunaLink that need no Android: codes, the QR text, proofs and message lines.
+// The parts of LunaConnect that need no Android: codes, the QR text, proofs and message lines.
 
 /** The one-time code of a pairing: 8 characters (40 bits), without the look-alikes 0/O and 1/I. */
 internal object LinkCode {
@@ -35,6 +35,7 @@ data class LinkInvite(val code: String, val name: String, val addresses: List<St
     override fun toString(): String = "$PREFIX$code:$port:${addresses.joinToString(",")}:$name"
 
     companion object {
+        /** The app's old name: devices with an older Luna read it, so it stays. */
         private const val PREFIX = "LUNALINK:1:"
 
         /** Reads a scanned code; null when it isn't Luna's. Only local addresses count: a QR code can come from anywhere. */

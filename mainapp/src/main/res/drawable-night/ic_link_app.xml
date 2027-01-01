@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- LunaConnect's icon, dark. Luna's icon mask rounds the square. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <path android:fillColor="#FF1F2124" android:pathData="M0,0h48v48h-48z" />
+    <path android:fillColor="#FF3BFB8B"
+        android:fillType="evenOdd" android:pathData="M12,17C12,14.2386 14.2386,12 17,12H23C25.7614,12 28,14.2386 28,17V20H31C33.7614,20 36,22.2386 36,25V31C36,33.7614 33.7614,36 31,36H25C22.2386,36 20,33.7614 20,31V28H17C14.2386,28 12,25.7614 12,23zM20,20V28H28V20z" />
+</vector>

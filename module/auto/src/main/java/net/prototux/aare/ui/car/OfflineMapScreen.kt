@@ -63,9 +63,9 @@ object OfflineMaps {
 }
 
 /**
- * "Map": OpenStreetMap following the phone's GPS. Uses the downloaded map of the country the phone is
+ * "Offline map": OpenStreetMap following the phone's GPS. Uses the downloaded map of the country the phone is
  * in, else loads the map from the internet. Moving it stops following until the button is tapped.
- * A map only; LunaMaps will bring directions.
+ * A map only, for places without internet; LunaMaps has the directions.
  */
 @Composable
 fun OfflineMapScreen(night: Boolean, modifier: Modifier) {

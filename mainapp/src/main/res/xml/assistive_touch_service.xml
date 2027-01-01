@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- AssistiveTouch: a floating button (accessibility overlay) with a menu of system actions.
      It reads no window content; it needs the overlay, performGlobalAction() and, for
-     LunaLink's remote control, gestures. It asks for key events only while LunaKeyService
+     LunaConnect's remote control, gestures. It asks for key events only while LunaKeyService
      needs them. -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:accessibilityEventTypes="typeWindowStateChanged"

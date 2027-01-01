@@ -49,7 +49,7 @@ interface RemoteInput {
  * shortcut: single pictures, about 15 a second and without sound; use a video codec if that isn't smooth enough.
  */
 internal object ScreenShare {
-    private const val TAG = "LunaLink"
+    private const val TAG = "LunaConnect"
     private const val LONG_SIDE = 1280
     private const val QUALITY = 60
     private const val FRAME_MILLIS = 66L
@@ -109,7 +109,7 @@ internal object ScreenShare {
 
         var size = pictureSize(display)
         var reader = reader(size)
-        val screen = checkNotNull(projection.createVirtualDisplay("LunaLink", size.x, size.y, context.resources.displayMetrics.densityDpi,
+        val screen = checkNotNull(projection.createVirtualDisplay("LunaConnect", size.x, size.y, context.resources.displayMetrics.densityDpi,
             DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, reader.surface, null, handler))
         try {
             connection.setTimeout(0) // no touch for hours is fine; a dead link shows when sending
@@ -214,7 +214,7 @@ class ScreenShareService : Service() {
             val consent = IntentCompat.getParcelableExtra(intent!!, EXTRA_CONSENT, Intent::class.java)!!
             ScreenShare.answer(getSystemService(MediaProjectionManager::class.java).getMediaProjection(Activity.RESULT_OK, consent))
         } catch (e: Exception) {
-            Log.w("LunaLink", "Can't show the screen", e)
+            Log.w("LunaConnect", "Can't show the screen", e)
             ScreenShare.answer(null)
             stopSelf()
         }

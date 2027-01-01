@@ -80,12 +80,13 @@ object AndroidAutoApps {
             .sortedBy { it.label.lowercase() }
     }
 
-    /** Enabled apps with `com.google.android.gms.car.application` meta-data, with their `<uses>` entries. */
+    /** Enabled apps with `com.google.android.gms.car.application` meta-data, other maps left out, with their `<uses>` entries. */
     private fun declaring(context: Context): List<Pair<ApplicationInfo, Set<String>>> {
         val pm = context.packageManager
+        val otherMaps = CarAppCatalog.otherMaps(context) // Google Maps counts as a messaging app, too
         @Suppress("DEPRECATION")
         return pm.getInstalledApplications(PackageManager.GET_META_DATA)
-            .filter { it.enabled && it.metaData?.containsKey(META_CAR_APPLICATION) == true && it.packageName != context.packageName }
+            .filter { it.enabled && it.packageName !in otherMaps && it.metaData?.containsKey(META_CAR_APPLICATION) == true && it.packageName != context.packageName }
             .map { it to uses(pm, it) }
     }
 

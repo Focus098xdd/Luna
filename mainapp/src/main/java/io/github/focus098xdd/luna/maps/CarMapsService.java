@@ -14,7 +14,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Locale;
 
-/** LunaMaps as an Android Auto app. */
+/** LunaMaps as an Android Auto app, and the map of Luna Auto, which is in the same app and so always allowed. */
 public final class CarMapsService extends CarAppService {
     /** Luna Auto as an app of its own; it has to be signed with the same key as Luna. */
     private static final String F_AUTO = "app.fauto.car";

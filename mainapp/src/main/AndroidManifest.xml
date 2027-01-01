@@ -26,6 +26,9 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <!-- Lets the icon menus open the system uninstall confirmation (Android 9+). -->
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+    <!-- Updates from Luna's releases on GitHub (Updater). The user allows installing in Android's settings. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
     <!-- Control center: reading Bluetooth on/off needs this only up to Android 11. -->
     <uses-permission
         android:name="android.permission.BLUETOOTH"
@@ -214,7 +217,7 @@
             </intent-filter>
         </activity>
 
-        <!-- LunaLink: links Luna devices (module/link). In the home process, where the link runs. -->
+        <!-- LunaConnect: links Luna devices (module/link). In the home process, where the link runs. -->
         <activity
             android:name=".link.LinkActivity"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden"
@@ -241,6 +244,8 @@
             android:exported="false"
             android:label="@string/link_control"
             android:taskAffinity="io.github.focus098xdd.luna.link" />
+
+        <receiver android:name=".system.Updater$Result" android:exported="false" />
 
         <!-- LunaBoard's settings button in Android's keyboard list (module/board, method.xml). -->
         <activity-alias

@@ -187,8 +187,7 @@ final class Navigator {
         if (!rerouting) say(context.getString(R.string.maps_rerouting));
         rerouting = true;
         int current = trip;
-        boolean ahead = !anyDirection && from.hasBearing() && from.getSpeed() >= Guidance.MOVING;
-        api.route(mode, from.getLatitude(), from.getLongitude(), ahead ? from.getBearing() : Double.NaN, place, found -> {
+        api.route(mode, from.getLatitude(), from.getLongitude(), anyDirection ? Double.NaN : heading(from), place, found -> {
             if (current != trip || !rerouting) return; // ended, or back on the old route
             anyDirection = found == null;
             if (found == null) return; // tried again while still off the route
@@ -196,6 +195,11 @@ final class Navigator {
             follow(found);
             changed();
         });
+    }
+
+    /** Which way someone is going, so that a route doesn't begin with a U-turn; NaN when standing. */
+    static double heading(Location at) {
+        return at.hasBearing() && at.getSpeed() >= Guidance.MOVING ? at.getBearing() : Double.NaN;
     }
 
     private void say(String text) {

@@ -79,6 +79,18 @@ public class CameraTest {
         assertEquals(100, Exposure.within(50 * MS, 10 * MS, 100, 3200).iso);
     }
 
+    /** What a sensor can't do itself is made up for, so that every ISO is as bright through every lens. */
+    @Test public void isoGoesOnWhereTheSensorStops() {
+        for (int iso : Exposure.isos(100, 6400)) for (int most : new int[] { 800, 1600, 6400 }) {
+            int sensor = Exposure.sensorPart(iso, most, 3199);
+            assertTrue(sensor <= most);
+            assertEquals(iso, sensor * Exposure.boost(iso, sensor) / 100f, iso * 0.005f);
+        }
+        assertEquals(100, Exposure.boost(1600, 1600));
+        assertEquals(400, Exposure.boost(6400, 1600));
+        assertEquals(6400, Exposure.sensorPart(6400, 800, 100)); // it can't brighten: leave it all to the sensor
+    }
+
     // Made up, but shaped like a phone sensor's: under standard A and under D65.
     private static final WhiteBalance BALANCE = new WhiteBalance(
             new double[] { 1.0, -0.39, -0.10, -0.42, 1.28, 0.15, -0.06, 0.22, 0.52 }, 2856,

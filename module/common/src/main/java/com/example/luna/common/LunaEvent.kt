@@ -9,7 +9,7 @@ sealed class LunaEvent {
     data object AppBackgrounded : LunaEvent()
     data object AppForegrounded : LunaEvent()
 
-    /** A peer was discovered or trusted. Carried by LunaLink. */
+    /** A peer was discovered or trusted. Carried by LunaConnect. */
     data class PeerTrusted(val peer: Peer) : LunaEvent()
 
     /** An ongoing activity started/stopped. Carried by LunaDynamicIsland. */

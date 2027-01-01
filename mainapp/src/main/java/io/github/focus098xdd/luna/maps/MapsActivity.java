@@ -592,8 +592,12 @@ public final class MapsActivity extends Activity implements Navigator.Listener {
             return;
         }
         int request = ++generation;
-        LatLng near = map == null ? new LatLng(0, 0) : map.getCameraPosition().target;
-        api.search(query, near.getLatitude(), near.getLongitude(), places -> {
+        // Around the device, not the map's centre: that stays wherever a place was last looked at.
+        Location here = locator.last();
+        LatLng centre = here == null && map != null ? map.getCameraPosition().target : null;
+        double lat = here != null ? here.getLatitude() : centre != null ? centre.getLatitude() : Double.NaN;
+        double lon = here != null ? here.getLongitude() : centre != null ? centre.getLongitude() : Double.NaN;
+        api.search(query, lat, lon, places -> {
             if (request != generation) return;
             startContent();
             if (places == null || places.isEmpty()) {
@@ -681,7 +685,7 @@ public final class MapsActivity extends Activity implements Navigator.Listener {
                     wait.setText(R.string.maps_no_location);
                     return;
                 }
-                api.route(mode, from.getLatitude(), from.getLongitude(), Double.NaN, place, route -> {
+                api.route(mode, from.getLatitude(), from.getLongitude(), Navigator.heading(from), place, route -> {
                     if (request != generation) return;
                     if (route == null) {
                         wait.setText(R.string.maps_no_route);
@@ -736,7 +740,7 @@ public final class MapsActivity extends Activity implements Navigator.Listener {
         for (int i = 0; i < route.steps.size(); i++) {
             Route.Step step = route.steps.get(i);
             boolean last = i == route.steps.size() - 1;
-            ui.addRow(steps, twoLines(icon(Turns.icon(this, step), ui.accent, 3), Turns.text(this, step, place.name),
+            ui.addRow(steps, twoLines(icon(Turns.icon(step), ui.accent, 3), Turns.text(this, step, place.name),
                     last ? "" : MapsApi.distance(step.meters), null), 64);
         }
         content.addView(steps, ui.groupParams());
@@ -797,7 +801,7 @@ public final class MapsActivity extends Activity implements Navigator.Listener {
         if (!guiding) showTrip();
         else if (guidedRoute != navigator.route) showTripOnMap();
         Route.Step step = navigator.nextStep();
-        bannerIcon.setImageResource(Turns.icon(this, step));
+        bannerIcon.setImageResource(Turns.icon(step));
         bannerDistance.setText(MapsApi.distance(navigator.guidance.metersToNext));
         bannerText.setText(navigator.rerouting ? getString(R.string.maps_rerouting) : navigator.nextText());
         tripValues[0].setText(DateFormat.getTimeFormat(this).format(new Date(navigator.arrivalTime())));

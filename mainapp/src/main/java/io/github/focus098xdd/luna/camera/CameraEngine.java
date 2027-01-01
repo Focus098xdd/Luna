@@ -129,6 +129,8 @@ final class CameraEngine {
     private ColorSpaceTransform colors;
     private CaptureResult last;
     private long lastReading;
+    /** How far the sensor in use goes; the zoom may change to another one. */
+    private int sensorIso;
     private MediaRecorder recorder;
     private Uri recording;
     private ParcelFileDescriptor recordingFile;
@@ -343,6 +345,7 @@ final class CameraEngine {
         stopFilm();
         closeSession();
         if (device == null) return;
+        sensorIso = lens.sensorIso(null);
         filmSize = Lens.video(now.height);
         boolean drawn = now.video && now.savesLut();
         List<Surface> outputs = new ArrayList<>();
@@ -403,7 +406,7 @@ final class CameraEngine {
 
     /** The shutter and ISO that were set, as the viewfinder can show them. */
     private Exposure shown() {
-        return Exposure.within(now.video ? Long.MAX_VALUE : LONGEST_SHOWN, lens.exposure.clamp(now.shutter()), clampIso(now.iso), lens.iso.getUpper());
+        return Exposure.within(now.video ? Long.MAX_VALUE : LONGEST_SHOWN, lens.exposure.clamp(now.shutter()), clampIso(now.iso), lens.shownIso());
     }
 
     /** Sends the settings to the camera, for every frame from now on. */
@@ -450,7 +453,7 @@ final class CameraEngine {
             }
             request.set(CONTROL_AE_MODE, CameraMetadata.CONTROL_AE_MODE_OFF);
             request.set(SENSOR_EXPOSURE_TIME, nanos);
-            request.set(SENSOR_SENSITIVITY, iso);
+            lens.setIso(request, iso, sensorIso);
             request.set(SENSOR_FRAME_DURATION, Math.max(nanos, 1_000_000_000L / (now.video ? now.fps : 30)));
             if (light) request.set(FLASH_MODE, now.video ? CameraMetadata.FLASH_MODE_TORCH : photo ? CameraMetadata.FLASH_MODE_SINGLE : CameraMetadata.FLASH_MODE_OFF);
         } else {
@@ -513,6 +516,11 @@ final class CameraEngine {
         @Override public void onCaptureCompleted(CameraCaptureSession from, CaptureRequest request, TotalCaptureResult result) {
             if (from != session) return;
             last = result;
+            int sensor = lens.sensorIso(result);
+            if (sensor != sensorIso) {
+                sensorIso = sensor;
+                repeat();
+            }
             Integer awb = result.get(CaptureResult.CONTROL_AWB_MODE);
             ColorSpaceTransform transform = result.get(CaptureResult.COLOR_CORRECTION_TRANSFORM);
             if (transform != null && awb != null && awb != CameraMetadata.CONTROL_AWB_MODE_OFF) {
@@ -536,6 +544,8 @@ final class CameraEngine {
         Readings now = new Readings();
         Long nanos = result.get(CaptureResult.SENSOR_EXPOSURE_TIME);
         Integer iso = result.get(CaptureResult.SENSOR_SENSITIVITY);
+        Integer boost = result.get(CaptureResult.CONTROL_POST_RAW_SENSITIVITY_BOOST);
+        if (iso != null && boost != null) iso = Math.round(iso * boost / 100f);
         if (nanos != null) now.nanos = nanos;
         if (iso != null) now.iso = iso;
         if (!metersItself() && nanos != null && iso != null) { // where the metering here starts, once it has to

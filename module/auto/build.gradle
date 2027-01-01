@@ -42,6 +42,7 @@ android {
 dependencies {
     implementation project(':module:common')
     implementation project(':module:aap')
+    implementation project(':module:apple') // the AirPlay receiver, shown in the car
     implementation platform(libs.androidx.compose.bom)
     implementation libs.androidx.activity.compose
     implementation libs.androidx.compose.material3

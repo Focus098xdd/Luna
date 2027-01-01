@@ -47,6 +47,7 @@ public final class IosDialog {
     private float widthDp = WIDTH_DP;
     private EditText input;
     private View suggested;
+    private boolean stays;
 
     public IosDialog(Context context) {
         this.context = context;
@@ -64,7 +65,11 @@ public final class IosDialog {
     }
 
     public IosDialog message(int textRes) {
-        TextView message = ui.label(context.getString(textRes), 13, text, false);
+        return message(context.getString(textRes));
+    }
+
+    public IosDialog message(CharSequence value) {
+        TextView message = ui.label(value, 13, text, false);
         message.setLineSpacing(0, 1.15f);
         return addText(message, 5);
     }
@@ -141,6 +146,12 @@ public final class IosDialog {
         return button(R.string.settings_cancel, Style.PLAIN, null);
     }
 
+    /** A tap beside it doesn't close it, for something that would be lost. */
+    public IosDialog stay() {
+        stays = true;
+        return this;
+    }
+
     /** Runs when it closes, however that happens. */
     public IosDialog onDismiss(Runnable action) {
         dialog.setOnDismissListener(closed -> action.run());
@@ -181,7 +192,7 @@ public final class IosDialog {
         if (context instanceof Activity) { // stays full screen over the home screen
             window.getDecorView().setSystemUiVisibility(((Activity) context).getWindow().getDecorView().getSystemUiVisibility());
         }
-        dialog.setCanceledOnTouchOutside(true);
+        dialog.setCanceledOnTouchOutside(!stays);
         dialog.setContentView(card);
         int margin = ui.dp(32);
         window.setLayout(Math.min(ui.dp(widthDp), context.getResources().getDisplayMetrics().widthPixels - margin),

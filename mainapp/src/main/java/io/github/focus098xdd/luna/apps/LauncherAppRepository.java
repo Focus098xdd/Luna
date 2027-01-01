@@ -16,7 +16,9 @@ import android.os.Bundle;
 
 import io.github.focus098xdd.luna.MainActivity;
 import io.github.focus098xdd.luna.R;
+import io.github.focus098xdd.luna.calendar.CalendarActivity;
 import io.github.focus098xdd.luna.ui.DesignScale;
+import io.github.focus098xdd.luna.ui.LunaTheme;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -83,6 +85,10 @@ public final class LauncherAppRepository {
     /** Loads the declared app/activity resource directly, bypassing launcher icon providers. */
     public Drawable loadIcon(LauncherApp app) {
         ActivityInfo activity = app.activityInfo;
+        boolean own = app.packageName.equals(appContext.getPackageName());
+        // Luna's own icons follow Luna's theme, not the system's.
+        Context themed = own ? appContext.createConfigurationContext(LunaTheme.override(appContext)) : null;
+        if (own && activity.name.equals(CalendarActivity.class.getName())) return new DateIcon(themed);
         int resourceId = activity.icon;
         if (resourceId == 0 && activity.applicationInfo != null) {
             resourceId = activity.applicationInfo.icon;
@@ -90,6 +96,7 @@ public final class LauncherAppRepository {
 
         if (resourceId != 0) {
             try {
+                if (own) return themed.getDrawable(resourceId);
                 Resources resources = packageManager.getResourcesForApplication(app.packageName);
                 Context packageContext = appContext.createPackageContext(app.packageName, 0);
                 return resources.getDrawable(resourceId, packageContext.getTheme());

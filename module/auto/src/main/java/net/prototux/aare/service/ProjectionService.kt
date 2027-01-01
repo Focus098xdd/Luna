@@ -692,19 +692,22 @@ class ProjectionService : Service() {
     private fun createChannel() {
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, getString(R.string.notif_channel_connection), NotificationManager.IMPORTANCE_LOW))
+        // Pops up: nothing connects until it is answered, and in the silent channel nobody saw it.
+        nm.createNotificationChannel(NotificationChannel(TRUST_CHANNEL, getString(R.string.notif_new_head_unit_title), NotificationManager.IMPORTANCE_HIGH))
     }
+
+    private fun openApp() = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
 
     private fun notification(text: String): Notification {
         // Screen-capture consent only lives as long as the service: say why it stays without a car.
         val shown = if (session == null && projection != null) getString(R.string.notif_keeping_consent_suffix, text) else text
-        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val stop = PendingIntent.getService(this, 1, Intent(this, ProjectionService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE)
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(getString(R.string.auto_name))
             .setContentText(shown)
             .setStyle(Notification.BigTextStyle().bigText(shown))
-            .setContentIntent(open)
+            .setContentIntent(openApp())
             .setOngoing(true)
             .addAction(Notification.Action.Builder(null, getString(R.string.notif_action_stop), stop).build())
             .build()
@@ -722,7 +725,9 @@ class ProjectionService : Service() {
                 .putExtra(TrustReceiver.EXTRA_SHA256, refusal.fingerprint),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val text = getString(R.string.notif_untrusted_message, refusal.fingerprint.take(16), getString(R.string.notif_trust_warning))
-        getSystemService(NotificationManager::class.java).notify(TrustReceiver.NOTIFICATION_ID, Notification.Builder(this, CHANNEL)
+        getSystemService(NotificationManager::class.java).notify(TrustReceiver.NOTIFICATION_ID, Notification.Builder(this, TRUST_CHANNEL)
+            .setOnlyAlertOnce(true) // a head unit may try again and again
+            .setContentIntent(openApp()) // it has a Trust button as well
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(if (refusal.changed) getString(R.string.notif_cert_changed_title) else getString(R.string.notif_new_head_unit_title))
             .setContentText(text)
@@ -827,6 +832,7 @@ class ProjectionService : Service() {
     companion object {
         private const val TAG = "AareService"
         private const val CHANNEL = "connection"
+        private const val TRUST_CHANNEL = "trust"
         private const val NOTIFICATION_ID = 1
         // 2 = wireless re-connect, 3 = trust prompt (TrustReceiver); 4 = certificate download prompt.
         private const val CERT_DOWNLOAD_NOTIFICATION_ID = 4

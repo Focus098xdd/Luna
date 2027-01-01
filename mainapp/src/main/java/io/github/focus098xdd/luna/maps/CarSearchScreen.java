@@ -78,7 +78,7 @@ final class CarSearchScreen extends Screen {
         loading = true;
         invalidate();
         Location near = new Locator(getCarContext()).last();
-        api.search(query, near == null ? 0 : near.getLatitude(), near == null ? 0 : near.getLongitude(), places -> {
+        api.search(query, near == null ? Double.NaN : near.getLatitude(), near == null ? Double.NaN : near.getLongitude(), places -> {
             if (current != request) return;
             loading = false;
             results = places;

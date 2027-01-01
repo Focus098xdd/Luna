@@ -56,6 +56,17 @@ public class LightTest {
         }
     }
 
+    @Test public void upscalerHasAllItsWeights() {
+        assertEquals(Upscaler.weights() * 2L, new java.io.File("src/main/assets/light/upscale.weights").length());
+    }
+
+    @Test public void upscalesWhatFitsInMemory() {
+        assertTrue(Upscaler.fits(4096, 3072, 2));
+        assertFalse(Upscaler.fits(4096, 3072, 4));
+        assertTrue(Upscaler.fits(1600, 1200, 4));
+        assertFalse(Upscaler.fits(60_000, 60_000, 4)); // more than an int can count
+    }
+
     @Test public void invertGoesBack() {
         Geometry g = new Geometry();
         g.angle = 20;

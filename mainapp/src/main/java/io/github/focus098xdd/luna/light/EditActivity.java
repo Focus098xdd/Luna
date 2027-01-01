@@ -19,8 +19,10 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.provider.MediaStore;
 import android.text.InputType;
+import android.text.format.DateUtils;
 import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
@@ -55,6 +57,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
@@ -132,6 +135,8 @@ public final class EditActivity extends Activity {
     private ImageView redo;
     private boolean wide;
     private Bitmap toSave;
+    /** Stops the upscaling under way once it is true. */
+    private AtomicBoolean upscaling = new AtomicBoolean();
 
     private final Runnable thumbnail = () -> view.render(new Develop.Look(edit, ratio, false, -1),
             LightActivity.THUMBNAIL_SIDE, bitmap -> {
@@ -218,6 +223,7 @@ public final class EditActivity extends Activity {
         redo = ui.iconButton(R.drawable.ic_light_redo, R.string.light_redo, () -> go(1));
         bar.addView(undo);
         bar.addView(redo);
+        bar.addView(ui.iconButton(R.drawable.ic_light_upscale, R.string.light_upscale, this::upscale));
         bar.addView(ui.iconButton(R.drawable.ic_light_save, R.string.light_save, this::save));
 
         FrameLayout stage = new FrameLayout(this);
@@ -965,26 +971,40 @@ public final class EditActivity extends Activity {
                 .button(R.string.settings_ok, IosDialog.Style.STRONG, then).show();
     }
 
+    /** Shows how far something long has come, and keeps the screen on for it. */
+    private final class Waiting {
+        private final TextView text = ui.label("", 13, getColor(R.color.menu_text));
+        private final ProgressBar bar = new ProgressBar(EditActivity.this, null, android.R.attr.progressBarStyleHorizontal);
+        private final IosDialog dialog;
+
+        /** @param cancel also runs when it is done */
+        Waiting(int title, Runnable cancel) {
+            text.setGravity(Gravity.CENTER);
+            bar.setProgressTintList(ColorStateList.valueOf(LightUi.ACCENT));
+            show(0, getString(R.string.light_sam_progress, 0));
+            dialog = new IosDialog(EditActivity.this).title(getString(title)).view(text).view(bar).stay().cancel().onDismiss(() -> {
+                cancel.run();
+                getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            }).show();
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        }
+
+        void show(int percent, String words) {
+            text.setText(words);
+            bar.setProgress(percent);
+        }
+    }
+
     private void download(SamModel.Pack pack, Runnable then) {
-        TextView text = ui.label(getString(R.string.light_sam_progress, 0), 13, getColor(R.color.menu_text));
-        text.setGravity(Gravity.CENTER);
-        ProgressBar bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
-        bar.setProgressTintList(ColorStateList.valueOf(LightUi.ACCENT));
-        IosDialog dialog = new IosDialog(this).title(getString(R.string.light_sam_downloading)).view(text).view(bar)
-                .cancel().onDismiss(() -> {
-                    model.cancel(); // nothing to cancel once it is done
-                    getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-                }).show();
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        Waiting waiting = new Waiting(R.string.light_sam_downloading, model::cancel);
         model.download(pack, new SamModel.Progress() {
             @Override public void onProgress(int percent) {
-                text.setText(getString(R.string.light_sam_progress, percent));
-                bar.setProgress(percent);
+                waiting.show(percent, getString(R.string.light_sam_progress, percent));
             }
 
             @Override public void onDone(IOException error) {
                 if (isDestroyed()) return;
-                dialog.dismiss();
+                waiting.dialog.dismiss();
                 if (error == null) {
                     withMemory(then);
                     return;
@@ -1182,15 +1202,87 @@ public final class EditActivity extends Activity {
     private void save() {
         if (photo == null || object != null || busy.getVisibility() == View.VISIBLE) return;
         showBusy(R.string.light_saving);
+        export(this::store);
+    }
+
+    /** Gives the photo with its edit, in full size, or null if that fails. */
+    private void export(Consumer<Bitmap> then) {
         Develop.Look look = new Develop.Look(edit, ratio, false, -1);
         worker.execute(() -> {
             try {
                 Bitmap full = PhotoStore.decode(this, library.uri(id), Math.min(EXPORT_SIDE, view.maxSide()));
-                main.post(() -> view.export(full, look, this::store));
+                main.post(() -> view.export(full, look, then));
             } catch (IOException | RuntimeException | OutOfMemoryError e) {
                 Log.w(TAG, "Export", e);
-                main.post(() -> store(null));
+                main.post(() -> then.accept(null));
             }
+        });
+    }
+
+    /** Makes a larger copy: of the crop, with its edit. */
+    private void upscale() {
+        if (photo == null || object != null || busy.getVisibility() == View.VISIBLE) return;
+        showBusy(R.string.light_upscale_preparing);
+        export(picture -> {
+            if (isDestroyed()) return;
+            hideBusy();
+            if (picture == null) Toast.makeText(this, R.string.light_upscale_failed, Toast.LENGTH_LONG).show();
+            else askSize(picture);
+        });
+    }
+
+    private void askSize(Bitmap picture) {
+        int width = picture.getWidth();
+        int height = picture.getHeight();
+        boolean twice = Upscaler.fits(width, height, 2);
+        boolean fourTimes = Upscaler.fits(width, height, 4);
+        String words = !twice ? getString(R.string.light_upscale_large, width, height)
+                : getString(R.string.light_upscale_text, width, height, width * 2, height * 2)
+                + (fourTimes ? "\n" + getString(R.string.light_upscale_four, width * 4, height * 4) : "") + "\n\n" + getString(R.string.light_upscale_note);
+        TextView text = ui.label(words, 13, getColor(R.color.menu_text));
+        text.setGravity(Gravity.CENTER);
+        text.setLineSpacing(0, 1.15f);
+        IosDialog dialog = new IosDialog(this).title(getString(R.string.light_upscale)).view(text);
+        if (!twice) {
+            dialog.button(R.string.settings_ok, IosDialog.Style.STRONG, null).show();
+            return;
+        }
+        if (!fourTimes) dialog.cancel();
+        dialog.button(R.string.light_upscale_2, IosDialog.Style.STRONG, () -> upscale(picture, 2));
+        if (fourTimes) dialog.button(R.string.light_upscale_4, IosDialog.Style.PLAIN, () -> upscale(picture, 4)).cancel();
+        dialog.show();
+    }
+
+    private void upscale(Bitmap picture, int by) {
+        AtomicBoolean stopped = upscaling = new AtomicBoolean();
+        Waiting waiting = new Waiting(R.string.light_upscaling, () -> stopped.set(true));
+        worker.execute(() -> {
+            long start = SystemClock.elapsedRealtime();
+            Bitmap large = null;
+            try {
+                large = Upscaler.enlarge(this, picture, by, (done, all) -> {
+                    if (done > 0) {
+                        long left = (SystemClock.elapsedRealtime() - start) * (all - done) / done;
+                        int percent = 100 * done / all;
+                        main.post(() -> waiting.show(percent, getString(R.string.light_upscale_progress, percent, DateUtils.formatElapsedTime(left / 1000 + 1))));
+                    }
+                    return !stopped.get();
+                });
+                if (large != null) Log.i(TAG, "Upscaled " + picture.getWidth() + " x " + picture.getHeight() + " in " + (SystemClock.elapsedRealtime() - start) + " ms");
+            } catch (IOException | RuntimeException | OutOfMemoryError e) {
+                Log.w(TAG, "Upscale", e);
+            }
+            Bitmap result = large;
+            main.post(() -> {
+                if (stopped.get()) return;
+                waiting.dialog.dismiss();
+                if (result == null) {
+                    Toast.makeText(this, R.string.light_upscale_failed, Toast.LENGTH_LONG).show();
+                    return;
+                }
+                showBusy(R.string.light_saving);
+                store(result);
+            });
         });
     }
 
@@ -1298,6 +1390,7 @@ public final class EditActivity extends Activity {
         super.onDestroy();
         main.removeCallbacks(thumbnail);
         model.cancel();
+        upscaling.set(true);
         if (sam != null) sam.close();
         Edit last;
         try {

@@ -51,7 +51,7 @@ final class CarRouteScreen extends Screen {
                 answer(null, R.string.maps_no_location);
                 return;
             }
-            api.route(MapsApi.Mode.DRIVE, from.getLatitude(), from.getLongitude(), Double.NaN, place,
+            api.route(MapsApi.Mode.DRIVE, from.getLatitude(), from.getLongitude(), Navigator.heading(from), place,
                     found -> answer(found, R.string.maps_no_route));
         });
     }

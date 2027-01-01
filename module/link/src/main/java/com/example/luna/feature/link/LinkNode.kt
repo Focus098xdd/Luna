@@ -107,7 +107,7 @@ interface LinkHost {
 }
 
 /**
- * One end of LunaLink: answers other devices and sends to them. Each request is one TLS connection
+ * One end of LunaConnect: answers other devices and sends to them. Each request is one TLS connection
  * in which both sides prove their key, with one line of JSON each way; files and the screen follow it
  * on the same connection. Where the network doesn't reach, [bluetooth] carries the same TLS.
  *

@@ -46,12 +46,12 @@ class AirPlayActivity : Activity(), SurfaceHolder.Callback {
 
     override fun onStart() {
         super.onStart()
-        AirPlayService.onChanged = onChanged
+        AirPlayService.addListener(onChanged)
         refresh()
     }
 
     override fun onStop() {
-        if (AirPlayService.onChanged === onChanged) AirPlayService.onChanged = null
+        AirPlayService.removeListener(onChanged)
         super.onStop()
     }
 
@@ -67,6 +67,7 @@ class AirPlayActivity : Activity(), SurfaceHolder.Callback {
     }
 
     private fun refresh() {
+        if (AirPlayService.onCar) return finish()
         val service = AirPlayService.running
         fitPicture()
         val code = service?.code

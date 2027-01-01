@@ -9,6 +9,8 @@ import android.hardware.camera2.CameraAccessException;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraManager;
 import android.hardware.camera2.CameraMetadata;
+import android.hardware.camera2.CaptureRequest;
+import android.hardware.camera2.CaptureResult;
 import android.hardware.camera2.params.ColorSpaceTransform;
 import android.hardware.camera2.params.StreamConfigurationMap;
 import android.media.MediaCodecInfo;
@@ -23,7 +25,10 @@ import android.util.SizeF;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /** One of the device's cameras, and what it can do. */
 final class Lens {
@@ -47,6 +52,10 @@ final class Lens {
     final boolean canSteady;
     final boolean canSteadyOptically;
     final Range<Integer> iso;
+    /** How much the picture can still be brightened after the sensor, in percent; null if it can't. */
+    private final Range<Integer> boost;
+    /** The highest ISO of each sensor that the zoom changes between, by camera id; empty if there is only this one. */
+    private final Map<String, Integer> sensors = new HashMap<>();
     final Range<Long> exposure;
     final Range<Integer> evSteps;
     final float evStep;
@@ -67,6 +76,7 @@ final class Lens {
         active = info.get(SENSOR_INFO_ACTIVE_ARRAY_SIZE);
         iso = info.get(SENSOR_INFO_SENSITIVITY_RANGE);
         exposure = info.get(SENSOR_INFO_EXPOSURE_TIME_RANGE);
+        boost = info.get(CONTROL_POST_RAW_SENSITIVITY_BOOST_RANGE);
         manual = can(info, CameraMetadata.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_SENSOR) && iso != null && exposure != null;
         raw = can(info, CameraMetadata.REQUEST_AVAILABLE_CAPABILITIES_RAW) && largest(map.getOutputSizes(ImageFormat.RAW_SENSOR), 0) != null;
         flash = or(info.get(FLASH_INFO_AVAILABLE), false);
@@ -122,10 +132,41 @@ final class Lens {
             Lens lens = new Lens(id, info);
             boolean known = false; // the same lens again, alone and as a part of the main camera
             for (Lens each : lenses) known |= each.front == lens.front && each.millimeters == lens.millimeters && lens.millimeters > 0;
-            if (!known) lenses.add(lens);
+            if (known) continue;
+            lenses.add(lens);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) for (String each : info.getPhysicalCameraIds()) {
+                Range<Integer> range = manager.getCameraCharacteristics(each).get(SENSOR_INFO_SENSITIVITY_RANGE);
+                if (range != null) lens.sensors.put(each, range.getUpper());
+            }
         }
         lenses.sort((left, right) -> Boolean.compare(left.front, right.front));
         return lenses;
+    }
+
+    // ---- ISO ----
+
+    /**
+     * The highest ISO of the sensor that took {@code result}. {@link #iso} is only the main one's: the Edge 50's telephoto
+     * stops at 1600 and its ultra-wide at 800, and they do so without a word. Null, or a camera that doesn't tell which
+     * sensor it was, gives the lowest of them.
+     */
+    int sensorIso(CaptureResult result) {
+        String id = result == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ? null : result.get(CaptureResult.LOGICAL_MULTI_CAMERA_ACTIVE_PHYSICAL_ID);
+        Integer most = id == null ? null : sensors.get(id);
+        if (most != null) return most;
+        return sensors.isEmpty() ? iso == null ? 0 : iso.getUpper() : Collections.min(sensors.values());
+    }
+
+    /** Asks for {@code total}: from the sensor as far as it goes, and the rest from brightening its picture. */
+    void setIso(CaptureRequest.Builder request, int total, int sensorIso) {
+        int sensor = boost == null ? total : Exposure.sensorPart(total, sensorIso, boost.getUpper());
+        request.set(CaptureRequest.SENSOR_SENSITIVITY, sensor);
+        if (boost != null) request.set(CaptureRequest.CONTROL_POST_RAW_SENSITIVITY_BOOST, boost.clamp(Exposure.boost(total, sensor)));
+    }
+
+    /** The ISO the viewfinder can go up to, to show how bright a long exposure will be. */
+    int shownIso() {
+        return boost == null ? iso.getUpper() : iso.getUpper() * (boost.getUpper() / 100);
     }
 
     /** The device has a chip for HEVC; in software it can't keep up with a camera. */

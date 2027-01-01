@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Luna Auto's icon, dark. Luna's icon mask rounds the square. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <path android:fillColor="#FF1F2124" android:pathData="M0,0h48v48h-48z" />
+    <path android:pathData="M34.1823 13.8177C34.8072 13.1928 34.8118 12.1726 34.1277 11.6133C32.1046 9.9592 29.7003 8.8204 27.1215 8.30744C24.0178 7.69007 20.8007 8.00693 17.8771 9.21793C14.9535 10.4289 12.4546 12.4797 10.6965 15.1109C8.93839 17.7421 8.00001 20.8355 8.00001 24C8.00001 27.1645 8.93839 30.2579 10.6965 32.8891C12.4546 35.5203 14.9535 37.5711 17.8771 38.7821C20.8007 39.9931 24.0178 40.3099 27.1215 39.6926C29.7003 39.1796 32.1046 38.0408 34.1277 36.3867C34.8118 35.8274 34.8072 34.8072 34.1823 34.1823V34.1823C33.5575 33.5575 32.5498 33.5667 31.8519 34.1088C30.287 35.3244 28.4549 36.1646 26.4972 36.5541C24.0142 37.0479 21.4406 36.7945 19.1017 35.8257C16.7628 34.8569 14.7637 33.2162 13.3572 31.1113C11.9507 29.0063 11.2 26.5316 11.2 24C11.2 21.4684 11.9507 18.9937 13.3572 16.8887C14.7637 14.7838 16.7628 13.1431 19.1017 12.1743C21.4406 11.2055 24.0142 10.9521 26.4972 11.4459C28.4549 11.8354 30.287 12.6756 31.8519 13.8912C32.5498 14.4333 33.5575 14.4425 34.1823 13.8177V13.8177Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:startX="12.6863" android:startY="12.6863" android:endX="35.3137" android:endY="35.3137" android:type="linear" android:startColor="#FF0698E7" android:endColor="#FF8ECCEE" />
+        </aapt:attr>
+    </path>
+    <path android:pathData="M22.5879 28C22.0312 28 21.7031 27.6602 21.7031 27.0742V20.3535C21.7031 19.7676 22.0312 19.4277 22.5879 19.4277C23.1445 19.4277 23.4727 19.7676 23.4727 20.3535V26.5352H26.4727C26.9531 26.5352 27.2754 26.8105 27.2754 27.2676C27.2754 27.7246 26.959 28 26.4727 28H22.5879Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:startX="24.5" android:startY="17" android:endX="24.5" android:endY="31" android:type="linear" android:startColor="#FF0698E7" android:endColor="#FF8ECCEE" />
+        </aapt:attr>
+    </path>
+</vector>

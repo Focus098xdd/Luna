@@ -12,8 +12,11 @@ import android.net.InetAddresses
 import android.net.Network
 import android.os.Build
 import android.os.ParcelUuid
+import android.system.ErrnoException
+import android.system.OsConstants
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import net.prototux.aare.R
 import net.prototux.aare.aap.AapLog
 import net.prototux.aare.aap.SocketTransport
 import net.prototux.aare.aap.Transport
@@ -308,7 +311,12 @@ class WirelessConnector(context: Context, private val log: AapLog, private val o
                 endpoint?.let { ip = it.first; port = it.second }
                 if (ip != resolvedFor) { address = resolve(network, ip); resolvedFor = ip }
                 // Bound to the head unit's network: it is not the default network (no internet).
-                val socket = network.socketFactory.createSocket()
+                val socket = try {
+                    network.socketFactory.createSocket()
+                } catch (e: IOException) {
+                    // Android gave us this network, so only a VPN that covers Luna can forbid using it.
+                    throw if ((e.cause as? ErrnoException)?.errno == OsConstants.EPERM) WirelessException(context.getString(R.string.wireless_vpn), e) else e
+                }
                 tcp = socket
                 try {
                     socket.connect(InetSocketAddress(address, port), options.tcpConnectTimeoutMs)

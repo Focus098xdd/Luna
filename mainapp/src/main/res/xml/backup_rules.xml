@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- LunaLink's linked devices, the words LunaBoard learned, and Luna Auto's settings, pairing codes, keys and 3D cars stay on this device. -->
+<!-- LunaConnect's linked devices, the words LunaBoard learned, and Luna Auto's settings, pairing codes, keys and 3D cars stay on this device. -->
 <full-backup-content>
     <exclude domain="sharedpref" path="luna_link.xml" />
     <exclude domain="sharedpref" path="luna_power.xml" />

@@ -21,7 +21,7 @@ import java.util.Date;
 
 /** Keeps a trip going, with its next turn as a notification, while another app is open. */
 public final class NavigationService extends Service implements Navigator.Listener {
-    private static final int ID = 1;
+    private static final int ID = 7200; // Luna Auto's are 1 to 4, in the same app and at the same time
     private static final String CHANNEL = "navigation";
     private static final String ACTION_END = "io.github.focus098xdd.luna.maps.END";
 
@@ -76,7 +76,7 @@ public final class NavigationService extends Service implements Navigator.Listen
         PendingIntent end = PendingIntent.getService(this, 0, new Intent(this, NavigationService.class).setAction(ACTION_END),
                 PendingIntent.FLAG_IMMUTABLE);
         return new NotificationCompat.Builder(this, CHANNEL)
-                .setSmallIcon(Turns.icon(this, navigator.nextStep()))
+                .setSmallIcon(Turns.icon(navigator.nextStep()))
                 .setContentTitle(title)
                 .setContentText(text)
                 .setContentIntent(open)

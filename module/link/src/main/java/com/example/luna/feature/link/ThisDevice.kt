@@ -46,13 +46,13 @@ internal class ThisDevice(private val context: Context) : LinkHost {
 
     @Suppress("DEPRECATION") // the whole shared storage, which the user allowed
     override fun files(): File? =
-        if (LunaLink.sharesFiles(context) && canUseFiles(context)) Environment.getExternalStorageDirectory() else null
+        if (LunaConnect.sharesFiles(context) && canUseFiles(context)) Environment.getExternalStorageDirectory() else null
 
-    private fun sharesScreen() = LunaLink.sharesScreen(context) && LunaLink.input != null
+    private fun sharesScreen() = LunaConnect.sharesScreen(context) && LunaConnect.input != null
 
     override fun shareScreen(peer: Peer, connection: LinkConnection, begin: () -> Unit): Boolean {
-        val input = LunaLink.input ?: return false
-        return LunaLink.sharesScreen(context) && ScreenShare.run(context, peer, connection, input, begin)
+        val input = LunaConnect.input ?: return false
+        return LunaConnect.sharesScreen(context) && ScreenShare.run(context, peer, connection, input, begin)
     }
 
     companion object {

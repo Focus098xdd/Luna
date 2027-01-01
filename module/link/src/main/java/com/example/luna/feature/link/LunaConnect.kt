@@ -29,13 +29,13 @@ import java.util.concurrent.Executors
 import javax.security.auth.x500.X500Principal
 
 /**
- * LunaLink on Android: keeps a [LinkNode] running while the setting is on, announces it on the local
+ * LunaConnect on Android: keeps a [LinkNode] running while the setting is on, announces it on the local
  * network and finds others. Use it from the main thread; [listener] and callbacks run there too.
  *
  * shortcut: it answers only while Luna's process runs, which Android keeps up for the home app; add a
  * foreground service if it must work where Luna isn't the home app.
  */
-object LunaLink {
+object LunaConnect {
     /** What is known about a linked device now. */
     enum class State { CHECKING, CONNECTED, UNREACHABLE, UNLINKED }
 
@@ -44,7 +44,7 @@ object LunaLink {
 
     fun interface Callback { fun onResult(result: LinkResult) }
 
-    private const val TAG = "LunaLink"
+    private const val TAG = "LunaConnect"
     private const val PORT = 48621
     private const val SERVICE_TYPE = "_luna-link._tcp"
     private const val KEY_ALIAS = "luna-link"
@@ -73,7 +73,7 @@ object LunaLink {
     /** Set by Luna's accessibility service while it runs; without it the screen isn't shared. */
     @Volatile @JvmField var input: RemoteInput? = null
 
-    /** Told whenever anything the LunaLink app shows changed. */
+    /** Told whenever anything the LunaConnect app shows changed. */
     @JvmField var listener: Runnable? = null
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -202,7 +202,7 @@ object LunaLink {
 
     // ---- Linking ----
 
-    /** A new one-time code for another device to scan or type, or null while LunaLink isn't running. */
+    /** A new one-time code for another device to scan or type, or null while LunaConnect isn't running. */
     @JvmStatic fun showCode(): LinkInvite? {
         val now = running ?: return null
         return LinkInvite(now.node.offer().code, now.name, localAddresses(), now.node.port)
@@ -298,7 +298,7 @@ object LunaLink {
         ask({ done.onFiles(it, files) }) { it.node.list(peer, folder) { list -> files = list } }
     }
 
-    /** Copies a file from a linked device into Download/LunaLink here. */
+    /** Copies a file from a linked device into Download/LunaConnect here. */
     @JvmStatic fun download(context: Context, peer: Peer, path: String, transfer: Transfer) {
         val app = context.applicationContext
         var saved: Uri? = null

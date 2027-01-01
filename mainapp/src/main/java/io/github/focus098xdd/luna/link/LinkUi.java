@@ -21,7 +21,7 @@ import io.github.focus098xdd.luna.ui.AppWindow;
 import io.github.focus098xdd.luna.ui.IosSwitch;
 import io.github.focus098xdd.luna.ui.LunaTheme;
 
-/** The look of LunaLink's pages: a quiet page, a red wordmark, square-ish white cards and plain rows. */
+/** The look of LunaConnect's pages: a quiet page, a red wordmark, square-ish white cards and plain rows. */
 final class LinkUi {
     static final int RED = 0xFFE31937;
     static final int ORANGE = 0xFFFF9500;

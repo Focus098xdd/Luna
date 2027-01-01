@@ -45,7 +45,7 @@ import androidx.core.content.ContextCompat;
 
 import com.example.luna.feature.key.KeyHost;
 import com.example.luna.feature.key.LunaKeyService;
-import com.example.luna.feature.link.LunaLink;
+import com.example.luna.feature.link.LunaConnect;
 
 import io.github.focus098xdd.luna.apps.LauncherApp;
 import io.github.focus098xdd.luna.apps.LauncherAppRepository;
@@ -197,11 +197,11 @@ public class AssistiveTouchService extends AccessibilityService {
         sync(context);
     }
 
-    /** Runs the service while AssistiveTouch, Dynamic Island, Standby mode, LunaKeyService or LunaLink's remote control is on. */
+    /** Runs the service while AssistiveTouch, Dynamic Island, Standby mode, LunaKeyService or LunaConnect's remote control is on. */
     public static void sync(Context context) {
         boolean wanted = isButtonPref(context) || DynamicIsland.isEnabled(context)
                 || StandbyMode.isEnabled(context) || LunaKeyService.isOn(context)
-                || LunaLink.isOn(context) && LunaLink.sharesScreen(context);
+                || LunaConnect.isOn(context) && LunaConnect.sharesScreen(context);
         boolean enabled = isEnabled(context);
         if (wanted && !enabled) {
             enable(context);
@@ -235,7 +235,7 @@ public class AssistiveTouchService extends AccessibilityService {
     @Override protected void onServiceConnected() {
         super.onServiceConnected();
         instance = this;
-        LunaLink.input = new RemoteTouch(this);
+        LunaConnect.input = new RemoteTouch(this);
         windowManager = getSystemService(WindowManager.class);
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         islandPrefs = DynamicIsland.prefs(this);
@@ -304,7 +304,7 @@ public class AssistiveTouchService extends AccessibilityService {
         if (standbyPrefs != null) standbyPrefs.unregisterOnSharedPreferenceChangeListener(prefsListener);
         if (instance == this) {
             instance = null;
-            LunaLink.input = null;
+            LunaConnect.input = null;
             LunaKeyService.stop();
         }
         if (prefs != null) unregisterReceiver(cameraReceiver);

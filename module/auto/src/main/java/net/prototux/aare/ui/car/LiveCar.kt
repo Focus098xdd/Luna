@@ -76,8 +76,8 @@ internal fun CarPicture(picture: CarLibrary.Picture, lights: Map<CarLight, Float
 }
 
 /**
- * The user's car in 3D: its lights shine and its doors open as the car reports them. While parked, a
- * drag turns it and two fingers zoom; a minute without a touch, or driving off, turns it back.
+ * The user's car in 3D: its lights shine and its doors open as the car reports them. A drag turns it
+ * and two fingers zoom; a minute without a touch, or 15 seconds while not [parked], turns it back.
  * [front]: large and from the front, instead of the view chosen on the phone. [onPlaces] hears where its doors are.
  * [picture] shows until the model is loaded, and instead of it where there is none (a photo).
  */
@@ -88,7 +88,7 @@ internal fun LiveCar(picture: CarLibrary.Picture?, car: CarData.State, lights: M
     val model by produceState<CarLibrary.Model?>(null, CarPhoto.version) { value = withContext(Dispatchers.IO) { CarLibrary.chosenModel(context) } }
     var shown by remember(model) { mutableStateOf(false) }
     var broken by remember(model) { mutableStateOf(false) }
-    var moved by remember(model, parked, front) { mutableStateOf(false) }
+    var moved by remember(model, front) { mutableStateOf(false) }
     var touches by remember { mutableIntStateOf(0) }
     var yaw by remember { mutableFloatStateOf(0f) }
     var pitch by remember { mutableFloatStateOf(0f) }
@@ -96,9 +96,9 @@ internal fun LiveCar(picture: CarLibrary.Picture?, car: CarData.State, lights: M
     var shape by remember { mutableFloatStateOf(1f) } // width to height
     val normalZoom = if (front) FRONT_ZOOM * (shape / 1.8f).coerceIn(0.3f, 1f) else NORMAL_ZOOM * (shape / 1.1f).coerceIn(0.5f, 1f)
     fun ModelSetup.seen() = if (front) copy(yaw = 32f, pitch = 9f) else this
-    LaunchedEffect(moved, touches) { if (moved) { delay(60_000); moved = false } }
+    LaunchedEffect(moved, touches, parked) { if (moved) { delay(if (parked) 60_000 else 15_000); moved = false } }
 
-    val touch = if (!shown || !parked) Modifier else Modifier.pointerInput(model) {
+    val touch = if (!shown) Modifier else Modifier.pointerInput(model) {
         detectTransformGestures { _, pan, pinch, _ ->
             val start = model?.setup?.seen() ?: return@detectTransformGestures
             if (!moved) { yaw = start.yaw; pitch = start.pitch; zoom = normalZoom; moved = true }

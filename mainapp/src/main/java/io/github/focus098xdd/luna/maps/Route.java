@@ -14,12 +14,16 @@ final class Route {
         /** Which way out of a roundabout, counted from 1; 0 if it isn't one, or isn't known. */
         final int exit;
 
-        Step(int textRes, String road, double meters, double seconds, int exit) {
+        /** Whether traffic there keeps left: U-turns and roundabouts go the other way round. */
+        final boolean keepsLeft;
+
+        Step(int textRes, String road, double meters, double seconds, int exit, boolean keepsLeft) {
             this.textRes = textRes;
             this.road = road;
             this.meters = meters;
             this.seconds = seconds;
             this.exit = exit;
+            this.keepsLeft = keepsLeft;
         }
     }
 

@@ -126,8 +126,8 @@ final class CarMapsSession extends Session implements Navigator.Listener {
 
     static Step step(CarContext car, Navigator navigator, int index) {
         Route.Step step = navigator.route.steps.get(index);
-        int type = Turns.maneuver(car, step);
-        Maneuver.Builder maneuver = new Maneuver.Builder(type).setIcon(icon(car, Turns.icon(car, step)));
+        int type = Turns.maneuver(step);
+        Maneuver.Builder maneuver = new Maneuver.Builder(type).setIcon(icon(car, Turns.icon(step)));
         if (type == Maneuver.TYPE_ROUNDABOUT_ENTER_AND_EXIT_CW || type == Maneuver.TYPE_ROUNDABOUT_ENTER_AND_EXIT_CCW) {
             maneuver.setRoundaboutExitNumber(step.exit);
         }

@@ -13,7 +13,7 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 
-/** The window of Luna's small apps (LunaCalendar, LunaLink): the page runs under clear system bars. */
+/** The window of Luna's small apps (LunaCalendar, LunaConnect): the page runs under clear system bars. */
 public final class AppWindow {
     private AppWindow() { }
 
