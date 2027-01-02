@@ -182,6 +182,10 @@ final class MapsApi {
 
     /** {@code question} is JSON to send along, or null. */
     private static String download(String address, String question) throws IOException {
+        return new String(downloadBytes(address, question), StandardCharsets.UTF_8);
+    }
+
+    static byte[] downloadBytes(String address, String question) throws IOException {
         HttpURLConnection connection = (HttpURLConnection) new URL(address).openConnection();
         connection.setConnectTimeout(10_000);
         connection.setReadTimeout(20_000);
@@ -200,7 +204,7 @@ final class MapsApi {
                 byte[] buffer = new byte[16 * 1024];
                 int read;
                 while ((read = in.read(buffer)) > 0) out.write(buffer, 0, read);
-                return out.toString("UTF-8");
+                return out.toByteArray();
             }
         } finally {
             connection.disconnect();

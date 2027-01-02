@@ -14,7 +14,11 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.SeekBar;
 import android.widget.TextView;
+
+import java.util.function.IntConsumer;
+import java.util.function.IntFunction;
 
 import io.github.focus098xdd.luna.R;
 import io.github.focus098xdd.luna.ui.IosSwitch;
@@ -255,6 +259,37 @@ public final class SettingsUi {
         toggle.setOn(on, false);
         toggle.setListener(listener);
         row.addView(toggle);
+        return row;
+    }
+
+    /** A title with the value on the right, and a slider below. {@code listener} hears every step of the finger. */
+    public View sliderRow(CharSequence title, int min, int max, int value, IntFunction<String> format, IntConsumer listener) {
+        LinearLayout row = new LinearLayout(context);
+        row.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout texts = baseRow(null);
+        addTitle(texts, title, text);
+        TextView number = addValue(texts, format.apply(value));
+        row.addView(texts);
+        SeekBar bar = new SeekBar(context);
+        bar.setMin(min);
+        bar.setMax(max);
+        bar.setProgress(value);
+        bar.setContentDescription(title);
+        bar.setProgressTintList(ColorStateList.valueOf(accent));
+        bar.setThumbTintList(ColorStateList.valueOf(accent));
+        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar view, int progress, boolean fromUser) {
+                number.setText(format.apply(progress));
+                if (fromUser) listener.accept(progress);
+            }
+
+            @Override public void onStartTrackingTouch(SeekBar view) { }
+
+            @Override public void onStopTrackingTouch(SeekBar view) { }
+        });
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(36));
+        params.bottomMargin = dp(6);
+        row.addView(bar, params);
         return row;
     }
 

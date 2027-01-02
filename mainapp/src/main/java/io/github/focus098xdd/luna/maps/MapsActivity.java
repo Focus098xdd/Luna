@@ -24,6 +24,7 @@ import android.text.InputType;
 import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.text.format.DateFormat;
+import android.text.format.Formatter;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -49,6 +50,7 @@ import com.google.android.material.bottomsheet.BottomSheetBehavior;
 
 import io.github.focus098xdd.luna.R;
 import io.github.focus098xdd.luna.settings.SettingsUi;
+import io.github.focus098xdd.luna.ui.IosDialog;
 import io.github.focus098xdd.luna.ui.LunaTheme;
 
 import org.maplibre.android.MapLibre;
@@ -64,6 +66,7 @@ import org.maplibre.android.style.layers.PropertyFactory;
 import org.maplibre.geojson.Feature;
 import org.maplibre.geojson.Point;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
@@ -549,7 +552,7 @@ public final class MapsActivity extends Activity implements Navigator.Listener {
         banner.setLayoutParams(bannerParams);
         if (driveView != null) {
             driveView.setCovered(wide ? ui.dp(SHEET_WIDTH_DP + 16) + bars.left : bars.left,
-                    wide ? top : top + banner.getHeight() + ui.dp(10), bars.right, wide ? bars.bottom : peek());
+                    wide ? top : top + banner.getHeight() + ui.dp(10), bars.right, wide ? bars.bottom : peek(), ui.dp(62));
         }
         if (map == null) return;
         map.getUiSettings().setCompassMargins(0, bars.top + ui.dp(164) + (guiding && !wide ? banner.getHeight() + ui.dp(12) : 0), bars.right + ui.dp(14), 0);
@@ -623,7 +626,67 @@ public final class MapsActivity extends Activity implements Navigator.Listener {
         LinearLayout colors = ui.group();
         addRouteColors(colors);
         content.addView(colors, ui.groupParams());
+        content.addView(ui.header(getString(R.string.maps_region_file)));
+        LinearLayout offline = ui.group();
+        addOffline(offline);
+        content.addView(offline, ui.groupParams());
+        content.addView(ui.footer(getString(R.string.maps_region_footer)));
         content.addView(ui.footer(getString(R.string.maps_sources)));
+    }
+
+    /** The region's file for the 3D road: to download, on its way, or there. */
+    private void addOffline(LinearLayout group) {
+        OsmData osm = navigator.osm;
+        int percent = osm.progress();
+        File file = osm.file();
+        group.removeAllViews();
+        if (percent >= 0) {
+            ui.addRow(group, ui.row(0, 0, osm.name(), getString(R.string.maps_region_loading, percent), () -> new IosDialog(this)
+                    .title(osm.name())
+                    .button(R.string.maps_region_stop, IosDialog.Style.DESTRUCTIVE, () -> {
+                        osm.delete();
+                        addOffline(group);
+                    }).cancel().show()), SettingsUi.inset(false));
+            group.postDelayed(() -> {
+                if (group.isAttachedToWindow()) addOffline(group);
+            }, 1000);
+        } else if (file != null) {
+            ui.addRow(group, ui.row(0, 0, osm.name(), Formatter.formatFileSize(this, file.length()), () -> new IosDialog(this)
+                    .title(osm.name())
+                    .message(getString(R.string.maps_region_from, DateFormat.getDateFormat(this).format(new Date(file.lastModified()))))
+                    .button(R.string.maps_region_again, IosDialog.Style.PLAIN, () -> findRegion(group))
+                    .button(R.string.maps_region_delete, IosDialog.Style.DESTRUCTIVE, () -> {
+                        osm.delete();
+                        addOffline(group);
+                    }).cancel().show()), SettingsUi.inset(false));
+        } else {
+            ui.addRow(group, ui.actionRow(getString(R.string.maps_region_download), false, () -> findRegion(group)), SettingsUi.inset(false));
+        }
+    }
+
+    /** Asks before downloading: these files are large. */
+    private void findRegion(LinearLayout group) {
+        Location here = locator.last();
+        if (here == null) {
+            new IosDialog(this).message(R.string.maps_region_nowhere).button(android.R.string.ok, IosDialog.Style.PLAIN, null).show();
+            return;
+        }
+        group.removeAllViews();
+        ui.addRow(group, ui.row(0, 0, getString(R.string.maps_region_looking), null, null), SettingsUi.inset(false));
+        navigator.osm.findRegion(here.getLatitude(), here.getLongitude(), region -> {
+            if (isDestroyed()) return;
+            addOffline(group);
+            if (region == null) {
+                new IosDialog(this).message(R.string.maps_region_failed).button(android.R.string.ok, IosDialog.Style.PLAIN, null).show();
+                return;
+            }
+            new IosDialog(this).title(region.name)
+                    .message(getString(R.string.maps_region_ask, Formatter.formatFileSize(this, region.bytes)))
+                    .button(R.string.maps_region_start, IosDialog.Style.STRONG, () -> {
+                        navigator.osm.download(region);
+                        addOffline(group);
+                    }).cancel().show();
+        });
     }
 
     /** The colours to choose the route's line from, the chosen one with a ring. */

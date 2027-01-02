@@ -123,7 +123,7 @@ public class AssistiveTouchService extends AccessibilityService {
         if (changed == prefs && PREF_BUTTON.equals(key)) {
             if (isButtonPref(this)) showButton(); else hideButton();
         } else if (changed == islandPrefs && island != null) {
-            island.applyPrefs();
+            if (DynamicIsland.isPlacement(key)) island.layout(); else island.applyPrefs();
         } else if (changed == standbyPrefs && standby != null) {
             standby.refreshState();
         }
@@ -290,7 +290,7 @@ public class AssistiveTouchService extends AccessibilityService {
             restorePosition();
             windowManager.updateViewLayout(button, buttonParams);
         }
-        if (island != null) island.onConfigurationChanged();
+        if (island != null) island.layout();
         if (standby != null) standby.refreshState();
     }
 

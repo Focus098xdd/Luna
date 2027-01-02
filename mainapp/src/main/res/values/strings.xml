@@ -94,6 +94,12 @@
     <string name="island_decline">Decline</string>
     <string name="island_percent">%1$d%%</string>
     <string name="settings_island_footer">A black pill at the top centre of the screen, over every app. It grows to show what is playing, charging, new notifications and who is calling. Tap it while music plays to expand the controls. On a phone held sideways it only shows calls, at the top left. From Android 15, showing every caller with the buttons to answer needs root or Shizuku; Luna then also sees login codes in notifications. Uses the same accessibility service as AssistiveTouch.</string>
+    <string name="settings_island_place">Size and Position</string>
+    <string name="settings_island_size">Size</string>
+    <string name="settings_island_x">Left / Right</string>
+    <string name="settings_island_y">Up / Down</string>
+    <string name="settings_island_reset">Reset Size and Position</string>
+    <string name="settings_island_place_footer">The island follows while you slide. What is too wide for its place moves in from the edge. On a phone held sideways, calls stay at the top left.</string>
     <string name="settings_island_show">Show</string>
     <string name="settings_island_media">Now Playing</string>
     <string name="settings_island_charging">Charging &amp; Low Battery</string>
@@ -320,6 +326,19 @@
     <string name="maps_recents">Recents</string>
     <string name="maps_clear_recents">Clear Recents</string>
     <string name="maps_route_line">Route Line</string>
+    <string name="maps_region_file">3D Road Without Internet</string>
+    <string name="maps_region_download">Download This Region</string>
+    <string name="maps_region_looking">Looking for your region…</string>
+    <string name="maps_region_loading">Downloading, %1$d%%</string>
+    <string name="maps_region_stop">Stop Download</string>
+    <string name="maps_region_from">Downloaded on %1$s.</string>
+    <string name="maps_region_again">Download Again</string>
+    <string name="maps_region_delete">Delete</string>
+    <string name="maps_region_start">Download</string>
+    <string name="maps_region_ask">Geofabrik\'s OpenStreetMap file for this region is %1$s.</string>
+    <string name="maps_region_nowhere">LunaMaps doesn\'t know where you are yet.</string>
+    <string name="maps_region_failed">Could not find a region. Check the internet connection and try again.</string>
+    <string name="maps_region_footer">The 3D road shows buildings, streets and water from OpenStreetMap as you drive. With your region\'s file from Geofabrik it does so without internet, and with building heights and zebra crossings where they are mapped. Finding a route and the flat map still need internet.</string>
     <string-array name="maps_route_colors">
         <item>Blue</item>
         <item>Light blue</item>
@@ -330,7 +349,7 @@
         <item>Purple</item>
         <item>White</item>
     </string-array>
-    <string name="maps_sources">Map data © OpenStreetMap contributors. Map by OpenFreeMap and OpenMapTiles, search by Photon, directions by FOSSGIS. What you search for, and where you start from when you ask for directions, is sent to them.</string>
+    <string name="maps_sources">Map data © OpenStreetMap contributors. Map by OpenFreeMap and OpenMapTiles, search by Photon, directions by FOSSGIS, what stands beside the 3D road by OpenStreetMap and Geofabrik. What you search for, and where you start from when you ask for directions, is sent to them, and which parts of the map you look at or drive through.</string>
     <string name="maps_offline">Couldn\'t search. Check your internet connection.</string>
     <string name="maps_nothing_found">Nothing found.</string>
     <string name="maps_dropped_pin">Dropped Pin</string>

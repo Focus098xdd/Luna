@@ -35,6 +35,7 @@ final class Navigator {
     /** How much of the road is asked for at once, and how early the next piece. */
     private static final double ROAD_METERS = 20_000;
     private static final double ROAD_AHEAD_METERS = 3_000;
+    private static final double SCENERY_AHEAD_METERS = 1_000;
     private static final long ROAD_RETRY_MS = 15_000;
     private static final long INCIDENTS_EVERY_MS = 180_000;
     private static final String KEY_MUTED = "nav_muted";
@@ -44,6 +45,7 @@ final class Navigator {
 
     private final Context context;
     private final MapsApi api = new MapsApi();
+    final OsmData osm;
     private final Locator locator;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final List<Listener> listeners = new CopyOnWriteArrayList<>();
@@ -63,6 +65,11 @@ final class Navigator {
     Route route;
     /** The road along {@link #route} as far as it is known, or null; only loaded on {@link #needRoad}. */
     Road road;
+    /** What is beside the road, or null; only loaded on {@link #needScenery}. Stays when the route changes: the place is the same. */
+    Scenery scenery;
+    private Route sceneryRoute;
+    private long sceneryAsked;
+    private boolean sceneryLoading;
     /** Null when there is no trip. */
     Guidance guidance;
     /** What blocks or slows roads now, in Thailand. */
@@ -78,6 +85,7 @@ final class Navigator {
     private Navigator(Context context) {
         this.context = context;
         locator = new Locator(context);
+        osm = new OsmData(context);
         muted = SavedPlaces.prefs(context).getBoolean(KEY_MUTED, false);
     }
 
@@ -178,8 +186,29 @@ final class Navigator {
         });
     }
 
+    /** Loads what is beside the road ahead, as {@link #needRoad} does for the road. */
+    void needScenery() {
+        if (!isActive() || sceneryLoading) return;
+        double along = guidance.spot.along;
+        long now = SystemClock.elapsedRealtime();
+        if (sceneryRoute == route && (scenery.to >= guidance.length() || along < scenery.to - SCENERY_AHEAD_METERS)
+                || sceneryAsked != 0 && now - sceneryAsked < ROAD_RETRY_MS) return;
+        sceneryAsked = now;
+        sceneryLoading = true;
+        Route way = route;
+        osm.load(guidance, along, found -> {
+            sceneryLoading = false;
+            if (found == null || !isActive()) return;
+            scenery = found;
+            sceneryRoute = way;
+            changed();
+        });
+    }
+
     void stop() {
         if (!isActive()) return;
+        scenery = null;
+        sceneryRoute = null;
         trip++;
         locator.stop();
         handler.removeCallbacksAndMessages(null);

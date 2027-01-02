@@ -168,7 +168,8 @@ final class CarMap implements SurfaceCallback {
     }
 
     private void tintCredit() {
-        credit.setTextColor(driveView != null || car.isDarkMode() ? 0xB3FFFFFF : 0xB3000000);
+        credit.setVisibility(driveView != null ? View.GONE : View.VISIBLE); // it has its own
+        credit.setTextColor(car.isDarkMode() ? 0xB3FFFFFF : 0xB3000000);
     }
 
     @Override public void onVisibleAreaChanged(Rect area) {
@@ -213,7 +214,7 @@ final class CarMap implements SurfaceCallback {
 
     private void coverDriveView() {
         if (driveView == null || driveView.getWidth() == 0) return;
-        driveView.setCovered(visible.left, visible.top, width - visible.right, height - visible.bottom);
+        driveView.setCovered(visible.left, visible.top, width - visible.right, height - visible.bottom, 0);
     }
 
     void onNavigation() {

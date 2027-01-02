@@ -13,4 +13,5 @@
     <exclude domain="file" path="certs" />
     <exclude domain="file" path="cars" />
     <exclude domain="file" path="connection.log" />
+    <exclude domain="external" path="osm" />
 </full-backup-content>

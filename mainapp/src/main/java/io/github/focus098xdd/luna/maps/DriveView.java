@@ -16,6 +16,7 @@ import android.widget.FrameLayout;
 
 import net.prototux.aare.car.RearCarView;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -28,17 +29,22 @@ import java.util.TreeMap;
  */
 final class DriveView extends FrameLayout {
     /** The camera, in metres: this far behind the car and above the road. */
-    private static final float BACK = 16;
-    private static final float HIGH = 7.5f;
+    static final float BACK = 20;
+    static final float HIGH = 9.4f;
     /** The nearest and farthest road drawn, in metres from the car, and the distance between two cuts through it. */
-    private static final float NEAR = -13;
-    private static final float FAR = 260;
+    private static final float NEAR = -17;
+    private static final float FAR = 500;
     private static final float STEP = 3;
     private static final int CUTS = (int) ((FAR - NEAR) / STEP) + 1;
+    /** One degree of latitude in metres. */
+    static final double DEGREE = 111_195;
     private static final float CAR_METERS = 4.6f;
     private static final long FRAME_MS = 33;
     /** A position is trusted this long; then the car stops rather than driving on by itself. */
     private static final double TRUST_S = 2.5;
+    /** From this far on the road sinks into the dark, and its lines end, in metres. */
+    private static final float FOG = 160;
+    private static final float LINES = 260;
 
     private static final int GROUND = 0xFF15161A;
     private static final int KERB = 0xFF3C3E45;
@@ -53,6 +59,8 @@ final class DriveView extends FrameLayout {
     private final Path shape = new Path();
     private final RectF badge = new RectF();
     private final RearCarView car;
+    private final MiniMap miniMap;
+    private final SceneryPainter painter = new SceneryPainter();
     private final float density;
 
     /** The road's middle at each cut, in metres right of and ahead of the car's spot on the line, and its direction's right. */
@@ -78,11 +86,17 @@ final class DriveView extends FrameLayout {
     private float horizon;
     /** The car's own distance from the line, which the camera follows. */
     private double cameraX;
+    /** Where the car looks, in degrees from north. */
+    private double heading;
 
     private Route route;
     /** What is reported along the route, by distance from its start. */
     private final TreeMap<Double, Place> incidentsAt = new TreeMap<>();
     private List<Place> found;
+    /** What {@link #crossings} was made from. */
+    private Scenery scenery;
+    /** Zebra crossings on the route, in metres from its start. */
+    private final List<Double> crossings = new ArrayList<>();
     private Bitmap sign;
     private PlaceKind signKind;
     private double along;
@@ -103,12 +117,17 @@ final class DriveView extends FrameLayout {
         paint.setTypeface(font);
         car = new RearCarView(context);
         car.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        miniMap = new MiniMap(context, this::invalidate);
         addView(car, new LayoutParams(RearCarView.SIZE, RearCarView.SIZE));
         onNavigation();
     }
 
-    /** How much of each side something else covers, in pixels. */
-    void setCovered(float left, float top, float right, float bottom) {
+    /**
+     * How much of each side something else covers, in pixels.
+     *
+     * @param corner how wide the buttons at the top right are
+     */
+    void setCovered(float left, float top, float right, float bottom, float corner) {
         if (freeLeft == left && freeTop == top && freeRight == getWidth() - right && freeBottom == getHeight() - bottom) return;
         freeLeft = left;
         freeTop = top;
@@ -120,8 +139,10 @@ final class DriveView extends FrameLayout {
         focus = Math.min(height * 0.62f * BACK / HIGH, width * 1.7f);
         centerX = freeLeft + width / 2;
         horizon = freeTop + height * 0.8f - focus * HIGH / BACK;
-        fog.setShader(new LinearGradient(0, horizon, 0, horizon + focus * HIGH / 60, Color.BLACK, Color.TRANSPARENT, Shader.TileMode.CLAMP));
+        fog.setShader(new LinearGradient(0, horizon, 0, horizon + focus * HIGH / FOG, Color.BLACK, Color.TRANSPARENT, Shader.TileMode.CLAMP));
         colorPath();
+        miniMap.place(freeRight - corner - 8 * density, freeTop,
+                Math.min(150 * density, Math.min(height * 0.5f, (width - corner) * 0.42f)));
         float scale = focus / BACK * CAR_METERS * RearCarView.CAR_LENGTHS / RearCarView.SIZE;
         car.setScaleX(scale);
         car.setScaleY(scale);
@@ -133,7 +154,7 @@ final class DriveView extends FrameLayout {
     /** In the user's colour, and fading out far ahead. */
     private void colorPath() {
         pathColor = SavedPlaces.routeColor(getContext());
-        pathPaint.setShader(new LinearGradient(0, horizon + focus * HIGH / 150, 0, horizon + focus * HIGH / 40,
+        pathPaint.setShader(new LinearGradient(0, horizon + focus * HIGH / 400, 0, horizon + focus * HIGH / 150,
                 pathColor & 0xFFFFFF, pathColor, Shader.TileMode.CLAMP));
     }
 
@@ -152,15 +173,25 @@ final class DriveView extends FrameLayout {
     void onNavigation() {
         if (!navigator.isActive()) return;
         navigator.needRoad();
+        navigator.needScenery();
         target = navigator.guidance.spot.along;
         targetAt = SystemClock.elapsedRealtime();
         speed = navigator.guidance.offRoute || navigator.location == null ? 0 : navigator.location.getSpeed();
         if (route != navigator.route || Math.abs(target - along) > 120) {
             route = navigator.route;
             along = target;
+            scenery = null; // its crossings are somewhere else along this route
             onIncidents();
         }
         if (found != navigator.incidents) onIncidents();
+        if (navigator.scenery != null && scenery != navigator.scenery) {
+            scenery = navigator.scenery;
+            crossings.clear();
+            for (double[] at : scenery.crossings) {
+                Guidance.Spot spot = navigator.guidance.closest(at[0], at[1]);
+                if (spot.away < 5) crossings.add(spot.along);
+            }
+        }
         if (pathColor != SavedPlaces.routeColor(getContext())) colorPath(); // changed on the phone during the trip
         frameAt = 0;
         invalidate();
@@ -194,15 +225,33 @@ final class DriveView extends FrameLayout {
         paint.setColor(GROUND);
         canvas.drawRect(0, horizon, getWidth(), getHeight(), paint);
         strip(canvas, leftEdge, -1.9, rightEdge, 1.9, KERB);
-        sides(canvas, road, KERB, 1.2);
-        sides(canvas, road, Color.BLACK, 0);
+        if (scenery == null) {
+            sides(canvas, road, KERB, 1.2);
+            sides(canvas, road, Color.BLACK, 0);
+        } else {
+            painter.look(cameraX, focus, centerX, horizon);
+            painter.drawStreets(canvas, scenery, KERB);
+        }
         strip(canvas, leftEdge, -0.3, rightEdge, 0.3, Color.BLACK);
         lines(canvas, road);
-        drawPath(canvas);
-        canvas.drawRect(0, horizon - 1, getWidth(), horizon + focus * HIGH / 60, fog);
+        canvas.drawRect(0, horizon - 1, getWidth(), horizon + focus * HIGH / FOG, fog);
+        if (scenery != null) painter.drawBuildings(canvas, scenery);
+        drawPath(canvas); // over the buildings: it must be seen around a corner, too
         lights(canvas, road);
+        Guidance.Spot here = navigator.guidance.at(along);
+        miniMap.draw(canvas, navigator.route, here.lat, here.lon, heading, pathColor);
         values(canvas, road);
         incident(canvas);
+        paint.setColor(0xB3FFFFFF);
+        paint.setFontVariationSettings("'wght' 400");
+        paint.setTextAlign(Paint.Align.RIGHT);
+        paint.setTextSize(10 * density);
+        canvas.drawText("© OpenStreetMap", freeRight - 6 * density, freeBottom - 4 * density, paint);
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        super.onDetachedFromWindow();
+        miniMap.stop();
     }
 
     // ---- The road around the car ----
@@ -215,7 +264,7 @@ final class DriveView extends FrameLayout {
     private void cut(Road road) {
         Guidance guidance = navigator.guidance;
         Guidance.Spot here = guidance.at(along);
-        double north = 111_195;
+        double north = DEGREE;
         double east = north * Math.cos(Math.toRadians(here.lat));
         for (int i = 0; i < CUTS; i++) {
             // The middle of a few spots: corners become curves.
@@ -236,11 +285,13 @@ final class DriveView extends FrameLayout {
         double aheadX = midX[car + 3] - midX[car - 2];
         double aheadY = midY[car + 3] - midY[car - 2];
         double length = Math.max(1e-6, Math.hypot(aheadX, aheadY));
+        heading = Math.toDegrees(Math.atan2(aheadX, aheadY));
         double sin = aheadX / length;
         double cos = aheadY / length;
         double part = -NEAR / STEP - (int) (-NEAR / STEP);
         double carX = midX[car] * (1 - part) + midX[car + 1] * part;
         double carY = midY[car] * (1 - part) + midY[car + 1] * part;
+        painter.turn(here.lat, here.lon, carX, carY, sin, cos);
         for (int i = 0; i < CUTS; i++) {
             double x = midX[i] - carX;
             double y = midY[i] - carY;
@@ -299,6 +350,10 @@ final class DriveView extends FrameLayout {
         return y + BACK > 2.5;
     }
 
+    private boolean isVisible(int cut, double from, double to) {
+        return isVisible(midY[cut] + Math.min(0, Math.min(rightY[cut] * from, rightY[cut] * to)));
+    }
+
     // ---- Drawing ----
 
     private void point(double x, double y, boolean first) {
@@ -313,8 +368,9 @@ final class DriveView extends FrameLayout {
 
     private void strip(Canvas canvas, double[] from, double plusFrom, double[] to, double plusTo, int first, int last, Paint with) {
         shape.rewind();
+        while (first <= last && !isVisible(first, from[first] + plusFrom, to[first] + plusTo)) first++; // behind, before a turn
         int end = first;
-        while (end <= last && isVisible(midY[end] + Math.min(0, Math.min(rightY[end] * (from[end] + plusFrom), rightY[end] * (to[end] + plusTo))))) end++;
+        while (end <= last && isVisible(end, from[end] + plusFrom, to[end] + plusTo)) end++;
         if (end - first < 2) return;
         for (int i = first; i < end; i++) point(midX[i] + rightX[i] * (from[i] + plusFrom), midY[i] + rightY[i] * (from[i] + plusFrom), i == first);
         for (int i = end - 1; i >= first; i--) point(midX[i] + rightX[i] * (to[i] + plusTo), midY[i] + rightY[i] * (to[i] + plusTo), false);
@@ -364,9 +420,16 @@ final class DriveView extends FrameLayout {
             }
             start = i + 1;
         }
+        // Zebra crossings: half a metre of paint, half a metre of road.
+        paint.setColor(LINE);
+        for (double there : crossings) {
+            double at = there - along;
+            if (at < NEAR || at > LINES) continue;
+            for (double off = between(leftEdge, at) + 0.5; off < between(rightEdge, at) - 0.3; off += 1) dash(canvas, at - 1.5, off, 0.25);
+        }
         // Between the lanes: 3 m of line every 12, fixed to the road.
         paint.setColor(LINE);
-        for (double there = Math.ceil((along + NEAR) / 12) * 12; there < along + 150; there += 12) {
+        for (double there = Math.ceil((along + NEAR) / 12) * 12; there < along + LINES; there += 12) {
             double at = there - along;
             if (there < 0 || isCrossing(road, at)) continue;
             int lanes = road.lanes(there);
@@ -387,16 +450,21 @@ final class DriveView extends FrameLayout {
             strip(canvas, middle, 0.1, middle, 0.28, first, last, paint);
             return;
         }
-        for (double there = Math.ceil((along + distance(first)) / 12) * 12; there < along + Math.min(150, distance(last) - 3); there += 12) {
+        for (double there = Math.ceil((along + distance(first)) / 12) * 12; there < along + Math.min(LINES, distance(last) - 3); there += 12) {
             dash(canvas, there - along, between(middle, there - along));
         }
     }
 
     private void dash(Canvas canvas, double at, double beside) {
+        dash(canvas, at, beside, 0.08);
+    }
+
+    /** Three metres of paint along the road. */
+    private void dash(Canvas canvas, double at, double beside, double half) {
         shape.rewind();
         for (int i = 0; i < 4; i++) {
             double there = at + (i == 1 || i == 2 ? 3 : 0);
-            double off = beside + (i < 2 ? -0.08 : 0.08);
+            double off = beside + (i < 2 ? -half : half);
             double y = between(midY, there) + between(rightY, there) * off;
             if (!isVisible(y)) return;
             point(between(midX, there) + between(rightX, there) * off, y, i == 0);

@@ -105,6 +105,10 @@ public final class DynamicIsland implements MediaListenerService.Listener {
     public static final String KEY_AIRPODS = "airpods";
     public static final String KEY_NOTIFICATIONS = "notifications";
     public static final String KEY_CALLS = "calls";
+    /** The pill's size in percent, and how far it is moved right and down from its usual place, in dp. */
+    public static final String KEY_SIZE = "size";
+    public static final String KEY_X = "x";
+    public static final String KEY_Y = "y";
 
     private static final int IDLE = 0;
     private static final int MEDIA = 1;
@@ -124,8 +128,8 @@ public final class DynamicIsland implements MediaListenerService.Listener {
     };
     private static final float TOP_DP = 6f;
     private static final float MAX_RADIUS_DP = 32f;
-    /** Around a camera, what is taller than one line gets this much room for it above its text. */
-    private static final float CAMERA_DP = 16f;
+    /** In what is taller than one line, the text keeps this far below the middle of a camera. */
+    private static final float CAMERA_DP = 4f;
     private static final float TEXT_DP = 12f;
     /** The user's text size counts up to here; beyond it the text wouldn't fit in the pill. */
     private static final float MAX_FONT_SCALE = 1.3f;
@@ -303,6 +307,16 @@ public final class DynamicIsland implements MediaListenerService.Listener {
         prefs(context).edit().putBoolean(key, shown).apply();
     }
 
+    /** Whether a preference only changes the pill's size or place: then {@link #layout()} is enough. */
+    public static boolean isPlacement(String key) {
+        return KEY_SIZE.equals(key) || KEY_X.equals(key) || KEY_Y.equals(key);
+    }
+
+    /** The largest useful {@link #KEY_X}: there the empty pill touches the margin. */
+    public static int maxX(Context context) {
+        return Math.round(context.getResources().getConfiguration().screenWidthDp / 2f - SIZE[IDLE][0] / 2 - TOP_DP);
+    }
+
     /** Starts, stops or re-reads what to show after a settings change. */
     public void applyPrefs() {
         if (!prefs.getBoolean(KEY_ENABLED, false)) {
@@ -478,7 +492,10 @@ public final class DynamicIsland implements MediaListenerService.Listener {
         morph.start();
     }
 
-    /** Sets the window size and the matching corner radius. */
+    /**
+     * Sets the window size and the matching corner radius. The pill is laid out at its normal size and
+     * drawn at the chosen one; the window is as large as what is drawn.
+     */
     private void applySize(int width, int height) {
         width = Math.max(1, width);
         height = Math.max(1, height);
@@ -486,18 +503,22 @@ public final class DynamicIsland implements MediaListenerService.Listener {
         contentParams.width = width;
         contentParams.height = height;
         pill.setLayoutParams(contentParams);
-        params.width = width;
-        params.height = height;
+        float scale = scale();
+        pill.setScaleX(scale);
+        pill.setScaleY(scale);
+        params.width = Math.round(width * scale);
+        params.height = Math.round(height * scale);
+        params.x = xPx();
         windowRoot.getLayoutParams().width = params.width;
         windowRoot.getLayoutParams().height = params.height;
         pillBackground.setCornerRadius(Math.min(height / 2f, dp(MAX_RADIUS_DP)));
     }
 
-    /** Top centre. A phone held sideways has no room for it there: only a call shows, at the top left. */
+    /** Top centre, or where the user moved it. A phone held sideways has no room for it there: only a call shows, at the top left. */
     private void placeWindow() {
         boolean sideways = isSideways();
         params.gravity = Gravity.TOP | (sideways ? Gravity.LEFT : Gravity.CENTER_HORIZONTAL);
-        params.x = sideways ? besideCamera() : 0;
+        params.x = xPx();
         clearCamera();
         params.y = topPx();
         windowRoot.setVisibility(sideways && shownState != CALL ? View.GONE : View.VISIBLE);
@@ -516,14 +537,45 @@ public final class DynamicIsland implements MediaListenerService.Listener {
     /** Every state's pill starts at the same height, around the camera if there is one. */
     private int topPx() {
         int camera = cameraY();
-        return camera < 0 ? dp(TOP_DP) : Math.max(0, camera - dp(COMPACT_DP / 2));
+        int top = camera < 0 ? dp(TOP_DP) : camera - Math.round(dp(COMPACT_DP / 2) * scale());
+        return Math.max(0, top + (isSideways() ? 0 : dp(prefs.getInt(KEY_Y, 0))));
+    }
+
+    /** From the middle of the screen; for a phone held sideways, from its left edge. */
+    private int xPx() {
+        if (isSideways()) return besideCamera();
+        return keepOnScreen(dp(prefs.getInt(KEY_X, 0)), params.width,
+                context.getResources().getDisplayMetrics().widthPixels, dp(TOP_DP));
+    }
+
+    /** How far from the middle a pill of this width can be, if it is to be that far. */
+    static int keepOnScreen(int x, int width, int screen, int margin) {
+        int most = Math.max(0, (screen - width) / 2 - margin);
+        return Math.max(-most, Math.min(most, x));
+    }
+
+    private float scale() {
+        return prefs.getInt(KEY_SIZE, 100) / 100f;
+    }
+
+    /** The room above the text of the taller states that keeps it below the camera, before scaling. */
+    private int cameraRoom() {
+        int camera = cameraY();
+        return camera < 0 ? 0 : cameraRoom(camera + dp(CAMERA_DP), topPx(), dp(SIZE[NOTIFICATION][1] / 2), scale());
+    }
+
+    /**
+     * @param textTop where the text may start on the screen
+     * @param toMiddle from there to the middle of two lines: a small pill's come no closer to the camera than usual
+     */
+    static int cameraRoom(int textTop, int pillTop, int toMiddle, float scale) {
+        return Math.max(0, Math.round((textTop - pillTop) / scale + Math.max(0, toMiddle / scale - toMiddle)));
     }
 
     /** Keeps the text of the taller states below the camera. */
     private void clearCamera() {
-        boolean camera = cameraY() >= 0;
-        int top = camera ? dp(CAMERA_DP) : 0;
-        int side = camera ? dp(CAMERA_DP / 2) : 0; // the pill is rounder, too
+        int top = cameraRoom();
+        int side = top / 2; // the pill is rounder, too
         contents[NOTIFICATION].setPaddingRelative(dp(6) + side, 0, dp(6) + side, 0);
         contents[CALL].setPaddingRelative(dp(6) + side, 0, dp(4) + side, 0);
         for (TextView title : new TextView[] { notificationTitle, callName }) {
@@ -544,8 +596,8 @@ public final class DynamicIsland implements MediaListenerService.Listener {
         return dp(2 * TOP_DP) + (cutout == null ? 0 : cutout.getSafeInsetLeft());
     }
 
-    /** Repositions and resizes the island after the display rotates. */
-    public void onConfigurationChanged() {
+    /** Repositions and resizes the island after the display rotates or the user moved or resized it. */
+    public void layout() {
         if (!started || pill == null || windowRoot == null) return;
         if (morph != null) morph.cancel();
         int[] size = sizePx(Math.max(0, shownState));
@@ -554,11 +606,11 @@ public final class DynamicIsland implements MediaListenerService.Listener {
         windowManager.updateViewLayout(windowRoot, params);
     }
 
-    /** Width and height of a state in pixels; never wider than the screen. */
+    /** Width and height of a state in pixels, before scaling; never wider than the screen after it. */
     private int[] sizePx(int state) {
         int widest = context.getResources().getDisplayMetrics().widthPixels - 2 * dp(TOP_DP);
-        return new int[] { Math.min(dp(SIZE[state][0]), widest),
-                dp(SIZE[state][1] + (SIZE[state][1] > COMPACT_DP && cameraY() >= 0 ? CAMERA_DP : 0)) };
+        return new int[] { Math.min(dp(SIZE[state][0]), (int) (widest / scale())),
+                dp(SIZE[state][1]) + (SIZE[state][1] > COMPACT_DP ? cameraRoom() : 0) };
     }
 
     // ---- Taps ----

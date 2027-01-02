@@ -6,6 +6,7 @@ import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
@@ -800,6 +801,18 @@ public class SettingsActivity extends Activity {
                 }), inset);
         addGroup(null, main, getString(R.string.settings_island_footer));
 
+        LinearLayout place = ui.group();
+        int side = DynamicIsland.maxX(this);
+        addIslandSlider(place, R.string.settings_island_size, DynamicIsland.KEY_SIZE, 70, 150, 100, "%d%%");
+        addIslandSlider(place, R.string.settings_island_x, DynamicIsland.KEY_X, -side, side, 0, "%+d");
+        addIslandSlider(place, R.string.settings_island_y, DynamicIsland.KEY_Y, -20, 100, 0, "%+d");
+        ui.addRow(place, ui.actionRow(getString(R.string.settings_island_reset), false, () -> {
+            DynamicIsland.prefs(this).edit().remove(DynamicIsland.KEY_SIZE).remove(DynamicIsland.KEY_X)
+                    .remove(DynamicIsland.KEY_Y).apply();
+            select(DYNAMIC_ISLAND, false);
+        }), inset);
+        addGroup(getString(R.string.settings_island_place), place, getString(R.string.settings_island_place_footer));
+
         LinearLayout interruptions = ui.group();
         boolean headsUpDisabled = Settings.Global.getInt(getContentResolver(),
                 "heads_up_notifications_enabled", 1) == 0;
@@ -824,6 +837,14 @@ public class SettingsActivity extends Activity {
                             if (!isDestroyed() && section == DYNAMIC_ISLAND) select(DYNAMIC_ISLAND, false);
                         })), inset);
         addGroup(null, access, getString(R.string.settings_notification_access_footer));
+    }
+
+    /** One number of the island's size or place; the island follows the finger. */
+    private void addIslandSlider(LinearLayout group, int title, String key, int min, int max, int usual, String format) {
+        SharedPreferences prefs = DynamicIsland.prefs(this);
+        ui.addRow(group, ui.sliderRow(getString(title), min, max, prefs.getInt(key, usual),
+                value -> value == 0 ? "0" : String.format(Locale.getDefault(), format, value),
+                value -> prefs.edit().putInt(key, value).apply()), SettingsUi.inset(false));
     }
 
     /** Standby mode trigger and appearance options. */

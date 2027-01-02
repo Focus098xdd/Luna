@@ -6,6 +6,9 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
 import org.maplibre.android.camera.CameraUpdate;
 import org.maplibre.android.camera.CameraUpdateFactory;
 import org.maplibre.android.geometry.LatLngBounds;
@@ -50,6 +53,24 @@ final class MapTools {
                 .fromJson(MapStyle.fill(readStyle(context), dark, Locale.getDefault().getLanguage()));
         for (PlaceKind kind : PlaceKind.values()) builder.withImage(MapStyle.image(kind), kind.badge(dp(context, 20)));
         return builder.withImage("shield", shield(context));
+    }
+
+    /** Only the streets and the water, without names, on black: for {@link MiniMap}. */
+    static String streets(Context context) {
+        try {
+            JSONObject style = new JSONObject(MapStyle.fill(readStyle(context), true, "en"));
+            JSONArray layers = style.getJSONArray("layers");
+            for (int i = layers.length() - 1; i >= 0; i--) {
+                JSONObject layer = layers.getJSONObject(i);
+                String source = layer.optString("source-layer");
+                if ("background".equals(layer.getString("type"))) layer.getJSONObject("paint").put("background-color", "#000000");
+                else if (!"transportation".equals(source) && !"water".equals(source) && !"waterway".equals(source)
+                        || "symbol".equals(layer.getString("type"))) layers.remove(i);
+            }
+            return style.toString();
+        } catch (JSONException e) {
+            throw new IllegalStateException("LunaMaps' style can't be read", e);
+        }
     }
 
     private static String readStyle(Context context) {
