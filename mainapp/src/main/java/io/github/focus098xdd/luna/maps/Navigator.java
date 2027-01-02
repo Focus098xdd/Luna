@@ -12,6 +12,7 @@ import android.util.Log;
 
 import io.github.focus098xdd.luna.R;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
@@ -24,10 +25,18 @@ final class Navigator {
     interface Listener {
         /** The trip started, moved on or ended. */
         void onNavigation();
+
+        /** {@link #incidents} changed. */
+        default void onIncidents() { }
     }
 
     private static final long REROUTE_EVERY_MS = 10_000;
     private static final double SIMULATED_SPEED = 14;
+    /** How much of the road is asked for at once, and how early the next piece. */
+    private static final double ROAD_METERS = 20_000;
+    private static final double ROAD_AHEAD_METERS = 3_000;
+    private static final long ROAD_RETRY_MS = 15_000;
+    private static final long INCIDENTS_EVERY_MS = 180_000;
     private static final String KEY_MUTED = "nav_muted";
 
     @SuppressLint("StaticFieldLeak") // holds the application's context
@@ -45,12 +54,20 @@ final class Navigator {
     /** Counts trips, so a late answer never changes a newer one. */
     private int trip;
     private boolean simulated;
+    /** When more of {@link #road} was last asked for, or 0; whether an answer is still to come. */
+    private long roadAsked;
+    private boolean roadLoading;
 
     Place place;
     MapsApi.Mode mode;
     Route route;
+    /** The road along {@link #route} as far as it is known, or null; only loaded on {@link #needRoad}. */
+    Road road;
     /** Null when there is no trip. */
     Guidance guidance;
+    /** What blocks or slows roads now, in Thailand. */
+    List<Place> incidents = Collections.emptyList();
+    private long incidentsAsked;
     boolean rerouting;
     /** Whether the last trip reached its place. */
     boolean arrived;
@@ -122,8 +139,43 @@ final class Navigator {
 
     private void follow(Route way) {
         route = way;
+        road = null;
+        roadLoading = false;
+        roadAsked = 0;
         guidance = new Guidance(way, mode);
         show(guidance.spot, 0);
+    }
+
+    /** Keeps {@link #incidents} up to date while someone looks at this spot; nothing is asked for outside Thailand. */
+    void needIncidents(double lat, double lon) {
+        long now = SystemClock.elapsedRealtime();
+        if (lat < 5.5 || lat > 20.6 || lon < 97.3 || lon > 105.8 || incidentsAsked != 0 && now - incidentsAsked < INCIDENTS_EVERY_MS) return;
+        incidentsAsked = now;
+        api.incidents(found -> {
+            if (found == null) return; // tried again later
+            incidents = found;
+            for (Listener listener : listeners) listener.onIncidents();
+        });
+    }
+
+    /** Loads what is known of the road ahead, piece by piece; for DriveView, so the map alone costs no extra data. */
+    void needRoad() {
+        if (!isActive() || roadLoading) return;
+        double from = road == null ? guidance.spot.along : road.end();
+        double to = Math.min(guidance.length(), from + ROAD_METERS);
+        long now = SystemClock.elapsedRealtime();
+        if (to - from < 1 || road != null && guidance.spot.along < from - ROAD_AHEAD_METERS
+                || roadAsked != 0 && now - roadAsked < ROAD_RETRY_MS) return;
+        roadAsked = now;
+        roadLoading = true;
+        Route way = route;
+        api.road(guidance.line(from, to), from, to, found -> {
+            if (way != route) return;
+            roadLoading = false;
+            if (found == null) return;
+            if (road == null) road = found; else road.parts.addAll(found.parts);
+            if (isActive()) changed();
+        });
     }
 
     void stop() {
@@ -162,6 +214,7 @@ final class Navigator {
 
     private void onLocation(Location at) {
         if (!isActive()) return;
+        needIncidents(at.getLatitude(), at.getLongitude());
         Guidance.Cue cue = guidance.update(at.getLatitude(), at.getLongitude(), at.getSpeed(), at.getAccuracy(),
                 at.hasBearing() ? at.getBearing() : Double.NaN);
         if (cue != null) say(Turns.spoken(context, route, cue, place.name));

@@ -38,21 +38,25 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.delay
 import net.prototux.aare.R
+import net.prototux.aare.host.templates.LocalObstructions
+import net.prototux.aare.host.templates.ObstructionRegistry
 import net.prototux.aare.host.templates.RenderTemplate
+import net.prototux.aare.host.templates.ReportAreas
 import net.prototux.aare.host.templates.TemplateHost
 import net.prototux.aare.ui.car.AppIconShape
 
@@ -69,8 +73,9 @@ fun CarAppScreen(conn: CarAppConnection, runtime: CarRuntime, modifier: Modifier
     }
     val host = remember(conn) { ConnectionTemplateHost(conn, runtime) }
     if (onMapTap != null && conn.wantsSurface) {
-        val seen: (IntSize) -> Unit = { host.setVisibleArea(0, 0, it.width, it.height); host.setStableArea(0, 0, it.width, it.height) }
-        Box(modifier.onSizeChanged(seen)) {
+        val over = LocalObstructions.current ?: remember { ObstructionRegistry() }
+        ReportAreas(over, remember { mutableStateOf(false) }, 0.dp, host)
+        Box(modifier.onGloballyPositioned { over.map = it.boundsInRoot() }) {
             host.MapSurface(Modifier.fillMaxSize())
             Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null, onClick = onMapTap))
         }

@@ -84,6 +84,9 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import net.prototux.aare.host.templates.LocalObstructions
+import net.prototux.aare.host.templates.ObstructionRegistry
+import net.prototux.aare.host.templates.obstructsMap
 import net.prototux.aare.R
 import net.prototux.aare.car.CarData
 import net.prototux.aare.car.CarLight
@@ -193,12 +196,16 @@ private fun LunaStage(
                 appContent(app, Modifier.weight(1f).fillMaxWidth())
             }
         } else {
-            CompositionLocalProvider(LocalCarDimens provides LocalCarDimens.current.copy(cardRadius = 0.dp)) {
+            // The map keeps what matters beside what lies over it.
+            val over = remember { ObstructionRegistry() }
+            CompositionLocalProvider(LocalCarDimens provides LocalCarDimens.current.copy(cardRadius = 0.dp), LocalObstructions provides over) {
                 NavCard(state, actions, navMap, Modifier.fillMaxSize())
             }
-            LunaStatusRow(state, u, Color.White, Modifier.background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.6f), Color.Transparent))))
-            // Directions from an app on the phone already fill the map (NavCard's guidance card).
-            if (state.phoneGuidance == null) LunaNavigateBox(state, actions, c, u, Modifier.align(if (state.railOnRight) Alignment.TopEnd else Alignment.TopStart).padding(start = u * 32, end = u * 32, top = (u * 76).coerceAtLeast(38.dp)))
+            CompositionLocalProvider(LocalObstructions provides over) {
+                LunaStatusRow(state, u, Color.White, Modifier.obstructsMap().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.6f), Color.Transparent))))
+                // Directions from an app on the phone already fill the map (NavCard's guidance card).
+                if (state.phoneGuidance == null) LunaNavigateBox(state, actions, c, u, Modifier.align(if (state.railOnRight) Alignment.TopEnd else Alignment.TopStart).padding(start = u * 32, end = u * 32, top = (u * 76).coerceAtLeast(38.dp)).obstructsMap())
+            }
         }
     }
 }

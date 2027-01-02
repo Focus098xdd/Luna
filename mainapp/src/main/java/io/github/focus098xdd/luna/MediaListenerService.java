@@ -90,6 +90,21 @@ public class MediaListenerService extends NotificationListenerService {
         RootShell.run("cmd notification allow_listener " + component(context).flattenToString(), (s, o) -> { });
     }
 
+    /**
+     * Android 15+ hides what could be a login code from listeners, and with it who is calling and the buttons to
+     * answer. Root or Shizuku can allow Luna to see it; nothing happens without them, or if it is allowed already.
+     */
+    public static void showCallers(Context context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return;
+        String op = context.getPackageName() + " RECEIVE_SENSITIVE_NOTIFICATIONS";
+        RootShell.run("cmd appops get " + op + " | grep -q allow || { cmd appops set " + op + " allow && echo changed; }",
+                (success, output) -> {
+                    if (connected == null || !output.contains("changed")) return;
+                    connected.requestUnbind(); // Android looks at it only when it connects a listener
+                    requestRebind(component(context));
+                });
+    }
+
     /** The notifications on the device now (empty while the listener isn't connected). */
     public static StatusBarNotification[] active() {
         MediaListenerService service = connected;

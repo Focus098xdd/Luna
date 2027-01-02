@@ -50,6 +50,9 @@ enum PlaceKind {
     CIVIC(0xFF8E8E93, "M4,10v7h3v-7L4,10zM10,10v7h3v-7h-3zM2,22h19v-3L2,19v3zM16,10v7h3v-7h-3zM11.5,1L2,6v2h19L21,6l-9.5,-5z",
             "bank", "atm", "police", "fire_station", "town_hall", "townhall", "post", "post_office", "place_of_worship",
             "courthouse", "embassy", "office", "government"),
+    /** Accidents, road works and the like, and closed roads: from iTIC, never from the map. */
+    INCIDENT(0xFFFF6B00, "M1,21h22L12,2 1,21zM13,18h-2v-2h2v2zM13,14h-2v-4h2v4z"),
+    CLOSED(0xFFD70015, "M3,9.5h18v5H3z"),
     OTHER(0xFF8E8E93, "M12,2C8.13,2 5,5.13 5,9c0,5.25 7,13 7,13s7,-7.75 7,-13c0,-3.87 -3.13,-7 -7,-7z"
             + "M12,11.5c-1.38,0 -2.5,-1.12 -2.5,-2.5s1.12,-2.5 2.5,-2.5 2.5,1.12 2.5,2.5 -1.12,2.5 -2.5,2.5z");
 

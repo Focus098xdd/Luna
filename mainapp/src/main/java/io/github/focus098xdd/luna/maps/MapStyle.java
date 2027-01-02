@@ -24,6 +24,9 @@ final class MapStyle {
             { "transitText", "#0062cc", "#64b0ff" }, { "route", "#0a84ff", "#0a84ff" }, { "routeEdge", "#0058c4", "#5db0ff" },
     };
 
+    /** What the route's line can be drawn in, as maps_route_colors names them; the first is the usual one. */
+    static final int[] ROUTE_COLORS = { 0xFF0A84FF, 0xFF64D2FF, 0xFF30D158, 0xFFFFD60A, 0xFFFF9F0A, 0xFFFF6482, 0xFFBF5AF2, 0xFFF2F2F7 };
+
     private MapStyle() { }
 
     /** The finished style. {@code language} is a two-letter code; labels fall back to the local name. */
@@ -31,7 +34,7 @@ final class MapStyle {
         StringBuilder kinds = new StringBuilder();
         StringBuilder kindColors = new StringBuilder();
         for (PlaceKind kind : PlaceKind.values()) {
-            if (kind == PlaceKind.OTHER) continue;
+            if (kind.classes.isEmpty()) continue; // not in the map's own data
             String classes = "[\"" + String.join("\",\"", kind.classes) + "\"],";
             kinds.append(classes).append('"').append(image(kind)).append("\",");
             kindColors.append(classes).append('"').append(textColor(kind, dark)).append("\",");
@@ -55,11 +58,16 @@ final class MapStyle {
 
     /** The kind's colour, darkened on the light map and lightened on the dark one, so small text stays readable. */
     private static String textColor(PlaceKind kind, boolean dark) {
+        return String.format(java.util.Locale.ROOT, "#%06x", shade(kind.color, dark) & 0xFFFFFF);
+    }
+
+    /** A colour darkened for the light map, or lightened for the dark one. */
+    static int shade(int color, boolean dark) {
         int rgb = 0;
         for (int shift = 16; shift >= 0; shift -= 8) {
-            int part = kind.color >> shift & 0xFF;
+            int part = color >> shift & 0xFF;
             rgb |= (dark ? part + (255 - part) * 35 / 100 : part * 68 / 100) << shift;
         }
-        return String.format(java.util.Locale.ROOT, "#%06x", rgb);
+        return 0xFF000000 | rgb;
     }
 }

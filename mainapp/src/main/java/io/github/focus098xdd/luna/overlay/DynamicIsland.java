@@ -20,6 +20,7 @@ import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.PixelFormat;
+import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.Icon;
@@ -49,6 +50,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.view.animation.OvershootInterpolator;
+import android.widget.Chronometer;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -79,11 +81,13 @@ import java.util.Set;
  *       a card with title, app and previous / play-pause / next; a tap on the card opens the
  *       player, a tap anywhere else collapses it;</li>
  *   <li>charging: briefly "Charging" and the battery level in green when a charger is
- *       plugged in; the same for AirPods and their battery when they connect;</li>
+ *       plugged in; the same for AirPods and their battery when they connect, and "Low Battery"
+ *       in red when the battery falls to 20 and to 10 %;</li>
  *   <li>notifications: briefly the app icon, title and text of a new notification (tap to
  *       open it). Skipped while the device is locked, for silent / ongoing / filtered ones;</li>
  *   <li>a call: who is calling, for as long as it rings, with buttons to decline and answer it
- *       (tap to open the call). All of it comes from the phone app's notification.</li>
+ *       (tap to open the call). Once it is answered: "Call" and how long it has lasted, until it
+ *       ends. All of it comes from the phone app's notification.</li>
  * </ul>
  * Now playing follows every kind of playback it can see: all active media sessions (each one
  * is watched, so whichever starts playing takes over), sessions that only show up through a
@@ -108,22 +112,34 @@ public final class DynamicIsland implements MediaListenerService.Listener {
     private static final int CHARGING = 3;
     private static final int NOTIFICATION = 4;
     private static final int CALL = 5;
+    private static final int ONGOING_CALL = 6;
 
+    /** A pill with one line, and how far its text stays from its ends, in dp. */
+    private static final float COMPACT_DP = 24f;
+    private static final float COMPACT_SIDE_DP = 10f;
     /** Pill sizes per state, in dp: {width, height}. */
     private static final float[][] SIZE = {
-            { 110, 30 }, { 220, 30 }, { 400, 156 }, { 260, 30 }, { 400, 68 }, { 400, 76 },
+            { 110, COMPACT_DP }, { 256, COMPACT_DP }, { 320, 124 }, { 256, COMPACT_DP }, { 320, 48 }, { 320, 48 },
+            { 256, COMPACT_DP },
     };
     private static final float TOP_DP = 6f;
-    private static final float MAX_RADIUS_DP = 34f;
+    private static final float MAX_RADIUS_DP = 32f;
+    /** Around a camera, what is taller than one line gets this much room for it above its text. */
+    private static final float CAMERA_DP = 16f;
+    private static final float TEXT_DP = 12f;
+    /** The user's text size counts up to here; beyond it the text wouldn't fit in the pill. */
+    private static final float MAX_FONT_SCALE = 1.3f;
     private static final long MORPH_MS = 420;
     private static final long CHARGING_MS = 3000;
     private static final long NOTIFICATION_MS = 4500;
     private static final long EXPANDED_IDLE_MS = 8000;
     /** Session-less audio must last this long before it counts as playing (skips taps and blips). */
     private static final long AUDIO_SETTLE_MS = 1500;
-    private static final int CHARGING_GREEN = 0xFF34C759;
-    private static final int DECLINE_RED = 0xFFFF3B30;
-    private static final int SECONDARY_TEXT = 0xFFA0A0A8;
+    private static final int LEVEL_GREEN = 0xFF2CEF49;
+    private static final int LEVEL_RED = 0xFFEF2C2C;
+    private static final int ANSWER_GREEN = 0xFF00A72C;
+    private static final int DECLINE_RED = 0xFFCA2D2D;
+    private static final int SECONDARY_TEXT = 0xFFA7A7A7;
 
     private final Context context;
     private final WindowManager windowManager;
@@ -150,7 +166,7 @@ public final class DynamicIsland implements MediaListenerService.Listener {
     private FrameLayout windowRoot;
     private GradientDrawable pillBackground;
     private WindowManager.LayoutParams params;
-    private final View[] contents = new View[6];
+    private final View[] contents = new View[SIZE.length];
     private ValueAnimator morph;
     private int shownState = -1;
 
@@ -182,6 +198,13 @@ public final class DynamicIsland implements MediaListenerService.Listener {
     private PendingIntent callIntent;
     private PendingIntent declineIntent;
     private PendingIntent answerIntent;
+    // Ongoing call
+    private Chronometer ongoingTime;
+    /** The notification of the call that was answered, or null. */
+    private String ongoingKey;
+    private PendingIntent ongoingIntent;
+    /** The battery's last known level in percent, or -1. */
+    private int batteryLevel = -1;
 
     private boolean started;
     private boolean expanded;
@@ -235,7 +258,11 @@ public final class DynamicIsland implements MediaListenerService.Listener {
 
     private final BroadcastReceiver powerReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context receiverContext, Intent intent) {
-            if (prefs.getBoolean(KEY_CHARGING, true)) showCharging();
+            if (Intent.ACTION_BATTERY_CHANGED.equals(intent.getAction())) {
+                onBattery(intent);
+            } else if (prefs.getBoolean(KEY_CHARGING, true)) {
+                showCharging();
+            }
         }
     };
 
@@ -289,6 +316,7 @@ public final class DynamicIsland implements MediaListenerService.Listener {
             accessRequested = true; // once per run; Luna Settings offers it again
             MediaListenerService.requestAccessQuietly(context);
         }
+        if (prefs.getBoolean(KEY_CALLS, true)) MediaListenerService.showCallers(context);
         update();
     }
 
@@ -324,7 +352,9 @@ public final class DynamicIsland implements MediaListenerService.Listener {
         shownState = IDLE;
         contents[IDLE].setVisibility(View.VISIBLE);
 
+        batteryLevel = -1;
         IntentFilter power = new IntentFilter(Intent.ACTION_POWER_CONNECTED);
+        power.addAction(Intent.ACTION_BATTERY_CHANGED);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             context.registerReceiver(powerReceiver, power, Context.RECEIVER_NOT_EXPORTED);
         } else {
@@ -357,6 +387,7 @@ public final class DynamicIsland implements MediaListenerService.Listener {
         alertedKeys.clear();
         callKey = null;
         callDone = null;
+        ongoingKey = null;
     }
 
     /** Hidden while a screenshot is taken, like the AssistiveTouch button. */
@@ -371,10 +402,11 @@ public final class DynamicIsland implements MediaListenerService.Listener {
         return audioOnly || (mediaController != null && ControlCenterController.isPlaying(mediaController));
     }
 
-    /** What the pill should show now: a call, an alert, the expanded player, the compact player or idle. */
+    /** What the pill should show now: a call that rings, an alert, a call under way, the player or idle. */
     private int targetState() {
         if (callKey != null) return CALL;
         if (alert >= 0) return alert;
+        if (ongoingKey != null && prefs.getBoolean(KEY_CALLS, true)) return ONGOING_CALL;
         boolean media = prefs.getBoolean(KEY_MEDIA, true) && (mediaController != null || audioOnly);
         if (expanded && media) return MEDIA_EXPANDED;
         if (media && isPlaying()) return MEDIA;
@@ -466,8 +498,38 @@ public final class DynamicIsland implements MediaListenerService.Listener {
         boolean sideways = isSideways();
         params.gravity = Gravity.TOP | (sideways ? Gravity.LEFT : Gravity.CENTER_HORIZONTAL);
         params.x = sideways ? besideCamera() : 0;
-        params.y = dp(TOP_DP);
+        clearCamera();
+        params.y = topPx();
         windowRoot.setVisibility(sideways && shownState != CALL ? View.GONE : View.VISIBLE);
+    }
+
+    /** How far down the middle of a camera in the middle of the top edge is, or -1 without one. */
+    private int cameraY() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || isSideways()) return -1;
+        DisplayCutout cutout = windowManager.getDefaultDisplay().getCutout();
+        Rect camera = cutout == null ? new Rect() : cutout.getBoundingRectTop();
+        int middle = context.getResources().getDisplayMetrics().widthPixels / 2;
+        if (camera.left >= middle || camera.right <= middle) return -1;
+        return camera.bottom - Math.min(camera.width(), camera.height()) / 2; // its rectangle reaches up to the edge
+    }
+
+    /** Every state's pill starts at the same height, around the camera if there is one. */
+    private int topPx() {
+        int camera = cameraY();
+        return camera < 0 ? dp(TOP_DP) : Math.max(0, camera - dp(COMPACT_DP / 2));
+    }
+
+    /** Keeps the text of the taller states below the camera. */
+    private void clearCamera() {
+        boolean camera = cameraY() >= 0;
+        int top = camera ? dp(CAMERA_DP) : 0;
+        int side = camera ? dp(CAMERA_DP / 2) : 0; // the pill is rounder, too
+        contents[NOTIFICATION].setPaddingRelative(dp(6) + side, 0, dp(6) + side, 0);
+        contents[CALL].setPaddingRelative(dp(6) + side, 0, dp(4) + side, 0);
+        for (TextView title : new TextView[] { notificationTitle, callName }) {
+            ((View) title.getParent()).setPadding(dp(10), top, dp(10), 0);
+        }
+        contents[MEDIA_EXPANDED].setPadding(dp(12), dp(12) + top, dp(12), dp(6));
     }
 
     private boolean isSideways() {
@@ -495,7 +557,8 @@ public final class DynamicIsland implements MediaListenerService.Listener {
     /** Width and height of a state in pixels; never wider than the screen. */
     private int[] sizePx(int state) {
         int widest = context.getResources().getDisplayMetrics().widthPixels - 2 * dp(TOP_DP);
-        return new int[] { Math.min(dp(SIZE[state][0]), widest), dp(SIZE[state][1]) };
+        return new int[] { Math.min(dp(SIZE[state][0]), widest),
+                dp(SIZE[state][1] + (SIZE[state][1] > COMPACT_DP && cameraY() >= 0 ? CAMERA_DP : 0)) };
     }
 
     // ---- Taps ----
@@ -524,6 +587,9 @@ public final class DynamicIsland implements MediaListenerService.Listener {
                 break;
             case CALL:
                 finishCall(callIntent);
+                break;
+            case ONGOING_CALL:
+                if (ongoingIntent != null) sendPendingIntent(ongoingIntent);
                 break;
             default:
                 break;
@@ -558,12 +624,37 @@ public final class DynamicIsland implements MediaListenerService.Listener {
 
     /** Shows "Charging" with the battery level for a few seconds. */
     private void showCharging() {
-        Intent battery = context.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        showLevel(R.string.island_charging, percent(context.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED))),
+                LEVEL_GREEN);
+    }
+
+    /** Tells once when the battery falls to 20 and to 10 %, unless it is being charged. */
+    private void onBattery(Intent battery) {
+        int before = batteryLevel;
+        batteryLevel = percent(battery);
+        if (battery.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) == 0 && isLow(before, batteryLevel)
+                && prefs.getBoolean(KEY_CHARGING, true)) {
+            showLevel(R.string.island_low_battery, batteryLevel, LEVEL_RED);
+        }
+    }
+
+    /** Whether the battery has just fallen to 20 or to 10 %; levels are in percent, or -1. */
+    static boolean isLow(int before, int now) {
+        return now >= 0 && ((before > 20 && now <= 20) || (before > 10 && now <= 10));
+    }
+
+    /** The level in an ACTION_BATTERY_CHANGED, in percent, or -1. */
+    private static int percent(Intent battery) {
         int level = battery == null ? -1 : battery.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
         int scale = battery == null ? 100 : battery.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
-        chargingLabel.setText(R.string.island_charging);
-        chargingLevel.setText(level < 0 || scale <= 0 ? ""
-                : context.getString(R.string.island_percent, Math.round(level * 100f / scale)));
+        return level < 0 || scale <= 0 ? -1 : Math.round(level * 100f / scale);
+    }
+
+    /** Shows a label and a level in percent (none if it is below 0) for a few seconds. */
+    private void showLevel(int label, int percent, int color) {
+        chargingLabel.setText(label);
+        chargingLevel.setText(percent < 0 ? "" : context.getString(R.string.island_percent, percent));
+        chargingLevel.setTextColor(color);
         showAlert(CHARGING, CHARGING_MS);
     }
 
@@ -584,6 +675,7 @@ public final class DynamicIsland implements MediaListenerService.Listener {
         chargingLabel.setText(R.string.airpods);
         chargingLevel.setText(level == null ? context.getString(R.string.selector_connected)
                 : context.getString(R.string.island_percent, level));
+        chargingLevel.setTextColor(LEVEL_GREEN);
         showAlert(CHARGING, CHARGING_MS);
     }
 
@@ -604,16 +696,21 @@ public final class DynamicIsland implements MediaListenerService.Listener {
 
     /** Notification access became available: start following media sessions. */
     @Override public void onListenerConnected() {
-        if (callKey != null && Arrays.stream(MediaListenerService.active()).noneMatch(each -> each.getKey().equals(callKey))) {
-            endCall(callKey); // it stopped while nobody told
-        }
+        // Did they stop while nobody told?
+        if (callKey != null && !isPosted(callKey)) endCall(callKey);
+        if (ongoingKey != null && !isPosted(ongoingKey)) endOngoing(ongoingKey);
         if (started && prefs.getBoolean(KEY_MEDIA, true)) trackSessions();
+    }
+
+    private static boolean isPosted(String key) {
+        return Arrays.stream(MediaListenerService.active()).anyMatch(each -> each.getKey().equals(key));
     }
 
     /** A removed media notification may take its session with it. */
     @Override public void onNotificationRemoved(StatusBarNotification removed) {
         if (sessionsTracked && sessionToken(removed) != null) rewatch();
         endCall(removed.getKey());
+        endOngoing(removed.getKey());
     }
 
     /** Shows a new notification's icon, title and text if it should alert. */
@@ -690,6 +787,35 @@ public final class DynamicIsland implements MediaListenerService.Listener {
         return Notification.CATEGORY_CALL.equals(category) && takesScreen; // an older app: only one that rings wants the screen
     }
 
+    /** Whether it is about a call under way; an older app's only counts once it counts the time. */
+    static boolean isOngoing(String category, int callType, boolean counting) {
+        return callType == Notification.CallStyle.CALL_TYPE_ONGOING
+                || (callType == Notification.CallStyle.CALL_TYPE_UNKNOWN && Notification.CATEGORY_CALL.equals(category) && counting);
+    }
+
+    /** Shows "Call" and its time, if the phone app counts it (not while it still rings at the other end). */
+    private void showOngoing(StatusBarNotification posted, boolean counting) {
+        Notification notification = posted.getNotification();
+        ongoingKey = posted.getKey();
+        ongoingIntent = notification.contentIntent;
+        ongoingTime.setVisibility(counting ? View.VISIBLE : View.GONE);
+        if (counting) {
+            ongoingTime.setBase(SystemClock.elapsedRealtime() - (System.currentTimeMillis() - notification.when));
+            ongoingTime.start();
+        } else {
+            ongoingTime.stop();
+        }
+        update();
+    }
+
+    /** This call is over. */
+    private void endOngoing(String key) {
+        if (!key.equals(ongoingKey)) return;
+        ongoingKey = null;
+        ongoingTime.stop();
+        update();
+    }
+
     /** Shows who is calling until it is answered or stops; false if this notification isn't about that. */
     private boolean showCall(StatusBarNotification posted, NotificationListenerService.RankingMap ranking) {
         Notification notification = posted.getNotification();
@@ -700,6 +826,12 @@ public final class DynamicIsland implements MediaListenerService.Listener {
         if (!isRinging(notification.category, extras.getInt(Notification.EXTRA_CALL_TYPE),
                 notification.fullScreenIntent != null, popsUp)) {
             endCall(posted.getKey()); // it was answered, or opened in the phone app
+            boolean counting = extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER) && notification.when > 0;
+            if (isOngoing(notification.category, extras.getInt(Notification.EXTRA_CALL_TYPE), counting)) {
+                showOngoing(posted, counting);
+            } else {
+                endOngoing(posted.getKey());
+            }
             return false;
         }
         if (!prefs.getBoolean(KEY_CALLS, true)) return false;
@@ -721,7 +853,8 @@ public final class DynamicIsland implements MediaListenerService.Listener {
         callIntent = notification.contentIntent != null ? notification.contentIntent : notification.fullScreenIntent;
         declineIntent = extras.getParcelable(Notification.EXTRA_DECLINE_INTENT);
         answerIntent = extras.getParcelable(Notification.EXTRA_ANSWER_INTENT);
-        // Android 15+ takes the caller and the actions out when the text could be a login code, which any bare number could.
+        // Android 15+ takes the caller and the actions out when the text could be a login code, which any bare number could,
+        // unless MediaListenerService.showCallers could turn that off.
         boolean censored = answerIntent == null && extras.getInt(Notification.EXTRA_CALL_TYPE) == Notification.CallStyle.CALL_TYPE_INCOMING;
         callText.setText(censored || TextUtils.isEmpty(text) ? context.getString(R.string.island_calling) : text);
         // Apps that don't say which action is which only get the tap that opens the call.
@@ -901,8 +1034,7 @@ public final class DynamicIsland implements MediaListenerService.Listener {
     }
 
     /**
-     * Shows the followed session's cover (its app's icon when it has none), colour, title and
-     * artist; for audio without a session, a play glyph and "Playing".
+     * Shows the followed session's cover (its app's icon when it has none), title and artist; for audio without a session, a play glyph and "Playing".
      */
     private void bindMedia() {
         if (!started) return;
@@ -925,9 +1057,6 @@ public final class DynamicIsland implements MediaListenerService.Listener {
             compactArt.setImageResource(audioOnly ? R.drawable.ic_track_play : 0);
             expandedArt.setImageResource(audioOnly ? R.drawable.ic_track_play : 0);
         }
-        int accent = artColor(art);
-        compactBars.setColor(accent);
-        expandedBars.setColor(accent);
         String player = controller == null ? null : appLabel(controller.getPackageName());
         String title = ControlCenterController.metadataText(metadata,
                 MediaMetadata.METADATA_KEY_TITLE, MediaMetadata.METADATA_KEY_DISPLAY_TITLE);
@@ -937,17 +1066,6 @@ public final class DynamicIsland implements MediaListenerService.Listener {
         expandedTitle.setText(title != null ? title : player);
         expandedSubtitle.setText(artist != null ? artist : (title != null ? player : null));
         update();
-    }
-
-    /** The cover's average colour, lifted so it reads on black; white without a cover. */
-    private static int artColor(Bitmap art) {
-        if (art == null || art.isRecycled()) return Color.WHITE;
-        int color = Bitmap.createScaledBitmap(art, 1, 1, true).getPixel(0, 0);
-        float[] hsv = new float[3];
-        Color.colorToHSV(color, hsv);
-        hsv[2] = Math.max(hsv[2], 0.85f);
-        hsv[1] = Math.min(hsv[1], 0.7f);
-        return Color.HSVToColor(hsv);
     }
 
     /** Previous (-1), play / pause (0) or next (1) on the followed session (a media key without one). */
@@ -1001,31 +1119,25 @@ public final class DynamicIsland implements MediaListenerService.Listener {
 
         // Now playing, compact: cover on the left, bars on the right.
         FrameLayout compact = new FrameLayout(context);
-        compactArt = artView(6);
-        compact.addView(compactArt, frame(dp(20), dp(20), Gravity.START | Gravity.CENTER_VERTICAL, dp(7), 0));
+        compactArt = artView(9);
+        compact.addView(compactArt, frame(dp(18), dp(18), Gravity.START | Gravity.CENTER_VERTICAL, dp(3), 0));
         compactBars = new IslandBarsView(context);
-        compact.addView(compactBars, frame(dp(18), dp(14), Gravity.END | Gravity.CENTER_VERTICAL, 0, dp(10)));
+        compact.addView(compactBars, frame(dp(22), dp(10), Gravity.END | Gravity.CENTER_VERTICAL, 0, dp(COMPACT_SIDE_DP)));
         contents[MEDIA] = compact;
 
         // Now playing, expanded: cover, title, app / artist, bars; then the transport buttons.
         LinearLayout card = new LinearLayout(context);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(18), dp(18), dp(18), dp(12));
         LinearLayout top = new LinearLayout(context);
         top.setOrientation(LinearLayout.HORIZONTAL);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        expandedArt = artView(12);
-        top.addView(expandedArt, new LinearLayout.LayoutParams(dp(56), dp(56)));
-        LinearLayout titles = new LinearLayout(context);
-        titles.setOrientation(LinearLayout.VERTICAL);
-        titles.setPadding(dp(12), 0, dp(12), 0);
-        expandedTitle = text(15, Color.WHITE, true);
-        expandedSubtitle = text(13, SECONDARY_TEXT, false);
-        titles.addView(expandedTitle);
-        titles.addView(expandedSubtitle);
-        top.addView(titles, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        expandedArt = artView(10);
+        top.addView(expandedArt, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        expandedTitle = text(new TextView(context), Color.WHITE, false);
+        expandedSubtitle = text(new TextView(context), SECONDARY_TEXT, false);
+        top.addView(lines(expandedTitle, expandedSubtitle), rest());
         expandedBars = new IslandBarsView(context);
-        top.addView(expandedBars, new LinearLayout.LayoutParams(dp(24), dp(20)));
+        top.addView(expandedBars, new LinearLayout.LayoutParams(dp(22), dp(10)));
         card.addView(top);
         LinearLayout controls = new LinearLayout(context);
         controls.setOrientation(LinearLayout.HORIZONTAL);
@@ -1039,61 +1151,77 @@ public final class DynamicIsland implements MediaListenerService.Listener {
         card.addView(controls, controlsParams);
         contents[MEDIA_EXPANDED] = card;
 
-        // Charging: "Charging" on the left, the level in green on the right.
-        LinearLayout charging = new LinearLayout(context);
-        charging.setOrientation(LinearLayout.HORIZONTAL);
-        charging.setGravity(Gravity.CENTER_VERTICAL);
-        charging.setPadding(dp(16), 0, dp(16), 0);
-        chargingLabel = text(13, Color.WHITE, true);
-        chargingLabel.setText(R.string.island_charging);
-        charging.addView(chargingLabel, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        chargingLevel = text(13, CHARGING_GREEN, true);
-        charging.addView(chargingLevel);
-        contents[CHARGING] = charging;
+        // Charging, low battery: what it is on the left, the level in green or red on the right.
+        chargingLabel = text(new TextView(context), Color.WHITE, false);
+        chargingLevel = text(new TextView(context), LEVEL_GREEN, true);
+        contents[CHARGING] = ends(chargingLabel, chargingLevel);
 
         // Notification: app icon, title and text.
-        LinearLayout notice = new LinearLayout(context);
-        notice.setOrientation(LinearLayout.HORIZONTAL);
-        notice.setGravity(Gravity.CENTER_VERTICAL);
-        notice.setPadding(dp(16), 0, dp(20), 0);
-        notificationIcon = new ImageView(context);
-        notice.addView(notificationIcon, new LinearLayout.LayoutParams(dp(36), dp(36)));
-        LinearLayout noticeText = new LinearLayout(context);
-        noticeText.setOrientation(LinearLayout.VERTICAL);
-        noticeText.setPadding(dp(12), 0, 0, 0);
-        notificationTitle = text(14, Color.WHITE, true);
-        notificationText = text(13, SECONDARY_TEXT, false);
-        noticeText.addView(notificationTitle);
-        noticeText.addView(notificationText);
-        notice.addView(noticeText, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        notificationIcon = artView(18);
+        notificationTitle = text(new TextView(context), Color.WHITE, false);
+        notificationText = text(new TextView(context), SECONDARY_TEXT, false);
+        LinearLayout notice = pictured(notificationIcon, lines(notificationTitle, notificationText));
         contents[NOTIFICATION] = notice;
 
-        // Call: picture, "Incoming call" over the name, then decline and answer.
-        LinearLayout call = new LinearLayout(context);
-        call.setOrientation(LinearLayout.HORIZONTAL);
-        call.setGravity(Gravity.CENTER_VERTICAL);
-        call.setPadding(dp(14), 0, dp(14), 0);
-        callPicture = artView(24);
-        call.addView(callPicture, new LinearLayout.LayoutParams(dp(48), dp(48)));
-        LinearLayout caller = new LinearLayout(context);
-        caller.setOrientation(LinearLayout.VERTICAL);
-        caller.setPadding(dp(12), 0, dp(8), 0);
-        callText = text(13, SECONDARY_TEXT, false);
-        callName = text(16, Color.WHITE, true);
-        caller.addView(callText);
-        caller.addView(callName);
-        call.addView(caller, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        // Call: picture, the name over the number or "Incoming call", then decline and answer.
+        callPicture = artView(18);
+        callName = text(new TextView(context), Color.WHITE, false);
+        callText = text(new TextView(context), SECONDARY_TEXT, false);
+        LinearLayout call = pictured(callPicture, lines(callName, callText));
         declineButton = callButton(DECLINE_RED, R.string.island_decline, 135, () -> finishCall(declineIntent));
         call.addView(declineButton);
-        answerButton = callButton(CHARGING_GREEN, R.string.island_answer, 0, () -> finishCall(answerIntent));
+        answerButton = callButton(ANSWER_GREEN, R.string.island_answer, 0, () -> finishCall(answerIntent));
         call.addView(answerButton);
         contents[CALL] = call;
+
+        // Ongoing call: "Call" on the left, how long it has lasted on the right.
+        TextView ongoingLabel = text(new TextView(context), Color.WHITE, false);
+        ongoingLabel.setText(R.string.island_call);
+        ongoingTime = text(new Chronometer(context), Color.WHITE, true);
+        contents[ONGOING_CALL] = ends(ongoingLabel, ongoingTime);
 
         for (View content : contents) {
             content.setVisibility(View.GONE);
             pill.addView(content, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         }
+    }
+
+    /** One line: a label at the start, a value at the end. */
+    private LinearLayout ends(TextView label, TextView value) {
+        LinearLayout row = new LinearLayout(context);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(COMPACT_SIDE_DP), 0, dp(COMPACT_SIDE_DP), 0);
+        row.addView(label, rest());
+        row.addView(value);
+        return row;
+    }
+
+    /** A round picture with two lines beside it. */
+    private LinearLayout pictured(ImageView picture, View lines) {
+        LinearLayout row = new LinearLayout(context);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.addView(picture, new LinearLayout.LayoutParams(dp(36), dp(36)));
+        row.addView(lines, rest());
+        return row;
+    }
+
+    /** Two lines, one over the other. */
+    private LinearLayout lines(TextView first, TextView second) {
+        LinearLayout lines = new LinearLayout(context);
+        lines.setOrientation(LinearLayout.VERTICAL);
+        lines.setPadding(dp(10), 0, dp(10), 0);
+        lines.addView(first);
+        LinearLayout.LayoutParams close = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        close.topMargin = -dp(4); // the font leaves more room between lines than the design
+        lines.addView(second, close);
+        return lines;
+    }
+
+    /** In a row: the width the others leave. */
+    private static LinearLayout.LayoutParams rest() {
+        return new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
     }
 
     /** A cover image view with rounded corners and a placeholder colour. */
@@ -1131,26 +1259,26 @@ public final class DynamicIsland implements MediaListenerService.Listener {
         ImageView phone = new ImageView(context);
         phone.setImageResource(R.drawable.ic_island_call);
         phone.setRotation(turned);
-        button.addView(phone, new FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER));
+        button.addView(phone, new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER));
         button.setContentDescription(context.getString(description));
         button.setOnClickListener(view -> action.run());
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(48), dp(48));
-        params.setMarginStart(dp(10));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(36), dp(36));
+        params.setMarginStart(dp(3));
         button.setLayoutParams(params);
         return button;
     }
 
-    /** A single-line Inter text view in sp. */
-    private TextView text(float sizeSp, int color, boolean bold) {
-        TextView view = new TextView(context);
+    /** Makes it a single line in the island's font. */
+    private <T extends TextView> T text(T view, int color, boolean bold) {
         view.setTextColor(color);
-        view.setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp);
+        view.setTextSize(TypedValue.COMPLEX_UNIT_DIP,
+                TEXT_DP * Math.min(MAX_FONT_SCALE, context.getResources().getConfiguration().fontScale));
         view.setSingleLine(true);
         view.setEllipsize(TextUtils.TruncateAt.END);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            view.setTypeface(context.getResources().getFont(R.font.inter),
-                    bold ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
-        }
+        view.setIncludeFontPadding(false);
+        view.setTypeface(context.getResources().getFont(net.prototux.aare.R.font.source_sans));
+        view.setFontVariationSettings(bold ? "'wght' 700" : "'wght' 400");
+        view.setFontFeatureSettings("tnum"); // a running time doesn't wobble
         return view;
     }
 

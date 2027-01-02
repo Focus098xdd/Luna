@@ -17,6 +17,9 @@ import org.maplibre.android.location.modes.CameraMode;
 import org.maplibre.android.location.modes.RenderMode;
 import org.maplibre.android.maps.MapLibreMap;
 import org.maplibre.android.maps.Style;
+import org.maplibre.android.style.layers.PropertyFactory;
+import org.maplibre.android.style.layers.SymbolLayer;
+import org.maplibre.android.style.expressions.Expression;
 import org.maplibre.android.style.sources.GeoJsonSource;
 import org.maplibre.geojson.Feature;
 import org.maplibre.geojson.FeatureCollection;
@@ -25,11 +28,15 @@ import org.maplibre.geojson.Point;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 
 /** What the phone's map and the car's have in common. */
 final class MapTools {
     private static final String NO_FEATURES = "{\"type\":\"FeatureCollection\",\"features\":[]}";
+
+    static final String INCIDENTS = "incidents";
 
     private MapTools() { }
 
@@ -79,10 +86,33 @@ final class MapTools {
         source.setGeoJson(FeatureCollection.fromFeature(Feature.fromGeometry(Point.fromLngLat(at.lon, at.lat))));
     }
 
+    /** Marks where traffic is disturbed; {@link #INCIDENTS} is their layer, and "index" their place in the list. */
+    static void showIncidents(Style style, List<Place> incidents) {
+        if (style == null) return;
+        List<Feature> marks = new ArrayList<>();
+        for (Place place : incidents) {
+            Feature mark = Feature.fromGeometry(Point.fromLngLat(place.lon, place.lat));
+            mark.addNumberProperty("index", marks.size());
+            mark.addStringProperty("icon", MapStyle.image(place.kind));
+            marks.add(mark);
+        }
+        GeoJsonSource source = style.getSourceAs(INCIDENTS);
+        if (source == null) {
+            source = new GeoJsonSource(INCIDENTS);
+            style.addSource(source);
+            style.addLayerBelow(new SymbolLayer(INCIDENTS, INCIDENTS).withProperties(PropertyFactory.iconImage(Expression.get("icon")),
+                    PropertyFactory.iconSize(1.3f), PropertyFactory.iconAllowOverlap(true), PropertyFactory.iconIgnorePlacement(true)), "pin");
+        }
+        source.setGeoJson(FeatureCollection.fromFeatures(marks));
+    }
+
     /** Draws a route; null takes it away. */
-    static void showRoute(Style style, Route route) {
+    static void showRoute(Context context, Style style, Route route, boolean dark) {
         GeoJsonSource source = style == null ? null : style.getSourceAs("route");
         if (source == null) return;
+        int color = SavedPlaces.routeColor(context);
+        style.getLayer("route-line").setProperties(PropertyFactory.lineColor(color));
+        style.getLayer("route-edge").setProperties(PropertyFactory.lineColor(MapStyle.shade(color, dark)));
         source.setGeoJson(route == null ? NO_FEATURES
                 : "{\"type\":\"Feature\",\"properties\":{},\"geometry\":" + route.geometry + "}");
     }

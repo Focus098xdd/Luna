@@ -36,7 +36,7 @@ final class CarTripScreen extends Screen {
                 .addAction(new Action.Builder().setTitle(car.getString(R.string.maps_nav_end))
                         .setOnClickListener(navigator::stop).build()).build();
         NavigationTemplate.Builder template = new NavigationTemplate.Builder().setActionStrip(actions)
-                .setMapActionStrip(map.buttons(false)); // more would cover End on a low screen
+                .setMapActionStrip(map.tripButtons(this::invalidate));
         if (!navigator.isActive()) return template.build(); // just ended, closing
         Guidance guidance = navigator.guidance;
         RoutingInfo.Builder info = new RoutingInfo.Builder();

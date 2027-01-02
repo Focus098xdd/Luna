@@ -7,6 +7,7 @@ import android.hardware.display.VirtualDisplay;
 import android.location.Location;
 import android.os.Build;
 import android.view.Gravity;
+import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.TextView;
 
@@ -50,6 +51,9 @@ final class CarMap implements SurfaceCallback {
     /** The trip's route on the map. */
     private Route guided;
     private boolean following = true;
+    /** The road in 3D, over the map during a trip by car unless the driver asked for the {@link #flat} map. */
+    private DriveView driveView;
+    private boolean flat;
 
     CarMap(CarContext car) {
         this.car = car;
@@ -95,9 +99,11 @@ final class CarMap implements SurfaceCallback {
         window.setContentView(frame);
         window.show();
         view.addOnLayoutChangeListener((v, left, top, right, bottom, wasLeft, wasTop, wasRight, wasBottom) -> {
+            v.post(this::coverDriveView);
             if (following && (right - left != wasRight - wasLeft || bottom - top != wasBottom - wasTop)) v.post(this::aim);
         });
         resume();
+        updateDriveView();
         view.getMapAsync(ready -> {
             map = ready;
             Location last = new Locator(car).last();
@@ -120,11 +126,15 @@ final class CarMap implements SurfaceCallback {
         resumed = true;
         view.onStart();
         view.onResume();
+        if (driveView == null) return;
+        driveView.setVisibility(View.VISIBLE);
+        driveView.onNavigation();
     }
 
     private void pause() {
         if (!resumed) return;
         resumed = false;
+        if (driveView != null) driveView.setVisibility(View.INVISIBLE); // it stops drawing
         view.onPause();
         view.onStop();
     }
@@ -132,6 +142,7 @@ final class CarMap implements SurfaceCallback {
     void release() {
         map = null;
         style = null;
+        driveView = null; // goes with its window
         if (view != null) {
             pause();
             view.onDestroy();
@@ -148,7 +159,7 @@ final class CarMap implements SurfaceCallback {
         if (map == null) return;
         style = null;
         MapLibreMap current = map;
-        credit.setTextColor(car.isDarkMode() ? 0xB3FFFFFF : 0xB3000000);
+        tintCredit();
         map.setStyle(MapTools.style(window.getContext(), car.isDarkMode()), loaded -> {
             if (map != current) return;
             style = loaded;
@@ -156,10 +167,15 @@ final class CarMap implements SurfaceCallback {
         });
     }
 
+    private void tintCredit() {
+        credit.setTextColor(driveView != null || car.isDarkMode() ? 0xB3FFFFFF : 0xB3000000);
+    }
+
     @Override public void onVisibleAreaChanged(Rect area) {
         if (area.isEmpty() || area.equals(visible)) return;
         visible = new Rect(area);
         if (credit != null) credit.setPadding(0, 0, width - visible.right + 8, height - visible.bottom + 4);
+        coverDriveView();
         if (following) aim();
     }
 
@@ -173,20 +189,55 @@ final class CarMap implements SurfaceCallback {
         draw();
     }
 
+    private boolean isCarTrip() {
+        return navigator.isActive() && navigator.mode == MapsApi.Mode.DRIVE;
+    }
+
+    /** Puts the road in 3D over the map, or takes it away; the map stays loaded below. */
+    private void updateDriveView() {
+        boolean wanted = isCarTrip() && !flat;
+        if (window == null || wanted == (driveView != null)) return;
+        FrameLayout frame = (FrameLayout) view.getParent();
+        if (wanted) {
+            driveView = new DriveView(window.getContext());
+            driveView.addOnLayoutChangeListener((v, left, top, right, bottom, wasLeft, wasTop, wasRight, wasBottom) -> v.post(this::coverDriveView));
+            frame.addView(driveView, 1);
+            if (!resumed) driveView.setVisibility(View.INVISIBLE);
+        } else {
+            frame.removeView(driveView);
+            driveView = null;
+        }
+        view.setVisibility(wanted ? View.INVISIBLE : View.VISIBLE);
+        tintCredit();
+    }
+
+    private void coverDriveView() {
+        if (driveView == null || driveView.getWidth() == 0) return;
+        driveView.setCovered(visible.left, visible.top, width - visible.right, height - visible.bottom);
+    }
+
     void onNavigation() {
+        updateDriveView();
+        if (driveView != null) driveView.onNavigation();
         if (guided != navigator.route || !navigator.isActive()) {
             if (navigator.isActive()) following = true;
             draw();
-        } else if (style != null && map.getLocationComponent().isLocationComponentActivated()) {
+        } else if (driveView == null && style != null && map.getLocationComponent().isLocationComponentActivated()) {
             map.getLocationComponent().forceLocationUpdate(navigator.location);
         }
+    }
+
+    void onIncidents() {
+        MapTools.showIncidents(style, navigator.incidents);
+        if (driveView != null) driveView.onIncidents();
     }
 
     private void draw() {
         if (style == null) return;
         boolean trip = navigator.isActive();
         guided = trip ? navigator.route : null;
-        MapTools.showRoute(style, trip ? guided : preview);
+        MapTools.showIncidents(style, navigator.incidents);
+        MapTools.showRoute(car, style, trip ? guided : preview, car.isDarkMode());
         MapTools.showPin(window.getContext(), style, trip ? navigator.place : place);
         if (Locator.isAllowed(car)) {
             MapTools.showDot(window.getContext(), map, style);
@@ -194,6 +245,9 @@ final class CarMap implements SurfaceCallback {
             if (trip) map.getLocationComponent().forceLocationUpdate(navigator.location);
         }
         if (following) aim();
+        if (map.getCameraPosition().target != null) {
+            navigator.needIncidents(map.getCameraPosition().target.getLatitude(), map.getCameraPosition().target.getLongitude());
+        }
     }
 
     /** Points the camera at what is shown, in the part of the map that can be seen. */
@@ -231,13 +285,13 @@ final class CarMap implements SurfaceCallback {
     // ---- Touch ----
 
     @Override public void onScroll(float distanceX, float distanceY) {
-        if (map == null) return;
+        if (map == null || driveView != null) return;
         stopFollowing();
         map.scrollBy(-distanceX, -distanceY);
     }
 
     @Override public void onScale(float focusX, float focusY, float scaleFactor) {
-        if (map == null || scaleFactor <= 0) return;
+        if (map == null || driveView != null || scaleFactor <= 0) return;
         stopFollowing();
         map.moveCamera(CameraUpdateFactory.zoomBy(Math.log(scaleFactor) / Math.log(2)));
     }
@@ -267,6 +321,20 @@ final class CarMap implements SurfaceCallback {
                     .addAction(button(R.drawable.ic_nav_zoom_out, () -> zoom(-1)));
         }
         return strip.build();
+    }
+
+    /** At most two on a trip, more would cover End on a low screen: the switch to the flat map, and there Pan. */
+    ActionStrip tripButtons(Runnable changed) {
+        if (!isCarTrip()) return buttons(false);
+        ActionStrip.Builder strip = new ActionStrip.Builder();
+        if (flat) strip.addAction(Action.PAN); // to 3D and back follows the car again
+        return strip.addAction(button(flat ? R.drawable.ic_maps_road : R.drawable.ic_maps_flat, () -> {
+            flat = !flat;
+            following = true;
+            updateDriveView();
+            draw();
+            changed.run();
+        })).build();
     }
 
     private Action button(int icon, Runnable action) {

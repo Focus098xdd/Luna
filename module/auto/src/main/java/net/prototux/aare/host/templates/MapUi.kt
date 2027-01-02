@@ -185,8 +185,7 @@ internal fun MapScaffold(
 
 /** Sends visible/stable area changes (map-surface px) to the app, deduplicated. */
 @Composable
-private fun ReportAreas(registry: ObstructionRegistry, panState: androidx.compose.runtime.State<Boolean>, dock: Dp) {
-    val host = LocalTemplateHost.current
+internal fun ReportAreas(registry: ObstructionRegistry, panState: androidx.compose.runtime.State<Boolean>, dock: Dp, host: TemplateHost = LocalTemplateHost.current) {
     val dockPx = with(androidx.compose.ui.platform.LocalDensity.current) { dock.toPx() }
     LaunchedEffect(registry, host, dockPx) {
         var lastVisible: List<Int>? = null

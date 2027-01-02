@@ -2,6 +2,9 @@ package io.github.focus098xdd.luna.maps;
 
 import io.github.focus098xdd.luna.R;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
  * Follows a route: from each position it finds the spot on the line, the next turn, what is left, and
  * whether something should be said now. Plain Java, so a whole drive can be tested without a device.
@@ -98,6 +101,34 @@ final class Guidance {
         return index;
     }
 
+    /** The first turn behind this distance. */
+    int turnAfter(double along) {
+        int step = 1;
+        while (step < stepAt.length - 1 && stepAt[step] < along) step++;
+        return turnFrom(step);
+    }
+
+    /** Metres from the start of the line to a step. */
+    double stepAt(int step) {
+        return stepAt[step];
+    }
+
+    /** The spot of the whole line that is closest to a place. */
+    Spot closest(double lat, double lon) {
+        return nearest(lat, lon, Double.NaN, 0, length());
+    }
+
+    /** The line between two distances: latitudes and longitudes. */
+    List<double[]> line(double from, double to) {
+        List<double[]> line = new ArrayList<>();
+        Spot start = at(from);
+        line.add(new double[] { start.lat, start.lon });
+        for (int i = 0; i < pointAt.length; i++) if (pointAt[i] > from && pointAt[i] < to) line.add(route.points[i]);
+        Spot end = at(to);
+        line.add(new double[] { end.lat, end.lon });
+        return line;
+    }
+
     /** The turn after {@link #next}, or -1. */
     int afterNext() {
         return next == stepAt.length - 1 ? -1 : turnFrom(next + 1);
@@ -171,7 +202,11 @@ final class Guidance {
     /** The spot this far along the line. */
     Spot at(double along) {
         int i = 1;
-        while (i < pointAt.length - 1 && pointAt[i] < along) i++;
+        int last = pointAt.length - 1;
+        while (i < last) {
+            int middle = (i + last) >>> 1;
+            if (pointAt[middle] < along) i = middle + 1; else last = middle;
+        }
         return onSegment(i, pointAt[i] == pointAt[i - 1] ? 0
                 : Math.max(0, Math.min(1, (along - pointAt[i - 1]) / (pointAt[i] - pointAt[i - 1]))));
     }

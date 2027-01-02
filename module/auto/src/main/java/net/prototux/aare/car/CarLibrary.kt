@@ -71,10 +71,13 @@ internal object CarLibrary {
     /** The chosen car in 3D; null if it is a photo. */
     fun chosenModel(context: Context): Model? {
         val id = Settings(context).carModel
-        if (isPaint(id)) return runCatching { Model(ownModel(context), OWN_VIEW, byName = true, CarPaint.of(id)) }.getOrNull()
+        if (isPaint(id)) return ownCar(context, CarPaint.of(id))
         val dir = folder(context, id)
         return File(dir, "model.glb").takeIf { it.exists() }?.let { Model(it, setup(dir)) }
     }
+
+    /** Luna's own car. */
+    fun ownCar(context: Context, paint: CarPaint = CarPaint.WHITE): Model? = runCatching { Model(ownModel(context), OWN_VIEW, byName = true, paint) }.getOrNull()
 
     private fun isPaint(id: String) = id.isEmpty() || id.startsWith("paint-")
 

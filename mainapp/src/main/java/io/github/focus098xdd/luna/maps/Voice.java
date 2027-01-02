@@ -5,7 +5,7 @@ import android.media.AudioAttributes;
 import android.media.AudioFocusRequest;
 import android.media.AudioManager;
 import android.os.Handler;
-import android.os.Looper;
+import android.os.HandlerThread;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
 
@@ -16,7 +16,8 @@ import java.util.Locale;
 /**
  * Speaks directions with Google's text-to-speech, or the device's own engine where that isn't installed
  * (Android falls back by itself). Music gets quieter meanwhile. Road names in another script are read by
- * a voice of that language: an English one skips Thai letters.
+ * a voice of that language: an English one skips Thai letters. All of it runs on a thread of its own, since a slow
+ * engine keeps whoever asks it waiting for seconds.
  */
 final class Voice {
     private static final String GOOGLE = "com.google.android.tts";
@@ -33,11 +34,12 @@ final class Voice {
         }
     }
 
-    private final Handler main = new Handler(Looper.getMainLooper());
+    private final Handler own;
     private final AudioManager audio;
     private final AudioFocusRequest focus;
     private final TextToSpeech engine;
     private boolean ready;
+    private boolean failed;
     /** What to say once the engine has started. */
     private String waiting;
     private boolean speaking;
@@ -45,40 +47,51 @@ final class Voice {
     private int count;
 
     Voice(Context context) {
+        HandlerThread thread = new HandlerThread("voice");
+        thread.start();
+        own = new Handler(thread.getLooper());
         audio = context.getSystemService(AudioManager.class);
         AudioAttributes attributes = new AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build();
         focus = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
                 .setAudioAttributes(attributes).build();
-        engine = new TextToSpeech(context, status -> main.post(() -> start(status, attributes)), GOOGLE);
+        engine = new TextToSpeech(context, status -> own.post(() -> start(status, attributes)), GOOGLE);
     }
 
     private void start(int status, AudioAttributes attributes) {
         ready = status == TextToSpeech.SUCCESS;
-        if (!ready) return; // no speech on this device: directions stay on the screen
+        if (!ready) { // no speech on this device: directions stay on the screen
+            failed = true;
+            if (closing) release();
+            return;
+        }
         engine.setAudioAttributes(attributes);
         engine.setOnUtteranceProgressListener(new UtteranceProgressListener() {
             @Override public void onStart(String id) { }
 
             @Override public void onDone(String id) {
-                main.post(() -> finished(id));
+                own.post(() -> finished(id));
             }
 
             @Override public void onError(String id) {
-                main.post(() -> finished(id));
+                own.post(() -> finished(id));
             }
 
             @Override public void onStop(String id, boolean interrupted) {
-                main.post(() -> finished(id));
+                own.post(() -> finished(id));
             }
         });
-        if (waiting != null) say(waiting);
+        if (waiting != null) speak(waiting);
         else if (closing) release();
     }
 
     /** Says it now, instead of whatever is being said. */
     void say(String text) {
+        own.post(() -> speak(text));
+    }
+
+    private void speak(String text) {
         if (!ready) {
             waiting = text;
             return;
@@ -99,14 +112,18 @@ final class Voice {
     }
 
     void stop() {
-        waiting = null;
-        if (ready) engine.stop();
+        own.post(() -> {
+            waiting = null;
+            if (ready) engine.stop();
+        });
     }
 
     /** Ends it after the last words. */
     void close() {
-        closing = true;
-        if (ready && !speaking) release();
+        own.post(() -> {
+            closing = true;
+            if (failed || ready && !speaking) release();
+        });
     }
 
     private void finished(String id) {
@@ -120,6 +137,7 @@ final class Voice {
         audio.abandonAudioFocusRequest(focus);
         engine.shutdown();
         ready = false;
+        own.getLooper().quit();
     }
 
     /** Cuts a sentence where its script changes; digits, spaces and marks stay with what is before them. */

@@ -89,6 +89,10 @@ final class CarMapsSession extends Session implements Navigator.Listener {
         map.applyStyle();
     }
 
+    @Override public void onIncidents() {
+        map.onIncidents();
+    }
+
     @Override public void onNavigation() {
         ScreenManager screens = getCarContext().getCarService(ScreenManager.class);
         if (navigator.isActive()) {

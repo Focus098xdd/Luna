@@ -131,8 +131,11 @@ public class AssistiveTouchService extends AccessibilityService {
     private ControlCenterLayout controlCenterRoot;
     private ControlCenterController controlCenter;
     private long controlCenterOpenedAt;
-    /** Shizuku started after Luna: the power button can be read from now on. */
-    private final Shizuku.OnBinderReceivedListener shizukuListener = LunaKeyService::refresh;
+    /** Shizuku started after Luna: the power button can be read from now on, and who is calling be shown. */
+    private final Shizuku.OnBinderReceivedListener shizukuListener = () -> {
+        LunaKeyService.refresh();
+        if (island != null) island.applyPrefs();
+    };
     private final BroadcastReceiver cameraReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
             LunaKeyService.setCamera(intent.getBooleanExtra(CameraActivity.EXTRA_FRONT, false));

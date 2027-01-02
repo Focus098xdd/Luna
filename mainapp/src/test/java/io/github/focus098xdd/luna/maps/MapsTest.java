@@ -99,4 +99,18 @@ public class MapsTest {
             assertFalse(style.contains("@lang"));
         }
     }
+
+    @Test public void readsOnlyWhatDisturbsTrafficNow() throws Exception {
+        String one = "{\"title\":\"ถนนปิด\",\"title_en\":\"%s\",\"latitude\":\"%s\",\"longitude\":\"100.5\",\"type\":\"%d\",\"start\":\"2027-01-02 15:00:00\",\"stop\":\"2027-01-02 16:00:00\"}";
+        String json = "[" + String.format(one, "Accident", "13.1", 3) + "," + String.format(one, "", "13.1", 3) + "," // reported twice
+                + String.format(one, "Festival", "13.2", 13) + "," + String.format(one, "", "13.3", 19) + "]";
+        long then = java.time.Instant.parse("2027-01-02T08:30:00Z").toEpochMilli(); // 15:30 in Thailand
+        List<Place> places = MapsApi.parseIncidents(json, then, false);
+        assertEquals(2, places.size());
+        assertEquals("Accident", places.get(0).name);
+        assertEquals("ถนนปิด", places.get(1).name); // better in Thai than without a name
+        assertEquals(PlaceKind.CLOSED, places.get(1).kind);
+        assertEquals(0, MapsApi.parseIncidents(json, then + 3_600_000, false).size()); // over
+        assertEquals(0, MapsApi.parseIncidents(json, then - 3_600_000, false).size()); // not yet
+    }
 }

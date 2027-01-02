@@ -12,6 +12,8 @@ import android.graphics.Color;
 import android.graphics.PointF;
 import android.graphics.RectF;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
+import android.graphics.drawable.Drawable;
 import android.location.Location;
 import android.os.Build;
 import android.os.Bundle;
@@ -82,6 +84,7 @@ public final class MapsActivity extends Activity implements Navigator.Listener {
     private static final float WIDE_DP = 600f;
     private static final float SHEET_WIDTH_DP = 380f;
     private static final String KEY_CAMERA = "camera";
+    private static final String KEY_DRIVE_VIEW = "drive_view";
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final MapsApi api = new MapsApi();
@@ -100,8 +103,12 @@ public final class MapsActivity extends Activity implements Navigator.Listener {
     private boolean is3d;
 
     private LinearLayout controls;
-    private TextView dimensionButton;
+    /** The switch between the flat map and 3D: on a trip by car that is Drive View, else the tilted map. */
+    private TextView flatButton;
+    private TextView deepButton;
     private ImageView locateButton;
+    /** The road in 3D over the map, or null while the map shows. */
+    private DriveView driveView;
     private LinearLayout sheet;
     private BottomSheetBehavior<LinearLayout> behavior;
     private EditText search;
@@ -198,8 +205,14 @@ public final class MapsActivity extends Activity implements Navigator.Listener {
             if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) setTracking(false);
         });
 
+        map.addOnCameraIdleListener(() -> {
+            LatLng middle = map.getCameraPosition().target;
+            if (middle != null && map.getCameraPosition().zoom > 5) navigator.needIncidents(middle.getLatitude(), middle.getLongitude());
+        });
+
         map.setStyle(MapTools.style(this, dark), loaded -> {
             style = loaded;
+            onIncidents();
             if (place != null) showPin(place);
             if (Locator.isAllowed(this)) startLocation();
             if (guiding) showTripOnMap();
@@ -227,6 +240,12 @@ public final class MapsActivity extends Activity implements Navigator.Listener {
         hideKeyboard();
         PointF at = map.getProjection().toScreenLocation(point);
         float reach = ui.dp(14);
+        for (Feature hit : map.queryRenderedFeatures(new RectF(at.x - reach, at.y - reach, at.x + reach, at.y + reach), MapTools.INCIDENTS)) {
+            int index = hit.getNumberProperty("index").intValue();
+            if (index >= navigator.incidents.size()) continue;
+            showPlace(navigator.incidents.get(index), false);
+            return true;
+        }
         List<Feature> hits = map.queryRenderedFeatures(new RectF(at.x - reach, at.y - reach, at.x + reach, at.y + reach),
                 "poi", "poi-transit", "airport", "peak");
         for (Feature hit : hits) {
@@ -257,7 +276,7 @@ public final class MapsActivity extends Activity implements Navigator.Listener {
     }
 
     private void showLine(Route route) {
-        MapTools.showRoute(style, route);
+        MapTools.showRoute(this, style, route, dark);
     }
 
     private void moveTo(double lat, double lon, double minZoom) {
@@ -283,12 +302,11 @@ public final class MapsActivity extends Activity implements Navigator.Listener {
         controls.setElevation(ui.dp(3));
         controls.setClipToOutline(true);
 
-        dimensionButton = ui.label("3D", 16, ui.accent, true);
-        dimensionButton.setGravity(Gravity.CENTER);
-        dimensionButton.setBackground(ui.rowHighlight());
-        dimensionButton.setContentDescription(getString(R.string.maps_3d));
-        dimensionButton.setOnClickListener(view -> set3d(!is3d));
-        controls.addView(dimensionButton, new LinearLayout.LayoutParams(ui.dp(46), ui.dp(46)));
+        flatButton = dimension("2D", false);
+        deepButton = dimension("3D", true);
+        controls.addView(flatButton, new LinearLayout.LayoutParams(ui.dp(46), ui.dp(46)));
+        controls.addView(deepButton, new LinearLayout.LayoutParams(ui.dp(46), ui.dp(46)));
+        showDimension();
         View line = new View(this);
         line.setBackgroundColor(ui.separator);
         controls.addView(line, new LinearLayout.LayoutParams(ui.dp(46), 1));
@@ -304,11 +322,42 @@ public final class MapsActivity extends Activity implements Navigator.Listener {
         return controls;
     }
 
+    private TextView dimension(String text, boolean deep) {
+        TextView button = ui.label(text, 16, ui.accent, true);
+        button.setGravity(Gravity.CENTER);
+        button.setOnClickListener(view -> {
+            if (isCarTrip()) {
+                prefs.edit().putBoolean(KEY_DRIVE_VIEW, deep).apply();
+                updateDriveView();
+            } else {
+                set3d(deep);
+            }
+        });
+        return button;
+    }
+
+    /** Marks the side of the switch that is on. */
+    private void showDimension() {
+        boolean deep = isCarTrip() ? driveView != null : is3d;
+        for (TextView button : new TextView[] { flatButton, deepButton }) {
+            boolean on = (button == deepButton) == deep;
+            button.setBackgroundColor(on ? ui.accent : Color.TRANSPARENT);
+            button.setTextColor(on ? Color.WHITE : ui.accent);
+            button.setSelected(on);
+            button.setContentDescription(getString(button == flatButton ? R.string.maps_2d
+                    : isCarTrip() ? R.string.maps_drive_view : R.string.maps_3d));
+        }
+    }
+
+    private boolean isCarTrip() {
+        return guiding && navigator.isActive() && mode == MapsApi.Mode.DRIVE;
+    }
+
     /** Tilts the map and raises the buildings, or lays both flat. */
     private void set3d(boolean on) {
         if (map == null || style == null) return;
         is3d = on;
-        dimensionButton.setText(on ? "2D" : "3D");
+        showDimension();
         if (style.getLayer("building-3d") != null) {
             style.getLayer("building-3d").setProperties(
                     PropertyFactory.visibility(on ? Property.VISIBLE : Property.NONE));
@@ -498,8 +547,12 @@ public final class MapsActivity extends Activity implements Navigator.Listener {
         bannerParams.leftMargin = bars.left + ui.dp(wide ? 16 : 10);
         bannerParams.rightMargin = wide ? 0 : bars.right + ui.dp(10);
         banner.setLayoutParams(bannerParams);
+        if (driveView != null) {
+            driveView.setCovered(wide ? ui.dp(SHEET_WIDTH_DP + 16) + bars.left : bars.left,
+                    wide ? top : top + banner.getHeight() + ui.dp(10), bars.right, wide ? bars.bottom : peek());
+        }
         if (map == null) return;
-        map.getUiSettings().setCompassMargins(0, bars.top + ui.dp(118) + (guiding && !wide ? banner.getHeight() + ui.dp(12) : 0), bars.right + ui.dp(14), 0);
+        map.getUiSettings().setCompassMargins(0, bars.top + ui.dp(164) + (guiding && !wide ? banner.getHeight() + ui.dp(12) : 0), bars.right + ui.dp(14), 0);
         map.getUiSettings().setAttributionGravity(Gravity.BOTTOM | (wide ? Gravity.END : Gravity.START));
         int above = wide ? bars.bottom + ui.dp(10) : peek() + ui.dp(6);
         map.getUiSettings().setAttributionMargins(ui.dp(10), 0, bars.right + ui.dp(10), above);
@@ -566,7 +619,45 @@ public final class MapsActivity extends Activity implements Navigator.Listener {
                 showSaved();
             }), SettingsUi.inset(false));
         }
+        content.addView(ui.header(getString(R.string.maps_route_line)));
+        LinearLayout colors = ui.group();
+        addRouteColors(colors);
+        content.addView(colors, ui.groupParams());
         content.addView(ui.footer(getString(R.string.maps_sources)));
+    }
+
+    /** The colours to choose the route's line from, the chosen one with a ring. */
+    private void addRouteColors(LinearLayout group) {
+        group.removeAllViews();
+        LinearLayout row = new LinearLayout(this);
+        row.setPadding(ui.dp(8), ui.dp(6), ui.dp(8), ui.dp(6));
+        String[] names = getResources().getStringArray(R.array.maps_route_colors);
+        int chosen = SavedPlaces.routeColor(this);
+        for (int i = 0; i < names.length; i++) {
+            int color = MapStyle.ROUTE_COLORS[i];
+            GradientDrawable dot = new GradientDrawable();
+            dot.setShape(GradientDrawable.OVAL);
+            dot.setColor(color);
+            dot.setSize(ui.dp(26), ui.dp(26));
+            dot.setStroke(ui.dp(1), 0x40808080);
+            GradientDrawable ring = new GradientDrawable();
+            ring.setShape(GradientDrawable.OVAL);
+            ring.setSize(ui.dp(36), ui.dp(36));
+            if (color == chosen) ring.setStroke(ui.dp(2.5f), ui.accent);
+            LayerDrawable picture = new LayerDrawable(new Drawable[] { ring, dot });
+            picture.setLayerInset(1, ui.dp(5), ui.dp(5), ui.dp(5), ui.dp(5));
+            ImageView button = new ImageView(this);
+            button.setScaleType(ImageView.ScaleType.CENTER);
+            button.setImageDrawable(picture);
+            button.setContentDescription(names[i]);
+            button.setSelected(color == chosen);
+            button.setOnClickListener(v -> {
+                prefs.edit().putInt(SavedPlaces.ROUTE_COLOR, color).apply();
+                addRouteColors(group);
+            });
+            row.addView(button, new LinearLayout.LayoutParams(0, ui.dp(48), 1));
+        }
+        group.addView(row);
     }
 
     /** Adds a titled group of tappable places; null if there are none. */
@@ -638,6 +729,9 @@ public final class MapsActivity extends Activity implements Navigator.Listener {
         ui.addRow(about, address, SettingsUi.inset(false));
         ui.addRow(about, twoLines(null, getString(R.string.maps_coordinates), shown.coordinates(), null), SettingsUi.inset(false));
         content.addView(about, ui.groupParams());
+        if (shown.kind == PlaceKind.INCIDENT || shown.kind == PlaceKind.CLOSED) {
+            content.addView(ui.footer(getString(R.string.maps_incident_credit)));
+        }
         behavior.setState(BottomSheetBehavior.STATE_HALF_EXPANDED);
 
         if (remember) return; // it came from the search, with its address
@@ -807,9 +901,20 @@ public final class MapsActivity extends Activity implements Navigator.Listener {
         tripValues[0].setText(DateFormat.getTimeFormat(this).format(new Date(navigator.arrivalTime())));
         tripValues[1].setText(MapsApi.duration(navigator.guidance.secondsLeft));
         tripValues[2].setText(MapsApi.distance(navigator.guidance.metersLeft));
+        if (driveView != null) driveView.onNavigation();
+        else moveArrow();
+    }
+
+    /** Not under Drive View: the map would draw every step of it, unseen. */
+    private void moveArrow() {
         if (map != null && map.getLocationComponent().isLocationComponentActivated()) {
             map.getLocationComponent().forceLocationUpdate(navigator.location);
         }
+    }
+
+    @Override public void onIncidents() {
+        MapTools.showIncidents(style, navigator.incidents);
+        if (driveView != null) driveView.onIncidents();
     }
 
     /** Turns the screen into the one for driving. */
@@ -844,6 +949,7 @@ public final class MapsActivity extends Activity implements Navigator.Listener {
         content.addView(buttons);
         addTripButtons(buttons);
         behavior.setState(BottomSheetBehavior.STATE_COLLAPSED);
+        updateDriveView();
         layoutForWindow();
         showTripOnMap();
     }
@@ -859,6 +965,30 @@ public final class MapsActivity extends Activity implements Navigator.Listener {
         View end = button(R.drawable.ic_maps_close, R.string.maps_nav_end, true, navigator::stop);
         ((GradientDrawable) end.getBackground()).setColor(0xFFFF3B30);
         buttons.addView(end, weighted(8));
+    }
+
+    /** Shows the road in 3D instead of the map, or the map again; the map stays loaded below. */
+    private void updateDriveView() {
+        boolean wanted = isCarTrip() && prefs.getBoolean(KEY_DRIVE_VIEW, false);
+        if (wanted != (driveView != null)) {
+            CoordinatorLayout root = (CoordinatorLayout) mapView.getParent();
+            if (wanted) {
+                driveView = new DriveView(this);
+                driveView.addOnLayoutChangeListener((view, l, t, r, b, oldL, oldT, oldR, oldB) -> {
+                    if (r - l != oldR - oldL || b - t != oldB - oldT) view.post(this::layoutForWindow);
+                });
+                root.addView(driveView, 1, new CoordinatorLayout.LayoutParams(-1, -1));
+            } else {
+                root.removeView(driveView);
+                driveView = null;
+                if (navigator.isActive()) moveArrow();
+            }
+            // Not GONE: it must keep its size.
+            mapView.setVisibility(wanted ? View.INVISIBLE : View.VISIBLE);
+            locateButton.setVisibility(wanted ? View.GONE : View.VISIBLE); // it always follows the car
+            WindowCompat.getInsetsController(getWindow(), root).setAppearanceLightStatusBars(!dark && !wanted);
+        }
+        showDimension();
     }
 
     /** Draws the trip's route and place, with the steps under the buttons, and follows the arrow. */
@@ -878,6 +1008,7 @@ public final class MapsActivity extends Activity implements Navigator.Listener {
     private void endTrip() {
         guiding = false;
         guidedRoute = null;
+        updateDriveView();
         banner.setVisibility(View.GONE);
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if (style != null) {

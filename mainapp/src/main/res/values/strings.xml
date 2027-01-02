@@ -86,21 +86,23 @@
     <string name="settings_assistive_footer">Shows a floating button over every app with Home, Back, Recents, Notifications, Control Center, Lock Screen, Screenshot and volume.</string>
     <string name="dynamic_island">Dynamic Island</string>
     <string name="island_charging">Charging</string>
+    <string name="island_low_battery">Low Battery</string>
+    <string name="island_call">Call</string>
     <string name="island_playing">Playing</string>
     <string name="island_calling">Incoming call</string>
     <string name="island_answer">Answer</string>
     <string name="island_decline">Decline</string>
     <string name="island_percent">%1$d%%</string>
-    <string name="settings_island_footer">A black pill at the top centre of the screen, over every app. It grows to show what is playing, charging, new notifications and who is calling. Tap it while music plays to expand the controls. On a phone held sideways it only shows calls, at the top left. Uses the same accessibility service as AssistiveTouch.</string>
+    <string name="settings_island_footer">A black pill at the top centre of the screen, over every app. It grows to show what is playing, charging, new notifications and who is calling. Tap it while music plays to expand the controls. On a phone held sideways it only shows calls, at the top left. From Android 15, showing every caller with the buttons to answer needs root or Shizuku; Luna then also sees login codes in notifications. Uses the same accessibility service as AssistiveTouch.</string>
     <string name="settings_island_show">Show</string>
     <string name="settings_island_media">Now Playing</string>
-    <string name="settings_island_charging">Charging</string>
+    <string name="settings_island_charging">Charging &amp; Low Battery</string>
     <string name="settings_island_notifications">Notifications</string>
     <string name="settings_island_calls">Calls</string>
-    <string name="settings_island_disable_heads_up">Disable heads-up notifications</string>
-    <string name="settings_island_heads_up_footer">When enabled, Luna sets the system global setting heads_up_notifications_enabled to 0. This requires root or Shizuku access.</string>
+    <string name="settings_island_disable_heads_up">Hide Android\'s Pop-ups</string>
+    <string name="settings_island_heads_up_footer">Android\'s own notification and call pop-ups no longer slide in, so only the Dynamic Island shows them. They still arrive in the notification shade. This applies to the whole device, also while the Dynamic Island is off. Needs root or Shizuku.</string>
     <string name="settings_island_heads_up_requires_privilege">Enable root or Shizuku access to change this system setting.</string>
-    <string name="settings_island_heads_up_failed">Could not change heads-up notifications. Check root or Shizuku access.</string>
+    <string name="settings_island_heads_up_failed">Could not change Android\'s pop-ups. Check root or Shizuku access.</string>
     <string name="settings_notification_access">Notification Access</string>
     <string name="settings_notification_access_footer">Now Playing, Notifications and Calls need notification access. Luna turns it on with root, or opens the system screen. Notifications are never shown while the device is locked.</string>
     <string name="settings_default_home">Default Home App</string>
@@ -317,6 +319,17 @@
     <string name="maps_favorites">Favorites</string>
     <string name="maps_recents">Recents</string>
     <string name="maps_clear_recents">Clear Recents</string>
+    <string name="maps_route_line">Route Line</string>
+    <string-array name="maps_route_colors">
+        <item>Blue</item>
+        <item>Light blue</item>
+        <item>Green</item>
+        <item>Yellow</item>
+        <item>Orange</item>
+        <item>Pink</item>
+        <item>Purple</item>
+        <item>White</item>
+    </string-array>
     <string name="maps_sources">Map data © OpenStreetMap contributors. Map by OpenFreeMap and OpenMapTiles, search by Photon, directions by FOSSGIS. What you search for, and where you start from when you ask for directions, is sent to them.</string>
     <string name="maps_offline">Couldn\'t search. Check your internet connection.</string>
     <string name="maps_nothing_found">Nothing found.</string>
@@ -330,7 +343,10 @@
     <string name="maps_address">Address</string>
     <string name="maps_coordinates">Coordinates</string>
     <string name="maps_close">Close</string>
+    <string name="maps_2d">2D map</string>
     <string name="maps_3d">3D map</string>
+    <string name="maps_drive_view">Drive View</string>
+    <string name="maps_speed_unit">km/h</string>
     <string name="maps_locate">My Location</string>
     <string name="maps_location_denied">LunaMaps needs your location for this. Allow it in Android\'s settings.</string>
     <string name="maps_no_location">Couldn\'t find where you are. Check that location is on.</string>
@@ -342,6 +358,7 @@
     <string name="maps_no_route">No route found.</string>
     <string name="maps_route_about">%1$s · arrive at %2$s</string>
     <string name="maps_steps">Steps</string>
+    <string name="maps_incident_credit">Shortened from iTIC and Longdo Traffic\'s open data, with the Department of Highways and RVP, under CC BY 4.0 (creativecommons.org/licenses/by/4.0). Reports can be late or wrong.</string>
     <string name="maps_route_footer">Times don\'t include traffic.</string>
     <string name="maps_step_on">%1$s on %2$s</string>
     <string name="maps_step_onto">%1$s onto %2$s</string>

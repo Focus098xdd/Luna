@@ -16,10 +16,14 @@ import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.text.ParseException;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.TimeZone;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -32,6 +36,8 @@ import java.util.concurrent.Executors;
 final class MapsApi {
     private static final String PHOTON = "https://photon.komoot.io/";
     /** Not OSRM: its server takes every country for one that drives on the right, and turns there as if it were. */
+    /** What iTIC knows of Thailand's roads now, CC BY 4.0: see maps_incident_credit. */
+    private static final String ITIC = "https://event.longdo.com/feed/json";
     private static final String VALHALLA = "https://valhalla1.openstreetmap.de/";
 
     private static final double MAX_TO_ROAD_METERS = 10_000;
@@ -115,6 +121,25 @@ final class MapsApi {
         load(() -> parseRoute(download(VALHALLA + "route?json=" + encode(question))), callback);
     }
 
+    void incidents(Callback<List<Place>> callback) {
+        load(() -> parseIncidents(download(ITIC), System.currentTimeMillis(), Locale.getDefault().getLanguage().equals("th")), callback);
+    }
+
+    /** What is known of the road along a line, as a {@link Road} with that line's parts from {@code from} to {@code to}. */
+    void road(List<double[]> line, double from, double to, Callback<Road> callback) {
+        load(() -> {
+            StringBuilder shape = new StringBuilder();
+            for (double[] at : line) {
+                shape.append(shape.length() == 0 ? "" : ",").append(String.format(Locale.ROOT, "{\"lat\":%.6f,\"lon\":%.6f}", at[0], at[1]));
+            }
+            return parseRoad(download(VALHALLA + "trace_attributes", "{\"shape\":[" + shape + "],\"costing\":\"auto\","
+                    + "\"shape_match\":\"walk_or_snap\",\"filters\":{\"action\":\"include\",\"attributes\":[\"edge.length\","
+                    + "\"edge.lane_count\",\"edge.traversability\",\"edge.road_class\",\"edge.use\",\"edge.speed_limit\","
+                    + "\"edge.traffic_signal\",\"edge.drive_on_right\",\"node.intersecting_edge.begin_heading\","
+                    + "\"node.intersecting_edge.driveability\",\"admin.country_code\"]}}"), from, to);
+        }, callback);
+    }
+
     void close() {
         executor.shutdownNow();
         main.removeCallbacksAndMessages(null);
@@ -152,11 +177,21 @@ final class MapsApi {
     }
 
     private static String download(String address) throws IOException {
+        return download(address, null);
+    }
+
+    /** {@code question} is JSON to send along, or null. */
+    private static String download(String address, String question) throws IOException {
         HttpURLConnection connection = (HttpURLConnection) new URL(address).openConnection();
         connection.setConnectTimeout(10_000);
         connection.setReadTimeout(20_000);
         connection.setRequestProperty("User-Agent", "LunaMaps"); // the services ask apps to say who they are
         try {
+            if (question != null) {
+                connection.setDoOutput(true);
+                connection.setRequestProperty("Content-Type", "application/json");
+                connection.getOutputStream().write(question.getBytes(StandardCharsets.UTF_8));
+            }
             if (connection.getResponseCode() != HttpURLConnection.HTTP_OK) {
                 throw new IOException("HTTP " + connection.getResponseCode());
             }
@@ -241,6 +276,68 @@ final class MapsApi {
             }
         }
         return new Route(route.getDouble("distance"), route.getDouble("duration"), geometry.toString(), points, bounds, steps);
+    }
+
+    /** Those that concern traffic at {@code now}, in Thai or in English. */
+    static List<Place> parseIncidents(String json, long now, boolean thai) throws JSONException {
+        SimpleDateFormat time = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ROOT);
+        time.setTimeZone(TimeZone.getTimeZone("GMT+7"));
+        JSONArray all = new JSONArray(json);
+        List<Place> places = new ArrayList<>();
+        for (int i = 0; i < all.length(); i++) {
+            JSONObject incident = all.getJSONObject(i);
+            // Broken car, road works, accident, flood, protest, checkpoint, jam, fire, diversion, closed; not rain or festivals.
+            if (!Arrays.asList(1, 2, 3, 6, 7, 9, 10, 15, 18, 19).contains(incident.optInt("type"))) continue;
+            String name = incident.optString("title_en").trim();
+            if (thai || name.isEmpty()) name = incident.optString("title").trim();
+            String detail = incident.optString("description_en").trim();
+            if (thai || detail.isEmpty()) detail = incident.optString("description").trim();
+            double lat = incident.optDouble("latitude");
+            double lon = incident.optDouble("longitude");
+            try {
+                if (time.parse(incident.getString("start")).getTime() > now || time.parse(incident.getString("stop")).getTime() < now) continue;
+            } catch (ParseException e) {
+                continue;
+            }
+            if (name.isEmpty() || Double.isNaN(lat) || Double.isNaN(lon)) continue;
+            Place place = new Place(name, detail, lat, lon, incident.optInt("type") == 19 ? PlaceKind.CLOSED : PlaceKind.INCIDENT);
+            boolean known = false; // the same accident may be reported twice
+            for (Place other : places) known |= Math.abs(other.lat - lat) < 1e-4 && Math.abs(other.lon - lon) < 1e-4;
+            if (!known) places.add(place);
+        }
+        return places;
+    }
+
+    static Road parseRoad(String json, double from, double to) throws JSONException {
+        JSONObject answer = new JSONObject(json);
+        JSONArray edges = answer.getJSONArray("edges");
+        JSONArray admins = answer.optJSONArray("admins");
+        List<Road.Part> parts = new ArrayList<>();
+        for (int i = 0; i < edges.length(); i++) {
+            JSONObject edge = edges.getJSONObject(i);
+            String kind = edge.optString("road_class");
+            boolean oneWay = !edge.optString("traversability", "both").equals("both");
+            boolean ramp = edge.optString("use").equals("ramp");
+            int lanes = Math.max(1, Math.min(8, edge.optInt("lane_count", 1)));
+            // Without a count in the map the server says 1, which such a carriageway hardly ever has.
+            if (lanes == 1 && oneWay && !ramp && Arrays.asList("motorway", "trunk", "primary").contains(kind)) lanes = 2;
+            JSONObject end = edge.optJSONObject("end_node");
+            JSONArray others = end == null ? null : end.optJSONArray("intersecting_edges");
+            List<Double> sides = new ArrayList<>();
+            for (int j = 0; others != null && j < others.length(); j++) {
+                JSONObject other = others.getJSONObject(j);
+                if (other.has("driveability") && other.has("begin_heading")) sides.add(other.getDouble("begin_heading"));
+            }
+            double[] headings = new double[sides.size()];
+            for (int j = 0; j < headings.length; j++) headings[j] = sides.get(j);
+            parts.add(new Road.Part(edge.getDouble("length") * 1000, lanes, oneWay, kind.equals("motorway") || kind.equals("trunk"),
+                    edge.optInt("speed_limit"), edge.optBoolean("traffic_signal"), headings)); // "unlimited" becomes 0
+        }
+        if (parts.isEmpty()) return null;
+        Road road = new Road(!edges.getJSONObject(0).optBoolean("drive_on_right", true),
+                admins == null || admins.length() == 0 ? "" : admins.getJSONObject(0).optString("country_code"));
+        road.add(parts, from, to);
+        return road;
     }
 
     /** The instruction for one of the server's maneuvers, named as OSRM does. */

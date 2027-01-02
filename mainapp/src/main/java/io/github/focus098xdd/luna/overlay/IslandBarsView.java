@@ -8,14 +8,14 @@ import android.view.View;
 import android.view.animation.LinearInterpolator;
 
 /**
- * The Dynamic Island's "now playing" bars: four rounded bars that bounce while music plays
- * and rest low when paused. Tinted with the cover art's colour.
+ * The Dynamic Island's "now playing" bars: eight thin white bars that bounce while music
+ * plays and rest low when paused.
  */
 final class IslandBarsView extends View {
-    private static final int BARS = 4;
+    private static final int BARS = 8;
     /** Each bar's speed and phase, so they move out of step like a level meter. */
-    private static final float[] SPEED = { 1.0f, 1.45f, 0.8f, 1.2f };
-    private static final float[] PHASE = { 0f, 1.7f, 3.1f, 4.6f };
+    private static final float[] SPEED = { 1.0f, 1.45f, 0.8f, 1.2f, 0.9f, 1.35f, 1.1f, 0.75f };
+    private static final float[] PHASE = { 0f, 1.7f, 3.1f, 4.6f, 0.8f, 2.4f, 5.5f, 3.8f };
     private static final float REST = 0.25f;
     /** Seconds between drawings: the bars may be on screen for hours. */
     private static final float STEP = 0.06f;
@@ -38,12 +38,6 @@ final class IslandBarsView extends View {
             time = now;
             invalidate();
         });
-    }
-
-    /** Sets the bars' colour (from the cover art). */
-    void setColor(int color) {
-        paint.setColor(color);
-        invalidate();
     }
 
     /** Bounces the bars while playing, rests them when paused. */
@@ -82,12 +76,12 @@ final class IslandBarsView extends View {
         }
     }
 
-    /** Draws four rounded bars at heights from out-of-step sine waves. */
+    /** Draws the rounded bars at heights from out-of-step sine waves. */
     @Override protected void onDraw(Canvas canvas) {
         float width = getWidth();
         float height = getHeight();
-        float gap = width / (BARS * 2.5f);
-        float barWidth = (width - gap * (BARS - 1)) / BARS;
+        float barWidth = width / (BARS + 2 * (BARS - 1)); // the gaps are twice as wide
+        float gap = 2 * barWidth;
         float radius = barWidth / 2f;
         for (int index = 0; index < BARS; index++) {
             float level = REST;

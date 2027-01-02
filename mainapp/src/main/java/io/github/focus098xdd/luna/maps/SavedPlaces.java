@@ -13,6 +13,7 @@ import java.util.List;
 final class SavedPlaces {
     static final String RECENTS = "recents";
     static final String FAVORITES = "favorites";
+    static final String ROUTE_COLOR = "route_color";
     private static final int MAX_RECENTS = 12;
 
     private final SharedPreferences prefs;
@@ -24,6 +25,11 @@ final class SavedPlaces {
     /** All of LunaMaps' own settings. */
     static SharedPreferences prefs(Context context) {
         return context.getSharedPreferences("luna_maps", Context.MODE_PRIVATE);
+    }
+
+    /** The colour of the route's line, on the map and in Drive View. */
+    static int routeColor(Context context) {
+        return prefs(context).getInt(ROUTE_COLOR, MapStyle.ROUTE_COLORS[0]);
     }
 
     void remember(Place visited) {
